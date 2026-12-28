@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Multi-agent genealogy research coordinator (100% Python 3.10+ stdlib).
 
-Gives concurrent AI agents (Claude, Codex, Gemini) across parallel Git
+Gives concurrent AI agents (Claude, Codex, Gemini, Grok Build) across parallel Git
 worktrees one shared, conflict-free runtime directory at
 `<git-common-dir>/genealogy-coord/` (or `$GENEALOGY_COORD_DIR`):
 

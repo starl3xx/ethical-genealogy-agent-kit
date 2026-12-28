@@ -1,7 +1,7 @@
 ---
 name: multi-agent-genealogy-coordinator
 description: >-
-  Coordinate multiple AI agents (Claude, Codex, Gemini) researching a family
+  Coordinate multiple AI agents (Claude, Codex, Gemini, Grok Build) researching a family
   history repository in parallel Git worktrees with zero file collisions,
   collision-free source/scan ID reservations, per-site rate-limit turn-taking,
   positive-control negative searches, cross-provider blind handwriting

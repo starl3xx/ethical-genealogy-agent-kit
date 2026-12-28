@@ -12,7 +12,7 @@
   <text x="80" y="88" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" letter-spacing="3" fill="#f0a868">OPEN SOURCE  ·  MIT  ·  ZERO DEPENDENCIES</text>
   <text x="78" y="160" font-family="Georgia, 'Iowan Old Style', 'Times New Roman', serif" font-size="62" fill="#e6edf3">Ethical Genealogy</text>
   <text x="78" y="226" font-family="Georgia, 'Iowan Old Style', 'Times New Roman', serif" font-size="62" fill="#e6edf3">Agent Kit</text>
-  <text x="80" y="272" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#9da7b3">Archival research with Claude Code, Codex and Gemini, without guessed ancestors.</text>
+  <text x="80" y="272" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#9da7b3">Archival research for Claude Code, Codex, Gemini and Grok Build.</text>
   <rect x="80" y="296" width="104" height="34" rx="17" fill="#161b22" stroke="#3d4753" stroke-width="1.5"/>
   <text x="132.2" y="318" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" fill="#e6edf3">[?Kampen]</text>
   <rect x="196.39999999999998" y="296" width="162" height="34" rx="17" fill="#161b22" stroke="#3d4753" stroke-width="1.5"/>

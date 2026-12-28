@@ -11,7 +11,7 @@
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/github/license/starl3xx/ethical-genealogy-agent-kit?color=blue"></a>
   <img alt="Python 3.10 or newer" src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&amp;logoColor=white">
   <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-none-2ea44f">
-  <img alt="Works with Claude Code, Codex and Gemini" src="https://img.shields.io/badge/agents-Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20Gemini-8250df">
+  <img alt="Works with Claude Code, Codex, Gemini and Grok Build" src="https://img.shields.io/badge/agents-Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20Gemini%20%C2%B7%20Grok%20Build-8250df">
   <a href="https://github.com/starl3xx/ethical-genealogy-agent-kit/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/starl3xx/ethical-genealogy-agent-kit?color=informational"></a>
 </p>
 
@@ -23,7 +23,7 @@
   <a href="https://starl3xx.fun/genealogy"><b>Lab page</b></a>
 </p>
 
-An open-source, zero-dependency starter kit, multi-agent coordination harness, ethical archive playbook, and skill bundle for running **Claude Code, Codex, Gemini, and other AI research agents** on family history without hallucinating ancestors, colliding across branches, leaking living relatives' data, or violating archive terms of service.
+An open-source, zero-dependency starter kit, multi-agent coordination harness, ethical archive playbook, and skill bundle for running **Claude Code, Codex, Gemini, Grok Build, and other AI research agents** on family history without hallucinating ancestors, colliding across branches, leaking living relatives' data, or violating archive terms of service.
 
 Built from real-world multi-agent genealogical research and standing on the shoulders of the open-source AI genealogy community (see [`CITATIONS.md`](CITATIONS.md)). Overview page under Lab at [starl3xx.fun/genealogy](https://starl3xx.fun/genealogy).
 
@@ -36,7 +36,7 @@ Built from real-world multi-agent genealogical research and standing on the shou
 | **Multi-Agent Coordinator CLI** | [`tools/coord.py`](tools/coord.py) & [`tools/handwriting_queue.py`](tools/handwriting_queue.py) | Zero-dependency Python 3.10+ coordinator shared across all Git worktrees via `<git-common-dir>/genealogy-coord/`: line claims, atomic source/scan ID reservations, per-site turn-taking & circuit breakers (with `familysearch.org` human-only lock out of the box), positive-control search/page logs, verified dead ends, cross-provider blind review (`blind-prep` strips PNG/JPEG metadata), **word-level uncertain-handwriting human verification queue** (`coord.py uncertain add\|list\|sheet\|resolve` with cropped word + line HTML review sheets), and pre-merge magic-byte & secret/PII leak checks. |
 | **Official Archive APIs CLI** | [`tools/archive_apis.py`](tools/archive_apis.py) | Unified zero-dependency CLI & `.env` key auditor (`doctor`) for official free archive API keys that avoid anonymous throttling: **National Archives Catalog API v2** (`NARA_API_KEY`, 10k req/mo), **GovInfo / `api.data.gov`** (`GOVINFO_API_KEY` for Private Relief Laws `PLAW` & Congressional Serial Set `SERIALSET`), **NYPL Digital Collections** (`NYPL_API_TOKEN`), and **Europeana** (`EUROPEANA_API_KEY`). |
 | **Library of Congress Ethical Bridge** | [`tools/loc_bridge.py`](tools/loc_bridge.py) & [`skills/library-of-congress-ethical-access/`](skills/library-of-congress-ethical-access/SKILL.md) | Zero-Cloudflare Library of Congress access across **Sanborn Maps AWS Open Data S3** (50,600 maps / 440k JPEGs), **LC Labs Open Data Packages** (90k books, 3.5k phone directory reels, city directory holdings, 39k stereographs, free-to-use sets), **LoC MARC21 SRU** (`lx2.loc.gov`), **LoC Linked Data** (`id.loc.gov`), **LoC IIIF Images** (`tile.loc.gov/image-services/iiif`), **DPLA API v2**, **Internet Archive LoC mirror** (166k+ items), **Harvard `AmericanStories`** (Chronicling America OCR 1770–1964), and **official User-Agent allowlisted `www.loc.gov` access** (`ask.loc.gov/dataservices`). |
-| **Upstream Skills Bootstrapper** | [`tools/bootstrap_skills.py`](tools/bootstrap_skills.py) | Installs this kit's bundled MIT skills into `.agents/skills/` (symlinked to `.claude/skills/` so Claude, Codex, and Gemini share one toolset) and cleanly syncs upstream open-source genealogy skills from `ItIsCuthNotCup/genealogy-agent-skills` (Apache-2.0), `nachoiacovino/skills` (`paper-trail`, MIT), `sliday/genealogy-research` (MIT), and `mattprusak/autoresearch-genealogy` (MIT) with full `LICENSE`/`NOTICE` preservation. |
+| **Upstream Skills Bootstrapper** | [`tools/bootstrap_skills.py`](tools/bootstrap_skills.py) | Installs this kit's bundled MIT skills into `.agents/skills/` (symlinked to `.claude/skills/` so Claude, Codex, Gemini, and Grok Build share one toolset; Grok Build reads `.claude/skills/` through its Claude Code compatibility) and cleanly syncs upstream open-source genealogy skills from `ItIsCuthNotCup/genealogy-agent-skills` (Apache-2.0), `nachoiacovino/skills` (`paper-trail`, MIT), `sliday/genealogy-research` (MIT), and `mattprusak/autoresearch-genealogy` (MIT) with full `LICENSE`/`NOTICE` preservation. |
 | **Bundled Original Skills** | [`skills/`](skills/) | 1. [`library-of-congress-ethical-access`](skills/library-of-congress-ethical-access/SKILL.md)<br>2. [`multi-agent-genealogy-coordinator`](skills/multi-agent-genealogy-coordinator/SKILL.md)<br>3. [`archival-document-restore`](skills/archival-document-restore/SKILL.md) (non-destructive local scan cleanup & searchable PDF OCR without generative AI on handwriting/text) |
 | **Playbooks & Templates** | [`docs/`](docs/) & [`AGENTS.template.md`](AGENTS.template.md) | • [`docs/ETHICAL_ARCHIVE_PLAYBOOK.md`](docs/ETHICAL_ARCHIVE_PLAYBOOK.md) — field-tested archive tactics (US, Netherlands, Ireland/Ulster, UK), open JSON APIs, OCR quirks, and evidence rigor.<br>• [`docs/MULTI_AGENT_WORKFLOW.md`](docs/MULTI_AGENT_WORKFLOW.md) — parallel worktree isolation, Coordinator sequential merges, and cross-provider blind verification.<br>• [`docs/PRIVACY_AND_ZERO_LEAKS.md`](docs/PRIVACY_AND_ZERO_LEAKS.md) — protecting living people, secrets, and private archives.<br>• [`AGENTS.template.md`](AGENTS.template.md) — drop-in rules file for your own genealogy repo (`CLAUDE.md` can import it). |
 
@@ -56,7 +56,7 @@ Built from real-world multi-agent genealogical research and standing on the shou
 
 You do not need the whole kit to use its habits. Pick what you need.
 
-**The rules alone.** Paste this block into your `CLAUDE.md`, `AGENTS.md`, or `GEMINI.md`. It needs no tools.
+**The rules alone.** Paste this block into your `AGENTS.md` (read by Codex and Grok Build), `CLAUDE.md`, or `GEMINI.md`. It needs no tools.
 
 ```markdown
 ## Transcription and archive habits
@@ -200,7 +200,7 @@ python3 tools/coord.py check
 
 ## Using This Kit Inside Your Own Family Archive Repo
 
-1. Copy [`AGENTS.template.md`](AGENTS.template.md) into your family repository as `AGENTS.md` (and import it from `CLAUDE.md` via `@AGENTS.md` so Claude, Codex, and Gemini share one set of rules).
+1. Copy [`AGENTS.template.md`](AGENTS.template.md) into your family repository as `AGENTS.md` (and import it from `CLAUDE.md` via `@AGENTS.md` so Claude, Codex, Gemini, and Grok Build share one set of rules; Codex and Grok Build read `AGENTS.md` directly).
 2. Copy `tools/coord.py`, `tools/loc_bridge.py`, `tools/bootstrap_skills.py`, and `skills/` into your repository (or keep this repo cloned alongside it).
 3. Run `python3 tools/bootstrap_skills.py install-local` and `python3 tools/bootstrap_skills.py sync` to wire `.agents/skills/` and `.claude/skills/`.
 
