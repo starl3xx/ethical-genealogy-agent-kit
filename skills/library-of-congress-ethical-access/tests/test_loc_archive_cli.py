@@ -61,9 +61,36 @@ class LocArchiveCliTests(unittest.TestCase):
         self.assertIn("****cdef", masked_key)
         self.assertNotIn("0123456789", masked_key)
 
-        masked_ua = cli.mask_user_agent(parsed["LOC_USER_AGENT"])
-        self.assertIn("<contact-redacted>", masked_ua)
+        masked_ua = cli.mask_user_agent("person@example.org SecretTok3n99")
+        self.assertIn("redacted", masked_ua)
         self.assertNotIn("person@example.org", masked_ua)
+        self.assertNotIn("SecretTok3n99", masked_ua)
+
+    def test_non_cloudflare_503_retries_once_and_succeeds(self):
+        calls = 0
+        slept: list[float] = []
+
+        def fake_opener(req, timeout=30):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                hdrs = Message()
+                raise urllib.error.HTTPError(
+                    req.full_url, 503, "Service Unavailable", hdrs, io.BytesIO(b"Backend busy")
+                )
+            return FakeResponse(b'{"item": {"title": "OK"}}')
+
+        client = cli.PoliteHttpClient(
+            self.cache,
+            loc_user_agent="person@example.org Token123",
+            sleep_fn=lambda s: slept.append(s),
+            opener=fake_opener,
+        )
+        st, _, body = client.fetch("https://www.loc.gov/item/sanborn08131_011/?fo=json", use_loc_ua=True)
+        self.assertEqual(st, 200)
+        self.assertIn(b"OK", body)
+        self.assertEqual(calls, 2)
+        self.assertEqual(slept, [6.0])
 
     def test_direct_loc_refused_without_user_agent(self):
         client = cli.PoliteHttpClient(self.cache, loc_user_agent=None, sleep_fn=lambda _: None)

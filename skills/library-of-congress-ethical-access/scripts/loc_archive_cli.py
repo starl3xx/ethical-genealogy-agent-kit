@@ -232,13 +232,9 @@ def mask_secret(value: str | None) -> str:
 def mask_user_agent(value: str | None) -> str:
     if not value:
         return "not set"
-    # Mask email addresses if present so contact info is not printed casually
-    masked = re.sub(
-        r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}",
-        "<contact-redacted>",
-        value,
-    )
-    return f"set ({masked})"
+    # LoC Computational Data Services issues per-user `<email> <token>` User-Agent
+    # credentials, so redact the entire value like a secret in diagnostic output.
+    return f"set ({len(value)} chars, redacted)"
 
 
 class PoliteHttpClient:
@@ -386,39 +382,51 @@ class PoliteHttpClient:
             req_headers.update(headers)
 
         req = urllib.request.Request(url, headers=req_headers)
-        try:
-            with self._opener(req, timeout=timeout) as resp:
-                status = getattr(resp, "status", 200)
-                resp_headers = dict(resp.headers.items())
-                body = resp.read(max_bytes) if max_bytes is not None else resp.read()
-                if self.is_cloudflare_challenge(status, resp_headers, body):
-                    self._trip_breaker(host, f"Cloudflare challenge (HTTP {status})")
-                    raise CircuitBreakerOpenError(
-                        f"Cloudflare challenge encountered on {host} (HTTP {status}). "
-                        "Tripped 1-hour circuit breaker; stopping cleanly."
-                    )
-                return status, resp_headers, body
-        except urllib.error.HTTPError as e:
+        for attempt in range(2):
             try:
-                resp_headers = dict(e.headers.items()) if e.headers else {}
-                snippet = e.read(4096) if hasattr(e, "read") else b""
-            finally:
-                e.close()
-            if e.code == 429:
-                retry_after = int(resp_headers.get("Retry-After", BREAKER_COOLDOWN_SECONDS) or BREAKER_COOLDOWN_SECONDS)
-                self._trip_breaker(host, f"HTTP 429 Too Many Requests", max(retry_after, 300))
-                raise CircuitBreakerOpenError(
-                    f"HTTP 429 rate-limit received from {host}. Tripped circuit breaker; stopping cleanly."
-                ) from e
-            if self.is_cloudflare_challenge(e.code, resp_headers, snippet):
-                self._trip_breaker(host, f"Cloudflare challenge (HTTP {e.code})")
-                raise CircuitBreakerOpenError(
-                    f"Cloudflare challenge encountered on {host} (HTTP {e.code}). "
-                    "Tripped 1-hour circuit breaker; stopping cleanly. "
-                    "If you have not requested a User-Agent exception yet, apply at "
-                    "https://ask.loc.gov/dataservices."
-                ) from e
-            raise
+                with self._opener(req, timeout=timeout) as resp:
+                    status = getattr(resp, "status", 200)
+                    resp_headers = dict(resp.headers.items())
+                    body = resp.read(max_bytes) if max_bytes is not None else resp.read()
+                    if self.is_cloudflare_challenge(status, resp_headers, body):
+                        self._trip_breaker(host, f"Cloudflare challenge (HTTP {status})")
+                        raise CircuitBreakerOpenError(
+                            f"Cloudflare challenge encountered on {host} (HTTP {status}). "
+                            "Tripped 1-hour circuit breaker; stopping cleanly."
+                        )
+                    return status, resp_headers, body
+            except urllib.error.HTTPError as e:
+                try:
+                    resp_headers = dict(e.headers.items()) if e.headers else {}
+                    snippet = e.read(4096) if hasattr(e, "read") else b""
+                finally:
+                    e.close()
+                if e.code == 429:
+                    retry_after = int(resp_headers.get("Retry-After", BREAKER_COOLDOWN_SECONDS) or BREAKER_COOLDOWN_SECONDS)
+                    self._trip_breaker(host, f"HTTP 429 Too Many Requests", max(retry_after, 300))
+                    raise CircuitBreakerOpenError(
+                        f"HTTP 429 rate-limit received from {host}. Tripped circuit breaker; stopping cleanly."
+                    ) from e
+                if self.is_cloudflare_challenge(e.code, resp_headers, snippet):
+                    self._trip_breaker(host, f"Cloudflare challenge (HTTP {e.code})")
+                    raise CircuitBreakerOpenError(
+                        f"Cloudflare challenge encountered on {host} (HTTP {e.code}). "
+                        "Tripped 1-hour circuit breaker; stopping cleanly. "
+                        "If you have not requested a User-Agent exception yet, apply at "
+                        "https://ask.loc.gov/dataservices."
+                    ) from e
+                if e.code == 503 and attempt == 0:
+                    delay = 6.0
+                    try:
+                        ra = resp_headers.get("Retry-After")
+                        if ra and str(ra).strip().isdigit():
+                            delay = min(max(float(ra), 2.0), 30.0)
+                    except ValueError:
+                        pass
+                    self._sleep(delay)
+                    continue
+                raise
+        raise RuntimeError(f"Unexpected retry loop exit for {url}")
 
     def download_file(
         self,
@@ -1191,9 +1199,14 @@ def cmd_loc_api(args: argparse.Namespace, client: PoliteHttpClient) -> dict[str,
             base = f"https://www.loc.gov/collections/{slug}/"
         else:
             base = "https://www.loc.gov/search/"
-        url = f"{base}?{urllib.parse.urlencode(params, doseq=True)}"
+        url = f"{base}?{urllib.parse.urlencode(params, doseq=True, safe=':/')}"
 
-    _, _, body = client.fetch(url, use_loc_ua=True, timeout=30)
+    _, _, body = client.fetch(
+        url,
+        headers={"Accept": "application/json"},
+        use_loc_ua=True,
+        timeout=45,
+    )
     data = json.loads(body.decode("utf-8"))
     if args.item_id:
         item = data.get("item", {})
@@ -1296,9 +1309,10 @@ def cmd_doctor(args: argparse.Namespace, client: PoliteHttpClient, config: dict[
         if args.probe_loc_api:
             try:
                 st, _, _ = client.fetch(
-                    "https://www.loc.gov/collections/sanborn-maps/?fo=json&c=1",
+                    "https://www.loc.gov/item/sanborn08131_011/?fo=json",
+                    headers={"Accept": "application/json"},
                     use_loc_ua=True,
-                    timeout=15,
+                    timeout=30,
                     max_bytes=2048,
                 )
                 probes["www_loc_gov"] = {"ok": True, "http": st}

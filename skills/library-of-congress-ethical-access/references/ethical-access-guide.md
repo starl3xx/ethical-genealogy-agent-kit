@@ -27,11 +27,11 @@ In `LibraryOfCongress/data-exploration#88`, researchers confirmed that the Libra
    ```
 4. Submit a concise request (the form enforces a character limit):
    > Hello — I am conducting private, non-commercial historical research using the documented `www.loc.gov` JSON API (`?fo=json`, including Chronicling America) and `tile.loc.gov/storage-services/`. Cold requests from my residential connection immediately receive HTTP 403 (`cf-mitigated: challenge`). Could you please grant a User-Agent allowlist exception for `YourResearchTool/1.0 (non-commercial historical research; contact: you@example.com)`? My client enforces <=1 request per 5 seconds and a 1-hour circuit breaker on 403/429 responses. Thank you!
-5. Wait for LoC's confirmation email. Once approved, add it to your local, git-ignored `.env` file (`chmod 600 .env`):
+5. Wait for LoC's confirmation email. LoC's Computational Data Services team typically issues a custom per-user `User-Agent` value (often formatted as `<your-email> <issued-token>`). Treat the issued string as a **secret credential**: save it only in your local, git-ignored `.env` file (`chmod 600 .env`) and never commit it or echo it in logs:
    ```bash
-   LOC_USER_AGENT="YourResearchTool/1.0 (non-commercial historical research; contact: you@example.com)"
+   LOC_USER_AGENT="you@example.com <issued-token-from-loc>"
    ```
-6. Verify with a single probe:
+6. Verify with a single probe (`doctor` always redacts `LOC_USER_AGENT` completely):
    ```bash
    python3 scripts/loc_archive_cli.py doctor --probe --probe-loc-api
    ```
