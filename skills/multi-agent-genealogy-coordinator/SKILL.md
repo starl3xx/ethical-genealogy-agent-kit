@@ -5,7 +5,8 @@ description: >-
   history repository in parallel Git worktrees with zero file collisions,
   collision-free source/scan ID reservations, per-site rate-limit turn-taking,
   positive-control negative searches, cross-provider blind handwriting
-  verification, and pre-merge privacy/integrity checks via tools/coord.py.
+  verification, a human desk for searches and handwriting that only a person may do,
+  and pre-merge privacy/integrity checks via tools/coord.py.
 ---
 
 # Multi-Agent Genealogy Coordinator Skill
@@ -34,8 +35,16 @@ If this skill is loaded from the Claude Code or Grok plugin and the current repo
    ```bash
    python3 tools/coord.py turn run archive.org --gap 5 -- <command>
    ```
-   - `familysearch.org` and `www.familysearch.org` are **hard-LOCKED** by default (human-only). Never run scripts against FamilySearch; queue those lookups for the human researcher.
-   - Ten more archives are **hard-LOCKED** because their terms or their servers refuse programs, such as Matricula, FreeBMD, ScotlandsPeople, and Archion. `python3 tools/coord.py turn list` shows them all with the reason and the terms. Give the person a search link.
+   - `familysearch.org` and `www.familysearch.org` are **hard-LOCKED** by default (human-only). Never run scripts against FamilySearch.
+   - Ten more archives are **hard-LOCKED** because their terms or their servers refuse programs, such as Matricula, FreeBMD, ScotlandsPeople, and Archion. `python3 tools/coord.py turn list` shows them all with the reason and the terms.
+   - Put every search that a person must run on the **human desk**. It makes the link or the search line that the archive understands. When you start work, read the answers:
+     ```bash
+     python3 tools/desk.py sites
+     python3 tools/desk.py ask --site familysearch --given Anna --surname Keller --from 1880 --place "Dubuque, Iowa" \
+       --title "Anna Keller in the 1880 census" --why "Who lived with her?" --branch "Keller" --who <agent-name>
+     python3 tools/desk.py inbox --who <agent-name>      # then: take ID, and close ID "what you did"
+     python3 tools/desk.py open --background             # opens the page for the person
+     ```
    - If any archive serves a Cloudflare challenge, CAPTCHA, or `HTTP 429`, stop immediately and trip the shared breaker:
      ```bash
      python3 tools/coord.py turn refused <host> --why "<reason>"
@@ -61,6 +70,7 @@ If this skill is loaded from the Claude Code or Grok plugin and the current repo
    python3 tools/coord.py blind-prep B001 /tmp/blind-B001 --key /tmp/blind-B001-key.json
    python3 tools/coord.py blind-resolve B001 --reviewer <other-provider> --verdict agreed|disagreed|inconclusive --notes "<transcription>"
    ```
+   Put a word that you cannot read on the human desk with `python3 tools/coord.py uncertain add ...`. Never guess it.
 7. **Run pre-merge checks and release your claim:**
    ```bash
    python3 tools/coord.py check --strict-branch
