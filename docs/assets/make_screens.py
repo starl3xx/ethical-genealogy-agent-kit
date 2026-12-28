@@ -3,10 +3,12 @@
 Usage:
   python3 docs/assets/make_screens.py guardrails            [--out DIR] [--png]
   python3 docs/assets/make_screens.py review-sheet SCAN.jpg [--out DIR] [--png]
+  python3 docs/assets/make_screens.py ui                    [--out DIR] [--png]
 
 `guardrails` runs tools/coord.py in a throwaway Git repository and draws what it
-printed. `review-sheet` does the same with tools/handwriting_queue.py. Nothing on
-the pictures is typed by hand, so run this again after a change to either tool.
+printed. `review-sheet` does the same with tools/handwriting_queue.py. `ui` draws
+four pictures with the modules and the public examples of ui/. Nothing on the
+pictures is typed by hand, so run this again after a change to one of them.
 `--png` also writes PNG files, for places that do not take WebP.
 
 SCAN is the 1860 census page that lists Abraham Lincoln's household, published by
@@ -26,10 +28,13 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 TOOLS = HERE.parents[1] / "tools"
+UI = HERE.parents[1] / "ui"
 CHROME = next((c for c in (
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     shutil.which("google-chrome") or "", shutil.which("chromium") or "",
@@ -66,22 +71,91 @@ p {{ margin:0; padding-left:1.4em; text-indent:-1.4em; overflow-wrap:anywhere; }
 .cmd {{ color:var(--muted); }} .bad {{ color:var(--bad); font-weight:600; }} .warn {{ color:var(--warn); font-weight:600; }} .good {{ color:var(--good); }}
 </style><div class="win">{body}</div>"""
 
+# Four pictures of the UI engine. Each one is a page of a few lines, as in ui/README.md.
+UI_PAGE = """<!doctype html><html data-theme="THEME"><meta charset="utf-8">
+<link rel="stylesheet" href="core/theme.css"><link rel="stylesheet" href="core/wipe.css"><link rel="stylesheet" href="medallions/medallions.css">
+<link rel="stylesheet" href="fan/fan.css"><link rel="stylesheet" href="maps/map.css"><link rel="stylesheet" href="routes/routes.css"><link rel="stylesheet" href="scans/scan.css">
+<style>body {{ margin:0; background:var(--kit-paper); }} #it {{ box-sizing:border-box; width:100vw; height:100vh; }} svg#it {{ padding:14px 22px; }} .kit-map-tools {{ display:none; }}</style>
+{element}<img src="/hold" alt="" hidden><script type="module">
+import {{ load }} from "./core/dom.js"; const it = document.getElementById("it");
+{script}
+await new Promise(done => setTimeout(done, 400)); fetch("/ready");</script>"""
+UI_MAP = """import { PlaceMap } from "./maps/map.js"; import { Journey } from "./routes/routes.js"; import { Sheet } from "./overlays/sheets.js"; import { Wipe } from "./core/wipe.js";
+const [world, { routes }, sheet] = await Promise.all(["maps/world.json", "sample/lincoln.json", "overlays/sheets/colton-1860.json"].map(load));
+const map = new PlaceMap(it, { world }); new Journey(map, routes.find(r => r.id === "train")).go(null);
+const old = new Sheet(map, sheet, "overlays/sheets/colton-1860.webp", { strength: .95 }); new Wipe(it, { left: "1860", right: "Today", at: .727, onMove: split => old.set({ split }) }); await old.ready;"""
+UI_PICTURES = {
+    "ui-fan": ("<svg id=it></svg>", """import { Family } from "./core/family.js"; import { Fan } from "./fan/fan.js"; import { colorMode } from "./fan/colors.js";
+const family = new Family(await load("sample/family.json")), fan = new Fan(it, family); fan.draw(1); fan.recolor(colorMode("line", family).fill);"""),
+    "ui-old-map": ("<div id=it></div>", UI_MAP),
+    "ui-scan": ("<div id=it></div>", """import { Journey } from "./routes/routes.js"; import { Scan } from "./scans/scan.js";
+const town = await load("scans/pictures/springfield-1867.json"), scan = new Scan(it, { picture: { address: "scans/pictures/springfield-1867.webp" }, size: town.size });
+new Journey(scan, { stops: scan.spots(town.stops) }, { most: 380 }).go(null); await scan.ready;"""),
+    "ui-then-now": ("<div id=it></div>", """import { Scan } from "./scans/scan.js"; const { size, places } = await load("scans/pictures/springfield-blocks.json");
+const scan = new Scan(it, { picture: { address: "scans/pictures/springfield-1890.webp", name: "1890" }, other: { address: "scans/pictures/springfield-2019.webp", name: "2019" }, size, at: .55 });
+scan.setPlaces(scan.spots(places)); scan.fit([-1.12, -.55, .75, .76], { pad: 0, ms: 0 }); await scan.ready;"""),
+}
+
+
+def shoot_ui(name: str, out: Path, png: bool) -> None:
+    """The modules need a web server. This one answers only this computer, and only for a moment.
+    Chrome takes the picture when everything is loaded, so /hold waits until the page says /ready."""
+    element, script = UI_PICTURES[name]
+    page = UI_PAGE.format(element=element, script=script)
+    ready = threading.Event()
+
+    class Pages(SimpleHTTPRequestHandler):
+        def do_GET(self):
+            theme = {"/light": "light", "/dark": "dark"}.get(self.path)
+            if self.path in ("/hold", "/ready"):
+                ready.wait(20) if self.path == "/hold" else ready.set()
+                return self.send_error(404)
+            if not theme:
+                return super().do_GET()
+            data = page.replace("THEME", theme).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *args):
+            pass
+
+    class Server(ThreadingHTTPServer):
+        request_queue_size = 64  # a page asks for many small files at once
+
+    with Server(("127.0.0.1", 0), lambda *a: Pages(*a, directory=str(UI))) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        for theme in ("light", "dark"):
+            ready.clear()
+            picture(f"http://127.0.0.1:{server.server_port}/{theme}", f"{name}-{theme}", (720, 500), out, png,
+                    "--force-prefers-reduced-motion")
+            if not ready.is_set():
+                raise SystemExit(f"The page of {name} never got ready.")
+        server.shutdown()
+
+
+def picture(address: str, name: str, size: tuple[int, int], out: Path, png: bool, *flags: str) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        shot, target = Path(tmp) / "shot.png", out / name
+        subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=2", *flags,
+                        f"--window-size={size[0]},{size[1]}", f"--screenshot={shot}", address],
+                       check=True, stderr=subprocess.DEVNULL)
+        subprocess.run(["cwebp", "-quiet", "-q", "84", "-m", "6", "-metadata", "none", str(shot),
+                        "-o", str(target.with_suffix(".webp"))], check=True)
+        if png:
+            shutil.copy(shot, target.with_suffix(".png"))
+
 
 def shoot(page: str, name: str, size: tuple[int, int], out: Path, png: bool) -> None:
     for theme in ("light", "dark"):
         with tempfile.TemporaryDirectory() as tmp:
             # Chrome has no flag for the color scheme, so rewrite the media query.
-            src, shot = Path(tmp) / "page.html", Path(tmp) / "shot.png"
+            src = Path(tmp) / "page.html"
             src.write_text(page.replace("(prefers-color-scheme: dark)", "all" if theme == "dark" else "not all")
                            .replace("color-scheme: light dark", f"color-scheme: {theme}"), encoding="utf-8")
-            subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=2",
-                            f"--window-size={size[0]},{size[1]}", f"--screenshot={shot}", src.as_uri()],
-                           check=True, stderr=subprocess.DEVNULL)
-            target = out / f"{name}-{theme}"
-            subprocess.run(["cwebp", "-quiet", "-q", "84", "-m", "6", "-metadata", "none", str(shot),
-                            "-o", str(target.with_suffix(".webp"))], check=True)
-            if png:
-                shutil.copy(shot, target.with_suffix(".png"))
+            picture(src.as_uri(), f"{name}-{theme}", size, out, png)
 
 
 def guardrails(root: Path) -> str:
@@ -115,13 +189,17 @@ def review_sheet(root: Path, scan: str) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("picture", choices=["guardrails", "review-sheet"])
+    ap.add_argument("picture", choices=["guardrails", "review-sheet", "ui"])
     ap.add_argument("scan", nargs="?")
     ap.add_argument("--out", type=Path, default=HERE)
     ap.add_argument("--png", action="store_true")
     args = ap.parse_args()
     if not CHROME:
         raise SystemExit("Google Chrome or Chromium not found")
+    if args.picture == "ui":
+        for name in UI_PICTURES:
+            shoot_ui(name, args.out.resolve(), args.png)
+        return
     with tempfile.TemporaryDirectory() as tmp:
         if args.picture == "guardrails":
             page, size = guardrails(Path(tmp)), (960, 640)
