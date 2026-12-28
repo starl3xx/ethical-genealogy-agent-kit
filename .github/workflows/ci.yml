@@ -24,3 +24,13 @@ jobs:
         run: python3 tools/coord.py check
       - name: Validate Grok plugin manifests
         run: python3 tools/validate_plugin.py
+
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run UI engine tests
+        run: node --test ui/tests/*.test.js

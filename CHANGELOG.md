@@ -1,5 +1,9 @@
 # Changelog
 
+## UI engine, part 1 — 2026-12-28
+
+- New optional folder [`ui/`](ui/README.md) for showing a family on your own web page: medallions for birth country, crossing and war service, and a fan chart and a tree with six color modes. Only `confirmed` gets a solid ring. The code has no dependency, no build step and no network requests of its own, and the demo family is invented. The plugin and the command-line tools do not use this folder, so the plugin version stays the same.
+
 ## 1.0.4 — 2026-12-28
 
 - `handwriting_queue.py`: crop the right place in phone photos that carry a rotation mark, and read CMYK images and the first page of a multi-page TIFF. The review sheet shows each reading beside its command, and long commands wrap. A damaged queue file now stops the command. Before this, the next `add` replaced it with an empty queue.

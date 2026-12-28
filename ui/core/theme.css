@@ -1,0 +1,31 @@
+/* Colors and type for every module. Override any token on :root or on one container.
+   The theme follows the reader's system. Set data-theme="light" or "dark" on <html> to fix it. */
+:root {
+  color-scheme: light dark;
+  --kit-paper: light-dark(#f6f5ef, #111816);
+  --kit-card: light-dark(#fffefb, #18221f);
+  --kit-ink: light-dark(#14342d, #eee9dc);
+  --kit-soft: light-dark(#4d5c53, #a7b8b0);
+  --kit-faint: light-dark(#7d8a80, #74857c);
+  --kit-line: light-dark(#dbdacd, #2a3a35);
+  --kit-accent: light-dark(#97421f, #e08b63);
+
+  --kit-red: light-dark(#b2402f, #c95a48);
+  --kit-blue: light-dark(#2f5488, #5a80b5);
+  --kit-navy: light-dark(#26466f, #3d6496);
+  --kit-green: light-dark(#2f7d55, #4c9a71);
+  --kit-gold: light-dark(#dba63a, #dcb35a);
+  --kit-orange: light-dark(#d9823b, #dc9354);
+  --kit-black: light-dark(#2c2a27, #15120f);
+  --kit-white: light-dark(#fbf8ef, #f1ead9);
+
+  --kit-ship: light-dark(#2b6a86, #6cb2cf);
+  --kit-ship-ink: light-dark(#f7fbfc, #0f1c22);
+  --kit-star: light-dark(#8b5a14, #dcaa57);
+  --kit-star-ink: light-dark(#fff8ea, #20180a);
+
+  --kit-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --kit-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }

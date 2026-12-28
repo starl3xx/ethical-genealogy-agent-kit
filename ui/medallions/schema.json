@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Traits of one person, for the medallions",
+  "description": "Every field is optional. Only the status \"confirmed\" gets a solid ring.",
+  "type": "object",
+  "properties": {
+    "origin": {
+      "type": "object",
+      "required": ["code", "status"],
+      "properties": {
+        "code": { "type": "string", "pattern": "^[A-Z]{2}(-[A-Z]{3})?$", "description": "ISO 3166 code. The parts of the United Kingdom are GB-ENG, GB-NIR, GB-SCT and GB-WLS." },
+        "place": { "type": "string" },
+        "status": { "enum": ["confirmed", "inferred"] }
+      }
+    },
+    "crossing": {
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "from": { "type": "string" },
+        "to": { "type": "string" },
+        "ship": { "type": "string" },
+        "when": { "type": "string" },
+        "status": { "enum": ["confirmed", "tentative"] }
+      }
+    },
+    "service": {
+      "type": "object",
+      "required": ["war", "status"],
+      "properties": {
+        "war": { "type": "string" },
+        "unit": { "type": "string" },
+        "when": { "type": "string" },
+        "status": { "enum": ["confirmed", "probable"] }
+      }
+    }
+  }
+}
