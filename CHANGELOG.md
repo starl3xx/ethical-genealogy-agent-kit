@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.21 — 2026-12-28
+
+- The desk and the setup page have a button for light and dark, and a menu with nine color themes: Archive, Catppuccin, Dracula, Gruvbox, Nord, Plum, Rosé Pine, Solarized and Tokyo Night. Until you choose, they follow your computer. The browser remembers your choice. A copy for a phone has the same menu.
+- Archive is new, and it is the theme that you see first. It has the same colors as the maps, fans and scans of `ui/`. The earlier colors are now called Plum.
+- A test measures the contrast of the text in every theme, by day and by night. Where an original theme was too pale for small text, its shade is a little darker or lighter here.
+- The header of the desk fits on a small phone and in a narrow window. The desk prints in light colors.
+
 ## 1.0.20 — 2026-12-28
 
 - Three more newspaper archives on the human desk, each with a link that opens the results and not the home page: NewspaperArchive, the California Digital Newspaper Collection, and the Illinois Digital Newspaper Collections. The desk now knows 24 archives.
