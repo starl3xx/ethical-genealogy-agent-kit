@@ -31,7 +31,7 @@ export class PanZoom {
     for (const name of ['pointerup', 'pointercancel']) on(window, name, e => this.up(e));
     on(window, 'pointerdown', e => { this.active = frame.contains(e.target); });
     on(frame, 'wheel', e => this.wheel(e), { passive: false });
-    on(frame, 'dblclick', e => { if (!e.target.closest('button, a, input')) this.zoom(e.shiftKey ? .5 : 2, ...this.at(e)); });
+    on(frame, 'dblclick', e => { if (!e.target.closest('button, a, input, [data-still]')) this.zoom(e.shiftKey ? .5 : 2, ...this.at(e)); });
     on(frame, 'keydown', e => this.key(e));
     // Two fingers belong to this box, not to the zoom of the page.
     on(frame, 'touchstart', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });

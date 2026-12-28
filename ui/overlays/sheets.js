@@ -11,7 +11,7 @@ export class Sheet {
     Object.assign(this, { map, sheet, strength, split, box: [west, toY(north), east, toY(south)], picture: new Image() });
     this.picture.src = address;
     /** Resolves when the picture is there, and fails when it cannot be loaded. */
-    this.ready = this.picture.decode().then(() => { this.loaded = true; map.later(); });
+    this.ready = this.picture.decode().then(() => { this.loaded = true; this.empty = this.gaps(); map.later(); });
     map.addLayer(this);
   }
   set(change) { Object.assign(this, change); this.map.later(); }
@@ -20,11 +20,20 @@ export class Sheet {
     const { x, y, k } = this.map.pan.view, [w, n, e, s] = this.box;
     return [w * k + x, n * k + y, e * k + x, s * k + y];
   }
+  /** Where the sheet is clear, for example outside the border of a state: a test for a spot from 0 to 1. */
+  gaps() {
+    try {
+      const small = document.createElement('canvas'), w = small.width = 120, h = small.height = Math.max(1, Math.round(120 * this.picture.height / this.picture.width)), ctx = small.getContext('2d');
+      ctx.drawImage(this.picture, 0, 0, w, h);
+      const { data } = ctx.getImageData(0, 0, w, h);
+      return (x, y) => data[(Math.min(h - 1, Math.floor(y * h)) * w + Math.min(w - 1, Math.floor(x * w))) * 4 + 3] < 128;
+    } catch { return () => false; } // a picture from another site cannot be read, only shown
+  }
   /** Where the old map has its own names, the names of today stay away. */
   hides(x, y) {
     if (!this.loaded || this.strength < .4) return false;
     const [l, t, r, b] = this.frame();
-    return x > l && y > t && y < b && x < (this.split == null ? r : Math.min(r, this.split * this.map.size[0]));
+    return x > l && y > t && y < b && x < (this.split == null ? r : Math.min(r, this.split * this.map.size[0])) && !this.empty((x - l) / (r - l), (y - t) / (b - t));
   }
   draw({ ctx, size: [w, h] }) {
     if (!this.loaded || !this.map.sees(this.box)) return;

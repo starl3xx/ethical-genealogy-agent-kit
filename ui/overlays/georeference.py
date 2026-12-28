@@ -91,8 +91,10 @@ class Fit:
         """How far the fit puts a town from its place on the scan, in kilometers."""
         lon, y = point["lon"], to_y(point["lat"])
         x_, y_ = self(lon, y)
-        pixels = math.hypot(x_ - point["at"][0], y_ - point["at"][1])
-        return pixels / self.pixels_in_degree(lon, y) * KM * math.cos(point["lat"] * RAD)
+        pixels, scale = math.hypot(x_ - point["at"][0], y_ - point["at"][1]), self.pixels_in_degree(lon, y)
+        if scale < 1e-6:
+            raise ValueError('the towns are all at the same spot of the scan. Fill in the real pixels in "at"')
+        return pixels / scale * KM * math.cos(point["lat"] * RAD)
 
 
 def middle(values):
@@ -108,12 +110,15 @@ def judge(points, degree):
 
 def choose(points):
     """The degree with the smallest typical error on towns that the fit did not see."""
-    tried = {}
+    tried, problem = {}, ValueError("give at least 4 towns, and better 12 or more")
     for degree in (1, 2, 3):
         if len(points) > (degree + 1) * (degree + 2) // 2:
-            tried[degree] = middle(judge(points, degree))
+            try:
+                tried[degree] = middle(judge(points, degree))
+            except ValueError as error:  # for example towns in only three rows: enough for degree 1, not for 3
+                problem = problem if tried else error
     if not tried:
-        raise ValueError("give at least 4 towns, and better 12 or more")
+        raise problem
     # A higher degree must win clearly. It can bend wildly where there are no towns.
     best = min(tried)
     for degree in sorted(tried):
@@ -209,17 +214,23 @@ def main(argv=None):
     if args.check or not args.scan:
         return 0
     folder = Path(args.out) if args.out else Path(args.points).parent
-    folder.mkdir(parents=True, exist_ok=True)
-    picture = folder / f"{sheet['id']}.webp"
+    picture, about = folder / f"{sheet['id']}.webp", folder / f"{sheet['id']}.json"
+    if about.resolve() == Path(args.points).resolve():
+        print(f"This would replace your points file. Rename it to {sheet['id']}.points.json, or give another folder with --out", file=sys.stderr)
+        return 1
     try:
+        folder.mkdir(parents=True, exist_ok=True)
         size = warp(sheet, fit, args.scan, picture, args.quality)
     except ImportError:
         print("This step needs Pillow: pip install pillow", file=sys.stderr)
         return 1
+    except (OSError, ValueError) as error:
+        print(f"Cannot make the picture: {error}", file=sys.stderr)
+        return 1
     data = {key: sheet[key] for key in ("id", "title", "year", "credit", "url") if key in sheet}
     data |= {"image": picture.name, "bounds": sheet["bounds"], "error": {"typicalKm": round(typical, 1), "largestKm": round(worst, 1), "towns": len(points)}}
-    (folder / f"{sheet['id']}.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"Wrote {picture.name} ({size[0]} x {size[1]}, {picture.stat().st_size // 1024} KB) and {sheet['id']}.json")
+    about.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"Wrote {picture.name} ({size[0]} x {size[1]}, {picture.stat().st_size // 1024} KB) and {about.name}")
     return 0
 
 

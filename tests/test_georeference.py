@@ -66,6 +66,31 @@ class GeoreferenceTests(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn(words, err)
 
+    def test_towns_in_three_rows_still_give_a_flat_fit(self):
+        rows = towns(places=[(lon, lat) for lon in (0, 2, 5, 8) for lat in (0, 3, 6)])
+        degree, tried = geo.choose(rows)
+        self.assertEqual((degree, 3 in tried), (1, False))
+
+    def test_mistakes_get_a_sentence_and_not_a_traceback(self):
+        code, _, err = run(self.sheet(points=[{**p, "at": [0, 0]} for p in towns()]), "--check")
+        self.assertEqual(code, 1)
+        self.assertIn("same spot", err)
+        own = self.folder / "test.json"
+        own.write_text(self.sheet().read_text(encoding="utf-8"), encoding="utf-8")
+        before = own.read_bytes()
+        code, _, err = run(own, "--scan", self.folder / "scan.png")
+        self.assertEqual((code, own.read_bytes()), (1, before))
+        self.assertIn("replace your points file", err)
+
+    @unittest.skipUnless(Image, "Pillow is not installed")
+    def test_a_wrong_scan_gets_a_sentence_too(self):
+        (self.folder / "text.jpg").write_text("not a picture", encoding="utf-8")
+        for name in ("nothing.jpg", "text.jpg"):
+            code, _, err = run(self.sheet(), "--scan", self.folder / name)
+            self.assertEqual(code, 1)
+            self.assertIn("Cannot make the picture", err)
+        self.assertFalse((self.folder / "test.webp").exists())
+
     def test_a_cut_moves_only_the_towns_behind_it(self):
         sheet = geo.read(self.sheet(cut=[[300, 313]]))
         self.assertEqual([p["at"][0] for p in sheet["points"][:3]], [0, 387, 787])

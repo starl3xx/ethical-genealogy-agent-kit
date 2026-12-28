@@ -17,7 +17,9 @@ test('a sheet lies between its degrees', async () => {
   assert.equal(sheet.hides(150, 50), true); assert.equal(sheet.hides(350, 50), false);
   sheet.set({ split: .2 });
   assert.equal(sheet.hides(150, 50), true); assert.equal(sheet.hides(170, 50), false, 'right of the line is the map of today');
-  sheet.set({ split: null, strength: .2 });
+  sheet.set({ split: null, empty: x => x < .5 });
+  assert.equal(sheet.hides(150, 50), false, 'where the sheet is clear, the names of today stay'); assert.equal(sheet.hides(250, 50), true);
+  sheet.set({ strength: .2, empty: () => false });
   assert.equal(sheet.hides(150, 50), false, 'a faint sheet leaves the names of today');
   sheet.remove(); assert.equal(m.layers.length, 0);
   await assert.rejects(new Sheet(m, paper, 'missing.webp').ready);
