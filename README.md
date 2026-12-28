@@ -146,10 +146,10 @@ python3 ethical-genealogy-agent-kit/tools/desk.py demo
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/desk-handwriting-dark.webp">
-    <img alt="The handwriting page of the human desk: a surname from the 1860 census, enlarged, and the whole census line with a frame around the word" src="docs/assets/desk-handwriting-light.webp" width="760">
+    <img alt="The handwriting page of the human desk: the 1860 census page, enlarged, with a frame around one surname. Below it are buttons for faint ink and dark pages, sliders to darken the ink and open the shadows, and a button to keep a piece to compare" src="docs/assets/desk-handwriting-light.webp" width="760">
   </picture>
   <br>
-  <sub>Handwriting: the word, the whole line to compare it with, and every reading with equal weight. You can also hide the guesses until you have read it yourself. Scan: <a href="https://www.archives.gov/research/census/presidents/lincoln">U.S. National Archives</a>, public domain.</sub>
+  <sub>Handwriting: drag across the whole page, bring out faint ink, and keep pieces side by side to compare the letters of one clerk. Nothing redraws or guesses a letter. Every reading has equal weight, and you can hide the guesses until you have read it yourself. Scan: <a href="https://www.archives.gov/research/census/presidents/lincoln">U.S. National Archives</a>, public domain.</sub>
 </p>
 
 For agents, the commands are `ask`, `inbox`, `take`, `reply` and `close`: see the [workflow](docs/MULTI_AGENT_WORKFLOW.md#5-give-a-person-what-only-a-person-may-do).

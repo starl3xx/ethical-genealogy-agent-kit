@@ -1149,7 +1149,7 @@ def build_parser() -> argparse.ArgumentParser:
     sn.add_argument("--out", default="RESEARCH_BOARD.md")
 
     sub.add_parser("desk", help="The human desk: searches and handwriting for a person (ask, inbox, open, demo, sites, ...)")
-    sub.add_parser("uncertain", help="Word-level uncertain-handwriting human verification queue (add, list, sheet, resolve)")
+    sub.add_parser("uncertain", help="Word-level uncertain-handwriting human verification queue (add, page, list, sheet, resolve)")
 
     return p
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.12 — 2026-12-28
+
+- Handwriting on the human desk opens on the whole scan. Drag and zoom, darken faint ink, open the shadows, even out the paper, and keep pieces side by side to compare letters. Every step is plain arithmetic on the pixels: nothing guesses or redraws a letter. The desk also says when a part of the word is solid black, so that no setting can help.
+- `coord.py uncertain page` adds a better copy of the page, also from a JP2 or TIFF file.
+- A card on the desk holds 320 characters. The background goes in `--more` and folds away. `desk.py brief` shortens an older card and keeps its text.
+- The demo has the whole public census page of the Lincoln household.
+
 ## 1.0.11 — 2026-12-28
 
 - The human desk knows a 21st archive: Castle Garden, the passengers of the port of New York from 1820 to 1892. Its rules for programs turn away the ones of AI companies, so a person runs the search.

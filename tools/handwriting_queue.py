@@ -12,6 +12,8 @@ hard-to-read cursive scans:
   - Stores a shared cross-worktree queue at `<coord-dir>/uncertain-handwriting.json`.
   - Optionally auto-crops a tight word zoom (`U001-word.png`) plus a full-line
     scribe-comparison strip (`U001-line.png`) when `--box x,y,w,h` is given.
+  - Keeps a better copy of the whole page (`page U001 FILE --box x,y,w,h`), such as the full-size
+    original of an archive, so that the person can compare the letters of one clerk on the desk.
   - Builds a zero-server, self-contained HTML Human Verification Sheet with
     embedded crops and one ready command per reading to record human verdicts.
 """
@@ -292,6 +294,52 @@ def cmd_add(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_page(args: argparse.Namespace) -> int:
+    """Keep a JPEG of the whole page, from the best copy there is, with the place of the word on it."""
+    source, target = Path(args.path).expanduser(), args.item_id.strip().upper()
+    try:
+        box = parse_box(args.box)
+    except ValueError as err:
+        print(f"ERROR: {err}", file=sys.stderr)
+        return 2
+    if not source.is_file():
+        print(f"ERROR: Image not found: {source}", file=sys.stderr)
+        return 2
+    with queue_lock(write=True) as items:
+        item = next((i for i in items if i.get("id") == target), None)
+        if item is None:
+            print(f"ERROR: Uncertain item '{args.item_id}' not found.", file=sys.stderr)
+            return 2
+        out = crops_dir() / f"{target}-page.jpg"
+        tmp = out.with_suffix(".tmp.jpg")
+        try:
+            try:
+                from PIL import Image, ImageOps  # type: ignore
+
+                Image.MAX_IMAGE_PIXELS = 400_000_000  # a page of microfilm at full size
+                with Image.open(source) as raw:
+                    im = ImageOps.exif_transpose(raw)
+                    if im.mode.startswith("I"):  # 16 bits: a plain conversion would turn nearly everything white
+                        im = im.convert("I")
+                        if im.getextrema()[1] > 255:
+                            im = im.point(lambda v: v * (1 / 257) + 0)
+                        im = im.convert("L")
+                    im.convert("L" if im.mode in ("1", "L", "LA") else "RGB").save(tmp, "JPEG", quality=95)
+            except ImportError:
+                magick = shutil.which("magick") or shutil.which("convert")
+                if not magick:
+                    raise OSError("install Pillow or ImageMagick first") from None
+                subprocess.run([magick, f"{source}[0]", "-auto-orient", "-quality", "95", str(tmp)], check=True, stderr=subprocess.DEVNULL)
+            tmp.replace(out)
+        except (OSError, ValueError, subprocess.CalledProcessError) as err:
+            tmp.unlink(missing_ok=True)
+            print(f"ERROR: The image could not be read: {err}", file=sys.stderr)
+            return 2
+        item.update(page_crop=out.name, page_box=list(box))
+    print(f"[{target}] The desk shows {out.name} now ({out.stat().st_size // 1024} KB).")
+    return 0
+
+
 def cmd_list(args: argparse.Namespace) -> int:
     items = list_items(status=args.status)
     if args.json:
@@ -493,6 +541,11 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--note", help="context on the ink ambiguity or local abbreviation")
     a.add_argument("--who", help="agent/thread identifier")
 
+    a = sub.add_parser("page", help="give an item a better copy of the whole page, such as the full-size original")
+    a.add_argument("item_id", help="queue ID (e.g. U001)")
+    a.add_argument("path", help="the image file; JP2 and TIFF are fine")
+    a.add_argument("--box", required=True, help="the word on this image: 'x,y,w,h' (normalized 0..1 or pixels)")
+
     a = sub.add_parser("list", help="list flagged uncertain-handwriting items")
     a.add_argument("--status", choices=["open", "resolved", "all"], default="open")
     a.add_argument("--json", action="store_true")
@@ -516,6 +569,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     handlers = {
         "add": cmd_add,
+        "page": cmd_page,
         "list": cmd_list,
         "resolve": cmd_resolve,
         "sheet": cmd_sheet,

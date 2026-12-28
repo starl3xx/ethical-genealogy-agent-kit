@@ -79,6 +79,7 @@ FILE_TYPES = {
 MAX_FILE = 80 * 1024 * 1024
 MAX_JSON = 512 * 1024
 MAX_TEXT = 8000
+MAX_WHY = 320  # what the person reads first: two or three short lines
 
 
 class DeskError(ValueError):
@@ -125,6 +126,15 @@ def tidy(text: Any, limit: int = MAX_TEXT) -> str:
     out = str(text or "").replace("\r\n", "\n").strip()
     if len(out) > limit:
         raise DeskError(f"This text is too long. The limit is {limit} characters.")
+    return out
+
+
+def short(why: Any) -> str:
+    """The text on the card. The person reads it before every search, so it must stay short."""
+    out = tidy(why)
+    if len(out) > MAX_WHY:
+        raise DeskError(f"--why has {len(out)} characters, and the card shows {MAX_WHY}. Say what to look for and what it settles. "
+                        "Put the rest in --more. The person can unfold that.")
     return out
 
 
@@ -180,7 +190,7 @@ def same_search(a: dict[str, Any], b: dict[str, Any]) -> bool:
 
 def ask(site: str, facts: dict[str, Any], *, title: str = "", why: str = "", save: str = "", branch: str = "",
         priority: int = 2, who: str = "agent", role: str = "agent", because: str = "", again: bool = False,
-        ways: list[dict[str, str]] | None = None, task: str = "search") -> dict[str, Any]:
+        ways: list[dict[str, str]] | None = None, task: str = "search", more: str = "") -> dict[str, Any]:
     """Put one search on the person's list. Refuses a search that cannot work or that is there already."""
     facts = desk_sites.clean(facts)
     if site not in desk_sites.SITES or task not in TASKS:
@@ -202,7 +212,7 @@ def ask(site: str, facts: dict[str, Any], *, title: str = "", why: str = "", sav
     item = {
         "kind": "search", **given, "title": tidy(title, 200) or " · ".join(
             x for x in (name or desk_sites.SITES[site]["name"], desk_sites.span_text(facts), facts.get("place", "")) if x),
-        "why": tidy(why), "save": tidy(save), "because": tidy(because), "branch": tidy(branch, 80), "priority": priority,
+        "why": short(why), "more": tidy(more), "save": tidy(save), "because": tidy(because), "branch": tidy(branch, 80), "priority": priority,
         "who": tidy(who, 60) or "agent", "created": now_iso(), "status": "open", "answer": None, "files": [], "thread": [],
     }
     with board(write=True) as data:
@@ -218,6 +228,19 @@ def ask(site: str, facts: dict[str, Any], *, title: str = "", why: str = "", sav
         add_line(item, item["who"], role, "Put this on the list.", "asked")
         data["items"].append(item)
     return item
+
+
+def brief(item_id: str, why: str, more: str | None = None) -> None:
+    """A shorter text for a card. The old text moves behind the fold, unless there is something there already."""
+    why = short(why)
+    if not why:
+        raise DeskError("Write the short text.")
+    with board(write=True) as data:
+        item = find(data, item_id)
+        if item.get("kind") != "search":
+            raise DeskError(f"{item_id} is not a search.")
+        item["more"] = tidy(more) if more is not None else item.get("more") or item.get("why", "")
+        item["why"] = why
 
 
 def answer(item_id: str, verdict: str, note: str = "", control: str = "", where: str = "", ran: list[str] | None = None,
@@ -403,6 +426,22 @@ def add_file(item_id: str, name: str, raw: bytes) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 # What the page and the agents see
 # ---------------------------------------------------------------------------
+def scan_of(word: dict[str, Any]) -> Path | None:
+    """The scan that the agent read, if a browser can show it and it lies in this project."""
+    root = (handwriting.git_common_dir() or Path.cwd() / ".git").parent.resolve()
+    path = (root / str(word.get("path") or "")).resolve()
+    if path.suffix.lower() in SCAN_TYPES and path.is_relative_to(root) and path.is_file():
+        return path
+    return None
+
+
+def _page_of(word: dict[str, Any]) -> dict[str, Any]:
+    """The whole scan of a word, with the place of the word on it: the best copy that an agent added, or else the scan itself."""
+    if word.get("page_crop") and (handwriting.crops_dir() / word["page_crop"]).is_file():
+        return {"page": "/crop/" + word["page_crop"], "page_box": word.get("page_box")}
+    return {"page": "/scan/" + word["id"] if word.get("box") and scan_of(word) else "", "page_box": word.get("box")}
+
+
 def _hand_view(word: dict[str, Any], record: dict[str, Any], since: str) -> dict[str, Any]:
     resolved = word.get("status") == "resolved"
     # A reading from before the desk existed was used already. It does not come back as news.
@@ -417,7 +456,7 @@ def _hand_view(word: dict[str, Any], record: dict[str, Any], since: str) -> dict
         "id": word["id"], "kind": "hand", "title": f"One word in {word['source_id']}", "source": word["source_id"],
         "path": word.get("path", ""), "line": word.get("line", ""), "tokens": word.get("tokens", []), "readings": readings,
         "why": word.get("note", ""), "word": word.get("word_crop", ""), "strip": word.get("line_crop", ""),
-        "box": word.get("box"),
+        "box": word.get("box"), **_page_of(word),
         "branch": record.get("branch", ""), "priority": record.get("priority", 2), "who": word.get("who", "agent"),
         "created": word.get("created_at", ""), "status": status, "taken": record.get("taken"),
         "question": record.get("question", False), "files": record.get("files", []), "thread": [asked, *thread],
@@ -461,7 +500,7 @@ def matching(needles: list[str]) -> list[str]:
     """One line for each search on the desk that holds all the words, for `coord.py log seen`."""
     out = []
     for i in view()["items"]:
-        words = json.dumps([i.get(k) for k in ("id", "title", "why", "branch", "search", "ways", "answer", "thread")], ensure_ascii=False).lower()
+        words = json.dumps([i.get(k) for k in ("id", "title", "why", "more", "branch", "search", "ways", "answer", "thread")], ensure_ascii=False).lower()
         if i["kind"] == "search" and all(n in words or n in desk_sites.SITES[i["site"]]["name"].lower() for n in needles):
             said = i.get("answer")
             out.append(f"[{i['id']}] {desk_sites.SITES[i['site']]['name']} | {i['title']} -> "
@@ -526,6 +565,7 @@ def export(out: Path) -> int:
     data = page_data(live=False)
     crops = handwriting.crops_dir()
     for item in data["items"]:
+        item.pop("page", None)  # a whole page is too large for the file; the word and its line go in
         for key in ("word", "strip"):
             path = crops / item.get(key, "") if item.get(key) else None
             if path and CROP_RE.fullmatch(path.name) and path.is_file():
@@ -574,7 +614,8 @@ def bring_in(payload: Any) -> tuple[int, list[str]]:
 # ---------------------------------------------------------------------------
 # The server: this computer only, one key, no request to any other site
 # ---------------------------------------------------------------------------
-CROP_RE = re.compile(r"U\d{3,}-(?:word|line)\.png")
+CROP_RE = re.compile(r"U\d{3,}-(?:(?:word|line)\.png|page\.jpg)")
+SCAN_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif"}
 FILE_RE = re.compile(r"[SUN]\d{3,}-\d+-[A-Za-z0-9._-]{1,70}")
 
 
@@ -667,6 +708,11 @@ class Desk(BaseHTTPRequestHandler):
                 ending = Path(name).suffix.lower().lstrip(".")
                 kind = "application/pdf" if ending == "pdf" else "image/" + {"jpg": "jpeg", "tif": "tiff"}.get(ending, ending)
                 return self.send(200, (folder() / name).read_bytes(), kind)
+        if re.fullmatch(r"/scan/U\d{3,}", url.path):
+            word = next((w for w in handwriting.list_items("all") if w["id"] == url.path[6:]), None)
+            path = scan_of(word) if word else None
+            if path:
+                return self.send(200, path.read_bytes(), SCAN_TYPES[path.suffix.lower()])
         return self.send(404, b"Not here.", "text/plain; charset=utf-8")
 
     do_HEAD = do_GET  # noqa: N815
@@ -852,7 +898,7 @@ def print_built(built: dict[str, Any]) -> None:
 def cmd_ask(args: argparse.Namespace) -> int:
     facts = facts_from(args)
     item = ask(args.site, facts, title=args.title, why=args.why, save=args.save, branch=args.branch, priority=args.priority,
-               who=args.who, because=args.human_because, again=args.again, ways=[read_way(w) for w in args.way], task=args.task)
+               who=args.who, because=args.human_because, again=args.again, ways=[read_way(w) for w in args.way], task=args.task, more=args.more)
     print(f"On the person's desk: [{item['id']}] {item['title']}")
     print_built(built_for(item))
     earlier = [m for m in matching([w.lower() for w in (facts.get("surname"), facts.get("given")) if w] or ["\0"])
@@ -966,7 +1012,8 @@ def build_parser() -> argparse.ArgumentParser:
     a = command("ask", "put one search on the person's list")
     facts(a)
     a.add_argument("--title", default="", help="what you look for, in a few words")
-    a.add_argument("--why", default="", help="what the answer will settle")
+    a.add_argument("--why", default="", help=f"what to look for and what it settles, in {MAX_WHY} characters or less")
+    a.add_argument("--more", default="", help="the background: what is known, what was tried. The person can unfold it")
     a.add_argument("--save", default="", help="what to save (the site has a default)")
     a.add_argument("--branch", default="", help="the line of the family, for the filter")
     a.add_argument("--priority", type=int, default=2, choices=[1, 2, 3])
@@ -1018,6 +1065,11 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--branch")
     a.add_argument("--priority", type=int, choices=[1, 2, 3])
 
+    a = command("brief", "give a card a shorter text; the old text moves behind the fold")
+    a.add_argument("item_id")
+    a.add_argument("text")
+    a.add_argument("--more", help="the background, in place of the old text")
+
     a = command("wait", "wait until the person answers one item")
     a.add_argument("item_id")
     a.add_argument("--minutes", type=float, default=30)
@@ -1049,7 +1101,7 @@ def label(item_id: str, branch: str | None, priority: int | None) -> None:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        if args.cmd in ("take", "reply", "close", "label", "sent"):
+        if args.cmd in ("take", "reply", "close", "label", "sent", "brief"):
             if args.cmd == "take":
                 take(args.item_id, args.who)
             elif args.cmd == "sent":
@@ -1058,6 +1110,8 @@ def main(argv: list[str] | None = None) -> int:
                 reply(args.item_id, args.text, args.who, args.ask)
             elif args.cmd == "close":
                 close(args.item_id, args.text, args.who)
+            elif args.cmd == "brief":
+                brief(args.item_id, args.text, args.more)
             else:
                 label(args.item_id, args.branch, args.priority)
             print(f"[{args.item_id.upper()}] {args.cmd}: done")

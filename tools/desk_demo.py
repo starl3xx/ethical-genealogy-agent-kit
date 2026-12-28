@@ -51,11 +51,11 @@ LETTER = {
     "ways": ["The National Archives=https://www.archives.gov/contact",
              "The request=Hello,\n\nI would like to order a copy of the file on the pension that Congress gave to Mary Lincoln, the widow of Abraham Lincoln, in 1870. "
              "Do you have it, and what does a copy cost?\n\nThank you."]}
-PAGE_WIDTH = 1652  # of the whole page, in the same units as the two numbers (left edge, width) of each word
+PAGE = (1652, 2242)  # the size of the whole page, in the units of the four numbers (left, top, width, height) of each word
 WORDS = [
-    ("U001", "Phillip [Dinkel|Dinkell], 14, m", ["Dinkell", "Dinkel"], "Claude", "Line 22. He lived in the Lincoln house. One l or two?", "Lincoln", 1, (424, 122)),
-    ("U002", "H M [Lotches|Sotches|Gotches], 20, f", ["Sotches", "Lotches", "Gotches"], "Gemini", "Line 39. Compare the first letter with the L of “Clifton L.” one line up.", "Lincoln", 2, (398, 130)),
-    ("U003", "George W [Tyler|Fyler], 12, m", ["Tyler", "Fyler"], "Codex", "Line 4. Is the loose stroke at the top the bar of a T or of an F?", "Lincoln", 3, (452, 84)),
+    ("U001", "Phillip [Dinkel|Dinkell], 14, m", ["Dinkell", "Dinkel"], "Claude", "Line 22. He lived in the Lincoln house. One l or two?", "Lincoln", 1, (424, 1262, 122, 36)),
+    ("U002", "H M [Lotches|Sotches|Gotches], 20, f", ["Sotches", "Lotches", "Gotches"], "Gemini", "Line 39. Compare the first letter with the L of “Clifton L.” one line up.", "Lincoln", 2, (398, 1964, 130, 36)),
+    ("U003", "George W [Tyler|Fyler], 12, m", ["Tyler", "Fyler"], "Codex", "Line 4. Is the loose stroke at the top the bar of a T or of an F?", "Lincoln", 3, (452, 525, 84, 36)),
 ]
 
 
@@ -71,15 +71,18 @@ def fill() -> None:
                        "Next I look in the parish book itself, which is free to read.", "Claude")
     now = desk.now_iso()
     with handwriting.queue_lock(write=True) as items:
-        for uid, line, readings, who, note, _, _, (left, width) in WORDS:
+        for uid, line, readings, who, note, _, _, (left, top, width, height) in WORDS:
             crops = [f"{uid}-{part}.png" for part in ("word", "line")]
             for name in crops:
                 if (PICTURES / name).is_file():
                     shutil.copy(PICTURES / name, handwriting.crops_dir() / name)
             there = (PICTURES / crops[0]).is_file()
+            box = [left / PAGE[0], top / PAGE[1], width / PAGE[0], height / PAGE[1]]
+            if (PICTURES / "page.jpg").is_file():
+                shutil.copy(PICTURES / "page.jpg", handwriting.crops_dir() / f"{uid}-page.jpg")
             items.append({
                 "id": uid, "source_id": "the 1860 census of Springfield", "path": "scans/1860-census-springfield-il.jpg", "line": line,
-                "tokens": handwriting.extract_uncertain_tokens(line), "readings": readings, "box": [left / PAGE_WIDTH, 0.0, width / PAGE_WIDTH, 0.01],
+                "tokens": handwriting.extract_uncertain_tokens(line), "readings": readings, "box": box, "page_crop": f"{uid}-page.jpg", "page_box": box,
                 "word_crop": crops[0] if there else "", "line_crop": crops[1] if there else "", "note": note, "who": who,
                 "status": "open", "created_at": now, "verified_reading": "", "verdict": "", "verified_by": "", "resolved_at": "",
                 "resolution_note": "",

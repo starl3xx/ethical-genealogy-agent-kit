@@ -401,6 +401,22 @@ class BoardTests(BoardCase):
         self.assertEqual(desk.ask("proquest", {}, ways=[desk.read_way("One day=PD(18650415)")])["site"], "proquest")
         self.assertEqual(desk.view()["items"][-1]["built"]["url"], "https://www.proquest.com/")
 
+    def test_a_card_stays_short(self):
+        code, _, err = self.run_desk("ask", "--site", "familysearch", "--surname", "Todd", "--why", "x" * (desk.MAX_WHY + 1))
+        self.assertEqual(code, 2)
+        self.assertIn("--more", err)
+        self.assertEqual(self.run_desk("ask", "--site", "familysearch", "--surname", "Todd", "--why", "Old text", "--more", "All that we know")[0], 0)
+        self.assertEqual((self.item("S001")["why"], self.item("S001")["more"]), ("Old text", "All that we know"))
+        self.assertTrue(desk.matching(["all that we know"]), "an agent finds the background too")
+        desk.ask("familysearch", {"surname": "Hanks"}, why="A long text")
+        self.assertEqual(self.run_desk("brief", "S002", "Look for Hanks")[0], 0)
+        self.assertEqual((self.item("S002")["why"], self.item("S002")["more"]), ("Look for Hanks", "A long text"))
+        desk.brief("S002", "Look for Hanks in Kentucky")
+        self.assertEqual(self.item("S002")["more"], "A long text", "a second short text does not replace the background")
+        for bad in ("", "x" * (desk.MAX_WHY + 1)):
+            with self.assertRaises(desk.DeskError):
+                desk.brief("S002", bad)
+
     def test_a_letter_waits_for_its_archive(self):
         with self.assertRaisesRegex(desk.DeskError, "--way"):
             desk.ask("other", {}, task="letter", because="Only by post")
@@ -501,7 +517,7 @@ class ServerTests(BoardCase):
 
     def test_only_the_person_gets_in(self):
         self.assertEqual(self.server.server_address[0], "127.0.0.1")
-        for path in ("/", "/board", "/copy", "/crop/U001-word.png", "/file/S001-1-a.pdf"):
+        for path in ("/", "/board", "/copy", "/crop/U001-word.png", "/scan/U001", "/file/S001-1-a.pdf"):
             with self.subTest(path=path):
                 self.assertEqual(self.call("GET", path, Cookie="")[0], 401)
                 self.assertEqual(self.call("GET", path, Cookie=f"desk_{self.port}=wrong")[0], 401)
@@ -530,6 +546,50 @@ class ServerTests(BoardCase):
         code, body, _ = self.call("POST", "/file?id=S001&name=page.pdf", b"%PDF-1.4 x")
         name = json.loads(body)["items"][0]["files"][0]["name"]
         self.assertEqual((code, self.call("GET", f"/file/{name}")[1]), (200, b"%PDF-1.4 x"))
+
+    def test_the_scan_of_a_word_and_nothing_else(self):
+        root = self.folder / "project"
+        (root / "scans").mkdir(parents=True)
+        (root / "scans" / "parish.png").write_bytes(b"\x89PNG page")
+        (root / "scans" / "notes.txt").write_text("private")
+        (self.folder / "outside.png").write_bytes(b"\x89PNG other")
+        with mock.patch.object(handwriting, "git_common_dir", return_value=root / ".git"):
+            with contextlib.redirect_stdout(io.StringIO()):
+                for path in ("scans/parish.png", "scans/notes.txt", "../outside.png", "scans/gone.png"):
+                    handwriting.main(["add", "VR10", path, "--line", "[?Miller]", "--box", "1,1,20,9"])
+            self.assertEqual(self.call("GET", "/scan/U001")[:2], (200, b"\x89PNG page"))
+            self.assertEqual(self.item("U001")["page"], "/scan/U001")
+            for item_id in ("U002", "U003", "U004", "U009"):
+                with self.subTest(item_id=item_id):
+                    self.assertEqual(self.call("GET", f"/scan/{item_id}")[0], 404)
+            self.assertEqual([self.item(i)["page"] for i in ("U002", "U003", "U004")], ["", "", ""])
+            with handwriting.queue_lock(write=True) as items:
+                items[0].update(page_crop="U001-page.jpg", page_box=[2, 2, 40, 18])
+            (handwriting.crops_dir() / "U001-page.jpg").write_bytes(b"\xff\xd8\xff better")
+            self.assertEqual((self.item("U001")["page"], self.item("U001")["page_box"]), ("/crop/U001-page.jpg", [2, 2, 40, 18]))
+            self.assertEqual(self.call("GET", "/crop/U001-page.jpg")[1], b"\xff\xd8\xff better")
+            out = self.folder / "copy.html"
+            desk.export(out)
+            self.assertNotIn("/crop/U001-page.jpg", out.read_text(encoding="utf-8").split('id="data">')[1].split("</script>")[0])
+
+    def test_a_better_copy_of_the_page(self):
+        with handwriting.queue_lock(write=True) as items:
+            items.append({"id": "U009", "source_id": "x", "path": "", "line": "[?a]", "status": "open", "created_at": "2026-01-01"})
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("needs Pillow")
+        deep = Image.new("I", (300, 60))
+        deep.putdata([x * 218 for _ in range(60) for x in range(300)])
+        deep.convert("I;16").save(self.folder / "deep.tif")  # 16 bits, as archives keep their originals
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(handwriting.main(["page", "U009", str(self.folder / "deep.tif"), "--box", "0.1,0.1,0.2,0.2"]), 0)
+        with Image.open(handwriting.crops_dir() / "U009-page.jpg") as page:
+            self.assertAlmostEqual(page.convert("L").getpixel((150, 30)), 127, delta=3, msg="a middle tone must stay in the middle")
+        shown = self.item("U009")
+        self.assertEqual((shown["page"], shown["page_box"]), ("/crop/U009-page.jpg", [0.1, 0.1, 0.2, 0.2]), "also for a word without a box of its own")
+        (handwriting.crops_dir() / "U009-page.jpg").unlink()
+        self.assertEqual((self.item("U009")["page"], self.item("U009")["page_box"]), ("", None))
 
     def test_the_page_asks_no_other_site(self):
         code, body, headers = self.call("GET", "/")
