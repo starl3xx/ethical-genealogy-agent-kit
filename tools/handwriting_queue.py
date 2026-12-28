@@ -95,10 +95,11 @@ def queue_lock(write: bool = False, start: Path | None = None):
         try:
             if qfile.is_file():
                 try:
-                    data = json.loads(qfile.read_text(encoding="utf-8"))
-                    items = data if isinstance(data, list) else []
-                except (OSError, json.JSONDecodeError):
-                    items = []
+                    items = json.loads(qfile.read_text(encoding="utf-8"))
+                except ValueError:
+                    items = None
+                if not isinstance(items, list):  # an empty start here would erase the whole queue
+                    raise SystemExit(f"ERROR: {qfile.name} is damaged. Repair it or move it away, then try again.")
             else:
                 items = []
             yield items
@@ -115,6 +116,16 @@ def extract_uncertain_tokens(line: str) -> list[str]:
     return UNCERTAIN_TOKEN_RE.findall(line or "")
 
 
+def readings_from_tokens(tokens: list[str]) -> list[str]:
+    readings: list[str] = []
+    for tok in tokens:
+        for part in tok[1:-1].split("|"):
+            word = part.strip().strip("?").strip()
+            if word and word not in readings and not re.match(r"illegible(:|$)", word, re.IGNORECASE):
+                readings.append(word)
+    return readings
+
+
 def parse_box(box_str: str) -> tuple[float, float, float, float]:
     parts = [p.strip() for p in box_str.split(",") if p.strip()]
     if len(parts) != 4:
@@ -126,8 +137,25 @@ def parse_box(box_str: str) -> tuple[float, float, float, float]:
     return x, y, w, h
 
 
-def _clamp(v: int, lo: int, hi: int) -> int:
-    return max(lo, min(hi, v))
+def crop_rects(
+    box: tuple[float, float, float, float], iw: int, ih: int
+) -> tuple[tuple[int, int, int, int], tuple[int, int, int, int]]:
+    """(left, top, right, bottom) of the zoomed word and of the full line across the page."""
+    x, y, w, h = box
+    if max(box) <= 1.0:
+        x, y, w, h = x * iw, y * ih, w * iw, h * ih
+    if x >= iw or y >= ih:
+        raise ValueError(f"--box starts outside the {iw}x{ih} image")
+    w, h = max(8.0, w), max(8.0, h)
+
+    def span(start: float, size: float, pad: float, limit: int) -> tuple[int, int]:
+        lo = max(0, int(start - size * pad))
+        return lo, max(lo + 1, min(limit, int(start + size * (1 + pad))))
+
+    wx0, wx1 = span(x, w, 0.25, iw)
+    wy0, wy1 = span(y, h, 0.45, ih)
+    ly0, ly1 = span(y, h, 0.85, ih)
+    return (wx0, wy0, wx1, wy1), (0, ly0, iw, ly1)
 
 
 def crop_word_and_line(
@@ -139,77 +167,44 @@ def crop_word_and_line(
     """Generate tight word crop and horizontal line-context strip.
 
     Uses Pillow if installed; falls back cleanly to ImageMagick `magick` if present.
-    Never modifies the original scan.
+    The box counts from the upright page, as an image viewer shows it. Of a file with
+    several pages, only the first is used. Never modifies the original scan.
     """
     if not image_path.is_file():
         return False, f"Image not found: {image_path}"
-    x, y, w, h = box
-    normalized = x <= 1.0 and y <= 1.0 and w <= 1.0 and h <= 1.0
 
     try:
-        from PIL import Image  # type: ignore
-
-        with Image.open(image_path) as im:
-            iw, ih = im.size
-            px = int(round(x * iw)) if normalized else int(round(x))
-            py = int(round(y * ih)) if normalized else int(round(y))
-            pw = max(8, int(round(w * iw)) if normalized else int(round(w)))
-            ph = max(8, int(round(h * ih)) if normalized else int(round(h)))
-
-            # Tight word crop with modest breathing room
-            wx0 = _clamp(px - int(pw * 0.25), 0, iw - 1)
-            wy0 = _clamp(py - int(ph * 0.45), 0, ih - 1)
-            wx1 = _clamp(px + pw + int(pw * 0.25), wx0 + 1, iw)
-            wy1 = _clamp(py + ph + int(ph * 0.45), wy0 + 1, ih)
-            im.crop((wx0, wy0, wx1, wy1)).save(word_out, format="PNG")
-
-            # Wide line-context strip for scribe letterform comparison
-            ly0 = _clamp(py - int(ph * 0.85), 0, ih - 1)
-            ly1 = _clamp(py + ph + int(ph * 0.85), ly0 + 1, ih)
-            im.crop((0, ly0, iw, ly1)).save(line_out, format="PNG")
-            return True, "pillow"
+        from PIL import Image, ImageOps  # type: ignore
     except ImportError:
-        pass
-    except Exception as err:
-        return False, f"Pillow crop failed: {err}"
+        Image = None
+    if Image is not None:
+        try:
+            with Image.open(image_path) as raw:
+                im = ImageOps.exif_transpose(raw)  # turn a phone photo upright
+                if im.mode in ("CMYK", "YCbCr", "LAB", "HSV"):  # PNG cannot hold these
+                    im = im.convert("RGB")
+                for out, rect in zip((word_out, line_out), crop_rects(box, *im.size)):
+                    im.crop(rect).save(out, format="PNG")
+            return True, "pillow"
+        except Exception as err:
+            return False, f"Pillow crop failed: {err}"
 
     magick = shutil.which("magick") or shutil.which("convert")
-    identify = shutil.which("identify")
-    if magick and identify:
-        try:
-            dims = subprocess.check_output(
-                [identify, "-format", "%w %h", str(image_path)],
-                stderr=subprocess.DEVNULL,
-                text=True,
-            ).strip()
-            iw, ih = (int(v) for v in dims.split()[:2])
-            px = int(round(x * iw)) if normalized else int(round(x))
-            py = int(round(y * ih)) if normalized else int(round(y))
-            pw = max(8, int(round(w * iw)) if normalized else int(round(w)))
-            ph = max(8, int(round(h * ih)) if normalized else int(round(h)))
-
-            wx0 = _clamp(px - int(pw * 0.25), 0, iw - 1)
-            wy0 = _clamp(py - int(ph * 0.45), 0, ih - 1)
-            wx1 = _clamp(px + pw + int(pw * 0.25), wx0 + 1, iw)
-            wy1 = _clamp(py + ph + int(ph * 0.45), wy0 + 1, ih)
-            subprocess.run(
-                [magick, str(image_path), "-crop", f"{wx1 - wx0}x{wy1 - wy0}+{wx0}+{wy0}", "+repage", str(word_out)],
-                check=True,
-                stderr=subprocess.DEVNULL,
-            )
-
-            ly0 = _clamp(py - int(ph * 0.85), 0, ih - 1)
-            ly1 = _clamp(py + ph + int(ph * 0.85), ly0 + 1, ih)
-            subprocess.run(
-                [magick, str(image_path), "-crop", f"{iw}x{ly1 - ly0}+0+{ly0}", "+repage", str(line_out)],
-                check=True,
-                stderr=subprocess.DEVNULL,
-            )
-            return True, "imagemagick"
-        except Exception as err:
-            return False, f"ImageMagick crop failed: {err}"
-
-    return False, "No image cropper available (install Pillow or ImageMagick to auto-crop)"
+    if not magick:
+        return False, "No image cropper available (install Pillow or ImageMagick to auto-crop)"
+    upright = [magick, f"{image_path}[0]", "-auto-orient"]
+    try:
+        dims = subprocess.check_output(
+            [*upright, "-format", "%w %h", "info:"], stderr=subprocess.DEVNULL, text=True
+        ).split()
+        for out, (x0, y0, x1, y1) in zip((word_out, line_out), crop_rects(box, int(dims[0]), int(dims[1]))):
+            crop = ["-crop", f"{x1 - x0}x{y1 - y0}+{x0}+{y0}", "+repage", "-colorspace", "sRGB"]
+            subprocess.run([*upright, *crop, str(out)], check=True, stderr=subprocess.DEVNULL)
+        return True, "imagemagick"
+    except subprocess.CalledProcessError:
+        return False, "ImageMagick crop failed: the image could not be read"
+    except Exception as err:
+        return False, f"ImageMagick crop failed: {err}"
 
 
 def list_items(status: str = "open", start: Path | None = None) -> list[dict[str, Any]]:
@@ -231,12 +226,7 @@ def cmd_add(args: argparse.Namespace) -> int:
 
     readings = [r.strip() for r in (args.readings or "").split("|") if r.strip()]
     if not readings:
-        # Derive initial candidate readings from bracketed tokens
-        for tok in tokens:
-            inner = tok[1:-1].lstrip("?").strip()
-            for part in inner.split("|"):
-                if part.strip() and part.strip() not in readings:
-                    readings.append(part.strip())
+        readings = readings_from_tokens(tokens)
 
     box_tuple: tuple[float, float, float, float] | None = None
     if args.box:
@@ -365,22 +355,22 @@ def _inline_png(path: Path) -> str:
     return f"data:image/png;base64,{b64}"
 
 
-def resolve_commands(item: dict[str, Any]) -> list[str]:
-    """One ready command per competing reading, so the sheet never favors a guess."""
+def resolve_commands(item: dict[str, Any]) -> list[tuple[str, str]]:
+    """(reading, ready command) for every competing reading, so the sheet never favors a guess."""
     here = Path(__file__).resolve()
     if (here.parent / "coord.py").is_file():
         prefix = "python3 tools/coord.py uncertain"
     else:
         prefix = f"python3 {here.name}"  # this file used on its own
 
-    def command(reading: str, verdict: str) -> str:
+    def choice(reading: str, verdict: str) -> tuple[str, str]:
         quoted = re.sub(r'([\\"$`])', r"\\\1", reading)
-        return f'{prefix} resolve {item["id"]} --reading "{quoted}" --verdict {verdict} --by owner'
+        return reading, f'{prefix} resolve {item["id"]} --reading "{quoted}" --verdict {verdict} --by owner'
 
     readings = [r for r in (item.get("readings") or []) if r.lower() != "illegible"]
-    return [command(r, "confirmed") for r in readings] + [
-        command("SOMETHING ELSE", "alternate"),
-        command("[illegible]", "still-illegible"),
+    return [choice(r, "confirmed") for r in readings] + [
+        choice("SOMETHING ELSE", "alternate"),
+        choice("[illegible]", "still-illegible"),
     ]
 
 
@@ -403,7 +393,10 @@ def render_verification_html(items: list[dict[str, Any]], cdir: Path) -> str:
             if l_uri:
                 imgs += f'<figure><figcaption>Full line context (compare scribe letterforms)</figcaption><img src="{l_uri}" alt="Line strip for {src_id}"></figure>'
             imgs += "</div>"
-        cmds = "".join(f"<code>{html.escape(c)}</code>" for c in resolve_commands(it))
+        cmds = "".join(
+            f"<dt>{html.escape(reading)}</dt><dd><code>{html.escape(command)}</code></dd>"
+            for reading, command in resolve_commands(it)
+        )
         cards.append(
             f'<article class="card">'
             f'<header><span class="uid">{uid}</span><strong>{src_id}</strong>'
@@ -411,7 +404,7 @@ def render_verification_html(items: list[dict[str, Any]], cdir: Path) -> str:
             f'<div class="line">{line_html}</div>'
             f'<div class="cands"><span class="lbl">Competing readings:</span>{cands}</div>'
             f"{note_html}{imgs}"
-            f'<div class="cmd"><span class="lbl">Record what you read (click a line to select it):</span>{cmds}</div>'
+            f'<div class="cmd"><span class="lbl">Record what you read (click a command to select it):</span><dl>{cmds}</dl></div>'
             f"</article>"
         )
 
@@ -437,6 +430,7 @@ def render_verification_html(items: list[dict[str, Any]], cdir: Path) -> str:
   * {{ box-sizing: border-box; }}
   body {{ margin: 0; padding: 28px 18px 48px; background: var(--bg); color: var(--ink); font: 400 15px/1.5 system-ui, -apple-system, sans-serif; }}
   main {{ max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }}
+  main > *, .card > * {{ min-width: 0; }}
   h1 {{ margin: 0; font: 500 28px/1.15 "Iowan Old Style", Georgia, serif; }}
   .sub {{ margin: 4px 0 8px; color: var(--muted); font-size: 14px; }}
   .card {{ background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }}
@@ -454,9 +448,12 @@ def render_verification_html(items: list[dict[str, Any]], cdir: Path) -> str:
   figcaption {{ font-size: 12px; color: var(--muted); margin-bottom: 6px; }}
   figure img {{ max-width: 100%; height: auto; display: block; border-radius: 4px; }}
   figure.word img {{ width: min(100%, 420px); }}
-  .cmd {{ display: flex; flex-direction: column; gap: 5px; background: var(--code); padding: 9px 10px; border-radius: 8px; overflow-x: auto; }}
+  .cmd {{ background: var(--code); padding: 10px 12px; border-radius: 8px; }}
   .cmd .lbl {{ font-size: 12px; color: var(--muted); }}
-  .cmd code {{ font: 12px/1.4 ui-monospace, monospace; white-space: nowrap; user-select: all; -webkit-user-select: all; cursor: pointer; }}
+  .cmd dl {{ margin: 6px 0 0; display: grid; grid-template-columns: fit-content(30%) minmax(0, 1fr); gap: 7px 14px; align-items: baseline; }}
+  .cmd dt {{ font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }}
+  .cmd dd {{ margin: 0; }}
+  .cmd code {{ font: 12px/1.5 ui-monospace, monospace; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; cursor: pointer; }}
   .empty {{ padding: 28px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 12px; }}
 </style>
 </head>
