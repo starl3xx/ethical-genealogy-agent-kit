@@ -56,7 +56,7 @@ SHAPES = {
     "evidence": r"record|reported|family|lead", "status": r"confirmed|inferred|tentative|probable",
 }
 DATA_FILES = {
-    "package.json", "fan/schema.json", "medallions/schema.json", "maps/schema.json", "routes/schema.json",
+    "package.json", "fan/schema.json", "medallions/schema.json", "maps/schema.json", "routes/schema.json", "overlays/schema.json",
     "sample/family.json", "sample/places.json", "sample/lincoln.json",
 }
 # Made by ui/maps/build_geography.py from Natural Earth. After a rebuild, put the new hash here.
@@ -66,6 +66,15 @@ GEOGRAPHY = {
     "maps/counties/IN.json": "0a3ce8c248717b8a5509852983233122c3f038aa29d0c31972ec71b9042378aa",
     "maps/counties/KY.json": "794dbdb1b810231716330a42045d4d1cbad628c5499d0c00971887ef968d1df1",
     "maps/counties/index.json": "9b7ac7f04d47b4a8b761f770e16f95298b2c0c154ff8e1fee98dee72e31e8e2b",
+}
+# Old maps from the Library of Congress, made by ui/overlays/georeference.py. Only maps that anybody may use.
+SHEETS = {
+    "overlays/sheets/colton-1860.json": "76cbdce17df58079ddd25bde2c92d1460dbb4912456574467da93ad8f884bf8e",
+    "overlays/sheets/colton-1860.points.json": "087573f203934a11078df8e59e85c96b4a731d0e590a48a911337993dc0e3c2b",
+    "overlays/sheets/colton-1860.webp": "139a45143d1072ef2338881b4b1140feeadb9328f2332c2a6ad8f8e1d6c9ed64",
+    "overlays/sheets/illinois-1851.json": "fc04c798808190e157db6d2d4144379d626b97b81d3cae8856262202d1981a37",
+    "overlays/sheets/illinois-1851.points.json": "9b51b40a8ab9fd1417001ed612d79fce124bb64b7cdba8f54ac17f3f89688619",
+    "overlays/sheets/illinois-1851.webp": "7677542de6191ca20475b4b69844523e3c3bf157a06dcd15014eca069192370f",
 }
 CODE = {".js", ".css", ".html", ".md", ".py", ".pyc"}
 
@@ -124,8 +133,8 @@ class UiHygieneTests(unittest.TestCase):
 
     def test_every_data_file_and_picture_is_on_the_list(self):
         found = {p.relative_to(UI).as_posix() for p in UI.rglob("*") if p.is_file() and p.suffix not in CODE and p.name != ".DS_Store"}
-        self.assertEqual(found, DATA_FILES | GEOGRAPHY.keys())
-        for name, digest in GEOGRAPHY.items():
+        self.assertEqual(found, DATA_FILES | GEOGRAPHY.keys() | SHEETS.keys())
+        for name, digest in {**GEOGRAPHY, **SHEETS}.items():
             self.assertEqual(hashlib.sha256((UI / name).read_bytes()).hexdigest(), digest, name)
 
     def test_sample_family_holds_only_listed_names_and_places(self):
@@ -162,6 +171,16 @@ class UiHygieneTests(unittest.TestCase):
         for key, value in leaves(lincoln):
             if key in {"note", "title", "about"}:
                 self.assertLessEqual(set(re.findall(r"\b[A-Z][A-Za-z]*", value)), LINCOLN_WORDS, value)
+
+    def test_old_maps_follow_the_schema_and_name_the_archive(self):
+        for name in SHEETS:
+            if name.endswith(".json") and ".points" not in name:
+                sheet = read(name)
+                self.assertEqual(faults(sheet, read("overlays/schema.json")), [])
+                self.assertRegex(sheet["url"], r"^https://hdl\.loc\.gov/")
+                self.assertIn("Library of Congress", sheet["credit"])
+                self.assertLess(int(sheet["year"]), 1900)
+                self.assertIn(f"overlays/sheets/{sheet['image']}", SHEETS)
 
     def test_geography_script_keeps_each_border_once(self):
         spec = importlib.util.spec_from_file_location("build_geography", UI / "maps/build_geography.py")

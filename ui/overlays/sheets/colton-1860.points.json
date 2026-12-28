@@ -1,0 +1,58 @@
+{
+  "id": "colton-1860",
+  "title": "Colton’s new railroad & county map of the United States and the Canadas",
+  "year": "1860",
+  "credit": "J. H. Colton, New York. Library of Congress, Geography and Map Division",
+  "url": "https://hdl.loc.gov/loc.gmd/g3701p.rr000410",
+  "scan": "https://tile.loc.gov/image-services/iiif/service:gmd:gmd370:g3701:g3701p:rr000410/full/pct:50/0/default.jpg",
+  "bounds": [
+    -91.6,
+    36.5,
+    -73,
+    44
+  ],
+  "width": 2000,
+  "cut": [
+    [
+      3011,
+      3024
+    ]
+  ],
+  "points": [
+    {"name": "Albany", "at": [4891, 1597], "lon": -73.757, "lat": 42.653},
+    {"name": "Baltimore", "at": [4569, 2321], "lon": -76.615, "lat": 39.289},
+    {"name": "Buffalo", "at": [4076, 1613], "lon": -78.878, "lat": 42.886},
+    {"name": "Burlington", "at": [2136, 2052], "lon": -91.101, "lat": 40.811},
+    {"name": "Chicago", "at": [2708, 1837], "lon": -87.628, "lat": 41.882},
+    {"name": "Cincinnati", "at": [3241, 2411], "lon": -84.513, "lat": 39.1},
+    {"name": "Cleveland", "at": [3676, 1905], "lon": -81.695, "lat": 41.499},
+    {"name": "Columbus", "at": [3496, 2231], "lon": -83.001, "lat": 39.962},
+    {"name": "Decatur", "at": [2483, 2263], "lon": -88.956, "lat": 39.841},
+    {"name": "Detroit", "at": [3439, 1742], "lon": -83.046, "lat": 42.332},
+    {"name": "Erie", "at": [3914, 1776], "lon": -80.085, "lat": 42.129},
+    {"name": "Evansville", "at": [2748, 2639], "lon": -87.551, "lat": 37.977},
+    {"name": "Fort Wayne", "at": [3141, 2005], "lon": -85.139, "lat": 41.081},
+    {"name": "Harrisburg", "at": [4487, 2114], "lon": -76.876, "lat": 40.27},
+    {"name": "Indianapolis", "at": [2964, 2271], "lon": -86.158, "lat": 39.769},
+    {"name": "Lafayette", "at": [2846, 2147], "lon": -86.879, "lat": 40.401},
+    {"name": "Lexington", "at": [3281, 2617], "lon": -84.497, "lat": 38.046},
+    {"name": "Louisville", "at": [3052, 2571], "lon": -85.751, "lat": 38.256},
+    {"name": "Marietta", "at": [3760, 2325], "lon": -81.446, "lat": 39.424},
+    {"name": "Memphis", "at": [2298, 3205], "lon": -90.052, "lat": 35.146},
+    {"name": "Milwaukee", "at": [2655, 1598], "lon": -87.95, "lat": 43.05},
+    {"name": "Nashville", "at": [2867, 3003], "lon": -86.774, "lat": 36.162},
+    {"name": "New Haven", "at": [5080, 1859], "lon": -72.925, "lat": 41.308},
+    {"name": "New York City", "at": [4921, 1988], "lon": -74.006, "lat": 40.713},
+    {"name": "Philadelphia", "at": [4781, 2157], "lon": -75.164, "lat": 39.953},
+    {"name": "Pittsburgh", "at": [3978, 2104], "lon": -79.976, "lat": 40.44},
+    {"name": "Portsmouth", "at": [3518, 2487], "lon": -82.944, "lat": 38.739},
+    {"name": "Rochester", "at": [4259, 1541], "lon": -77.616, "lat": 43.166},
+    {"name": "Springfield", "at": [2374, 2266], "lon": -89.645, "lat": 39.797},
+    {"name": "St. Louis", "at": [2272, 2501], "lon": -90.198, "lat": 38.627},
+    {"name": "Terre Haute", "at": [2748, 2335], "lon": -87.375, "lat": 39.48},
+    {"name": "Toledo", "at": [3373, 1896], "lon": -83.538, "lat": 41.653},
+    {"name": "Trenton", "at": [4831, 2096], "lon": -74.766, "lat": 40.22},
+    {"name": "Washington, D.C.", "at": [4499, 2388], "lon": -77.016, "lat": 38.905},
+    {"name": "Wheeling", "at": [3858, 2178], "lon": -80.699, "lat": 40.07}
+  ]
+}

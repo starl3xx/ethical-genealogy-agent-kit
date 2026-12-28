@@ -1,0 +1,19 @@
+{
+  "id": "illinois-1851",
+  "title": "New sectional map of the State of Illinois",
+  "year": "1851",
+  "credit": "J. M. Peck, John Messinger and A. J. Mathewson, first published in 1836. Library of Congress, Geography and Map Division, Fillmore map collection",
+  "url": "https://hdl.loc.gov/loc.gmd/g4101f.fi000229",
+  "image": "illinois-1851.webp",
+  "bounds": [
+    -91.7,
+    36.9,
+    -87.1,
+    42.6
+  ],
+  "error": {
+    "typicalKm": 1.9,
+    "largestKm": 5.2,
+    "towns": 32
+  }
+}

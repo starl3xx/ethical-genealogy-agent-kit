@@ -56,6 +56,7 @@ Several practical multi-agent engineering patterns documented in [`docs/ETHICAL_
 - **State Archives Referenced in the Playbook:** Pennsylvania State Archives (open death indices PDFs), Library of Virginia (Chancery Records Index), State Historical Society of Missouri, Ohio Memory, and Vermont Digital Newspaper Project (UVM).
 - **Natural Earth 5.1.2** ([naturalearthdata.com](https://www.naturalearthdata.com/), public domain): coastlines, lakes, borders, states and U.S. counties for [`ui/maps/`](ui/maps/).
 - **National Park Service** ([Lincoln Home](https://www.nps.gov/liho/), [Ford's Theatre](https://www.nps.gov/foth/)): dates and stops for the example journeys of Abraham Lincoln in [`ui/sample/lincoln.json`](ui/sample/lincoln.json).
+- **Library of Congress, Geography and Map Division**: [Colton's new railroad & county map of the United States and the Canadas](https://hdl.loc.gov/loc.gmd/g3701p.rr000410) (1860) and the [New sectional map of the State of Illinois](https://hdl.loc.gov/loc.gmd/g4101f.fi000229) (1851), both in the public domain, for [`ui/overlays/`](ui/overlays/). The coordinates of the towns that place them on the globe come from Wikipedia.
 
 ---
 

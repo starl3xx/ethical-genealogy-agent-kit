@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "An old map that lies on today's map. georeference.py writes this file.",
+  "type": "object",
+  "required": ["id", "title", "year", "credit", "image", "bounds"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z0-9-]+$"},
+    "title": {"type": "string"},
+    "year": {"type": "string"},
+    "credit": {"type": "string", "description": "Who made the map and who keeps it"},
+    "url": {"type": "string", "pattern": "^https?://", "description": "The page of the map in the archive"},
+    "image": {"type": "string", "description": "The picture, beside this file. North is up, and the degrees are straight (Web Mercator)."},
+    "bounds": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"type": "number"}, "description": "west, south, east, north"},
+    "error": {
+      "type": "object",
+      "description": "How far towns are from their real place. Each town was measured with a fit that did not know it.",
+      "properties": {"typicalKm": {"type": "number"}, "largestKm": {"type": "number"}, "towns": {"type": "integer"}}
+    }
+  }
+}

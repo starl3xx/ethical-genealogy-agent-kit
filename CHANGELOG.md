@@ -1,5 +1,9 @@
 # Changelog
 
+## UI engine, part 3 — 2026-12-28
+
+- `ui/overlays/`: old maps on top of today's map, with a blend slider and a line to compare the two. `georeference.py` lays a scan in the right place from a list of towns, and tells how many kilometers each town is off. The examples are two maps from the Library of Congress: Illinois in 1851, and the railroads of 1860.
+
 ## UI engine, part 2 — 2026-12-28
 
 - `ui/maps/`: a map of all places of a family, a page for each place, and small maps for a profile. The outlines come from Natural Earth and are part of the kit, so the page needs no map service. County lines load only when the reader is close.

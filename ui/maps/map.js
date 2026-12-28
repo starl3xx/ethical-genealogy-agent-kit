@@ -92,7 +92,7 @@ export class PlaceMap {
     }
     this.later();
   }
-  /** layer: { under, draw(map) }. `under: true` goes below the names, for example a sheet of an old map. */
+  /** layer: { under, draw(map), hides(x, y) }. `under: true` goes below the names, for example a sheet of an old map. `hides` is optional: true where the layer has its own names. */
   addLayer(layer) { this.layers.push(layer); this.later(); return layer; }
   removeLayer(layer) { this.layers = this.layers.filter(l => l !== layer); this.later(); }
   /** Show a box [west, south, east, north]. It also becomes the view of the button Show everything, if `home` is true. */
@@ -219,7 +219,7 @@ export class PlaceMap {
     const write = (text, lon, lat, font, color, gap = 0) => { for (const turn of turns) put(text, lon + turn, lat, font, color, gap); };
     const put = (text, lon, lat, font, color, gap) => {
       const [x, y] = this.at(lon, lat), wide = this.wide(text, font) + gap * text.length;
-      if (x < wide / 2 || y < 8 || x > w - wide / 2 || y > h - 8 || !claim(boxes, x, y, wide)) return;
+      if (x < wide / 2 || y < 8 || x > w - wide / 2 || y > h - 8 || this.layers.some(l => l.hides?.(x, y)) || !claim(boxes, x, y, wide)) return;
       ctx.font = font; if ('letterSpacing' in ctx) ctx.letterSpacing = `${gap}px`;
       ctx.lineWidth = 3; ctx.strokeStyle = tones.land; ctx.fillStyle = color;
       ctx.globalAlpha = .75; ctx.strokeText(text, x, y); ctx.globalAlpha = 1; ctx.fillText(text, x, y);

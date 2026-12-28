@@ -8,7 +8,8 @@ Small pieces for showing a family on your own web page. Nothing else in this kit
 | [`fan/`](fan/) | A fan chart and a tree of the same family, with six ways to color them: family line, evidence, birth region, number of records, ocean crossing, and war service. |
 | [`maps/`](maps/) | A map of all places of a family, with a page for each place and small maps for a profile. It needs no map service. |
 | [`routes/`](routes/) | Journeys on that map, with dated stops and sources. A solid line is a recorded trip, and a dashed line is a reconstructed one. |
-| [`core/`](core/) | The shared colors, drag and zoom, and a small `Family` class for ancestor numbers. |
+| [`overlays/`](overlays/) | Old maps on top of today's map, with a blend slider and a line to compare the two. A small tool lays your own scan in the right place. |
+| [`core/`](core/) | The shared colors, drag and zoom, the compare line, and a small `Family` class for ancestor numbers. |
 | [`sample/`](sample/) | An invented family for the demo pages, and two journeys of Abraham Lincoln from pages of the National Park Service. |
 
 The code is plain JavaScript modules and CSS. There is no build step and no dependency, and the modules load only the files that you give them.
@@ -103,6 +104,25 @@ Every color is a `--kit-…` token in [`core/theme.css`](core/theme.css). Set a 
 - **The borders are today's borders.** A village can have belonged to another country when your family lived there.
 - **County lines** load when the reader comes close to a state. This folder has Illinois, Indiana and Kentucky. For more: `python3 ui/maps/build_geography.py --counties IA WI`, or `--counties all`.
 - **On a small map or a phone,** close pins merge into one pin with a number. A click on it zooms in.
+
+## Old maps
+
+```js
+import { sheetControls } from './overlays/sheets.js';   // with core/wipe.css and overlays/sheets.css
+
+const sheet = await load('overlays/sheets/illinois-1851.json');
+sheetControls(document.getElementById('sheets'), map, [{ ...sheet, address: 'overlays/sheets/illinois-1851.webp' }]);
+```
+
+This adds buttons for the sheets, a slider that blends the old map with today's map, and a line to compare the two. Pins and journeys stay on top. The example has two maps from the Library of Congress: Illinois in 1851, and the railroads of 1860.
+
+To add your own scan:
+
+1. Find 12 or more towns on the scan, spread over the whole sheet. Write down the pixel of each town dot, and its longitude and latitude. [`sheets/colton-1860.points.json`](overlays/sheets/colton-1860.points.json) is a full example.
+2. Check the towns: `python3 ui/overlays/georeference.py my-map.points.json --check`. For each town, the tool fits the sheet without that town and shows how far off the town is. A town with a large error is often a wrong pixel or a town with the same name.
+3. Make the picture (needs Pillow): `python3 ui/overlays/georeference.py my-map.points.json --scan my-map.jpg`.
+
+The page shows the typical error to your readers. An old map can put a village some kilometers from its real place, so do not read a pin on it as proof of a house. Check the rights of a map before you publish it. An archive can have its own rules for its scans, also when the map itself is old.
 
 ## Keep living people out
 

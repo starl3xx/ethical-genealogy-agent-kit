@@ -1,0 +1,13 @@
+.kit-sheets { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; color: var(--kit-ink); font: 14px/1.5 var(--kit-sans); }
+.kit-sheets > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.kit-sheets button { min-height: 36px; padding: 0 13px; border: 1px solid var(--kit-line); border-radius: 8px; background: var(--kit-card); color: inherit; font: inherit; cursor: pointer; }
+.kit-sheets button[aria-pressed="true"] { border-color: var(--kit-ink); background: var(--kit-ink); color: var(--kit-paper); }
+.kit-sheets :is(button, input):focus-visible { outline: 2px solid var(--kit-accent); outline-offset: 2px; }
+.kit-sheets :disabled { opacity: .45; cursor: default; }
+.kit-sheets label { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; }
+.kit-sheets input { width: 120px; accent-color: var(--kit-accent); }
+.kit-sheets p { flex-basis: 100%; margin: 0; color: var(--kit-soft); font-size: 13px; }
+.kit-sheets p:empty { display: none; }
+.kit-sheets a { color: inherit; }
+/* On an old map, a name of today needs its own ground. */
+.kit-map[data-sheet] .kit-pin > span { padding: 0 5px; border-radius: 5px; background: var(--kit-card); text-shadow: none; }
