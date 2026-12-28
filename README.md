@@ -10,7 +10,8 @@ Built from real-world multi-agent genealogical research and standing on the shou
 
 | Component | Path | Purpose |
 | --- | --- | --- |
-| **Multi-Agent Coordinator CLI** | [`tools/coord.py`](tools/coord.py) | Zero-dependency Python 3.10+ coordinator shared across all Git worktrees via `<git-common-dir>/genealogy-coord/`: line claims, atomic source/scan ID reservations, per-site turn-taking & circuit breakers (with `familysearch.org` human-only lock out of the box), positive-control search/page logs, verified dead ends, cross-provider blind handwriting review (`blind-prep` strips PNG/JPEG metadata), and pre-merge magic-byte & secret/PII leak checks. |
+| **Multi-Agent Coordinator CLI** | [`tools/coord.py`](tools/coord.py) & [`tools/handwriting_queue.py`](tools/handwriting_queue.py) | Zero-dependency Python 3.10+ coordinator shared across all Git worktrees via `<git-common-dir>/genealogy-coord/`: line claims, atomic source/scan ID reservations, per-site turn-taking & circuit breakers (with `familysearch.org` human-only lock out of the box), positive-control search/page logs, verified dead ends, cross-provider blind review (`blind-prep` strips PNG/JPEG metadata), **word-level uncertain-handwriting human verification queue** (`coord.py uncertain add|list|sheet|resolve` with cropped word + line HTML review sheets), and pre-merge magic-byte & secret/PII leak checks. |
+| **Official Archive APIs CLI** | [`tools/archive_apis.py`](tools/archive_apis.py) | Unified zero-dependency CLI & `.env` key auditor (`doctor`) for official free archive API keys that avoid anonymous throttling: **National Archives Catalog API v2** (`NARA_API_KEY`, 10k req/mo), **GovInfo / `api.data.gov`** (`GOVINFO_API_KEY` for Private Relief Laws `PLAW` & Congressional Serial Set `SERIALSET`), **NYPL Digital Collections** (`NYPL_API_TOKEN`), and **Europeana** (`EUROPEANA_API_KEY`). |
 | **Library of Congress Ethical Bridge** | [`tools/loc_bridge.py`](tools/loc_bridge.py) & [`skills/library-of-congress-ethical-access/`](skills/library-of-congress-ethical-access/SKILL.md) | Zero-Cloudflare Library of Congress access across **Sanborn Maps AWS Open Data S3** (50,600 maps / 440k JPEGs), **LC Labs Open Data Packages** (90k books, 3.5k phone directory reels, city directory holdings, 39k stereographs, free-to-use sets), **LoC MARC21 SRU** (`lx2.loc.gov`), **LoC Linked Data** (`id.loc.gov`), **LoC IIIF Images** (`tile.loc.gov/image-services/iiif`), **DPLA API v2**, **Internet Archive LoC mirror** (166k+ items), **Harvard `AmericanStories`** (Chronicling America OCR 1770–1964), and **official User-Agent allowlisted `www.loc.gov` access** (`ask.loc.gov/dataservices`). |
 | **Upstream Skills Bootstrapper** | [`tools/bootstrap_skills.py`](tools/bootstrap_skills.py) | Installs this kit's bundled MIT skills into `.agents/skills/` (symlinked to `.claude/skills/` so Claude, Codex, and Gemini share one toolset) and cleanly syncs upstream open-source genealogy skills from `ItIsCuthNotCup/genealogy-agent-skills` (Apache-2.0), `nachoiacovino/skills` (`paper-trail`, MIT), `sliday/genealogy-research` (MIT), and `mattprusak/autoresearch-genealogy` (MIT) with full `LICENSE`/`NOTICE` preservation. |
 | **Bundled Original Skills** | [`skills/`](skills/) | 1. [`library-of-congress-ethical-access`](skills/library-of-congress-ethical-access/SKILL.md)<br>2. [`multi-agent-genealogy-coordinator`](skills/multi-agent-genealogy-coordinator/SKILL.md)<br>3. [`archival-document-restore`](skills/archival-document-restore/SKILL.md) (non-destructive local scan cleanup & searchable PDF OCR without generative AI on handwriting/text) |
@@ -22,7 +23,7 @@ Built from real-world multi-agent genealogical research and standing on the shou
 
 1. **Zero Anti-Bot or License Bypasses:** Never evade Cloudflare Turnstile, CAPTCHAs, login walls, or paywalls. Never scrape FamilySearch (its general-use license prohibits bulk/automated harvesting — keep it strictly human-only via a structured *"Searches to run"* queue). Use official open data packages, public APIs, and official `User-Agent` allowlists (`ask.loc.gov/dataservices`).
 2. **Evidence Over Plausibility:** Follow the **Genealogical Proof Standard (GPS)** and Elizabeth Shown Mills' *Evidence Explained*. The original page always beats an index or search snippet. Unread search snippets are strictly capped as leads (`B-`). Negative searches and dead ends require a **verified positive control** proving the archive and filter actually work.
-3. **Cross-Provider Blind Verification:** Before locking a high-impact parent link that rests on a single faint, cursive, or historic-script scan, strip metadata and filenames (`coord.py blind-prep`) and have a model from a *different* AI provider read it cold with zero hints.
+3. **Cross-Provider Blind Review & Word-Level Human Handwriting Verification:** Before locking a high-impact parent link resting on a single faint scan, strip metadata and filenames (`coord.py blind-prep`) for a zero-hint transcription from a *different* AI provider. For ambiguous 19th-century cursive surnames, village names, or local abbreviations, never let a model silently fill in a plausible guess: mark words inline (`[?Kampen]`, `[Miller|Muller]`, `[illegible]`) and queue cropped word + line strips for 5-second human verification (`coord.py uncertain add` → `coord.py uncertain sheet`).
 4. **Worktree Isolation & One Shared Runtime Log:** Multiple agents work in parallel Git worktrees without editing `main` directly, sharing a single conflict-free coordination folder under `<git-common-dir>/genealogy-coord/`.
 5. **Zero Leaks & Living-Person Privacy:** Keep living relatives, interview notes, `.env` keys, personal emails, and local paths strictly out of Git. Every downloaded image is verified by magic bytes so HTML block pages never silently land in your archive.
 
@@ -53,6 +54,12 @@ chmod 600 .env
 ```
 - **Free DPLA API key (10 seconds):** `curl -X POST https://api.dp.la/v2/api_key/you@example.com` → add `DPLA_API_KEY=...` to `.env`.
 - **Official Library of Congress `www.loc.gov` allowlist (2 minutes):** Email `compdataservices@ask.loc.gov` or submit at `https://ask.loc.gov/dataservices` (template below) → once LoC emails your issued `User-Agent`, add `LOC_USER_AGENT="..."` to `.env`.
+- **Other free official archive API keys (avoids anonymous limits & bot blocks):**
+  - **GovInfo / `api.data.gov` (instant):** Sign up at [`https://api.data.gov/signup/`](https://api.data.gov/signup/) → set `GOVINFO_API_KEY` (or `DATA_GOV_API_KEY`) for Private Relief Laws (`PLAW`) and Congressional Serial Set (`SERIALSET`) back to 1817.
+  - **National Archives Catalog API v2:** Email **`Catalog_API@nara.gov`** requesting a free read key (10,000 queries/month) → set `NARA_API_KEY`.
+  - **NYPL Digital Collections:** Register free at [`https://api.repo.nypl.org/sign_up`](https://api.repo.nypl.org/sign_up) → set `NYPL_API_TOKEN` for NYC/Brooklyn directories, maps, and historic photos.
+  - **Europeana:** Create a free account at [`https://www.europeana.eu/`](https://www.europeana.eu/) → set `EUROPEANA_API_KEY`.
+  - Audit all six credentials cleanly (redacted) anytime with `python3 tools/archive_apis.py doctor`.
 - **Optional archive-email label/folder:** If you want agents (or your own mail filter) to keep archive inquiries, replies, FOIA/order receipts, and API-access emails grouped together, set `GENEALOGY_EMAIL_LABEL="..."` in `.env` to whatever label or folder name you prefer (or leave it unset — see [`docs/ETHICAL_ARCHIVE_PLAYBOOK.md`](docs/ETHICAL_ARCHIVE_PLAYBOOK.md#2-ethical-archive-access--clean-human-escalation)).
 
 ### How to Request Direct Library of Congress API Access (Email or Web Form)
@@ -116,6 +123,11 @@ python3 tools/loc_bridge.py sanborn --state Iowa --city Dubuque --year-from 1880
 # Log every search (with a positive control if negative) and every page actually read
 python3 tools/coord.py log search "1880 US Census" "Dubuque, IA" "Smith" --result found --note "Sheet 12A"
 python3 tools/coord.py log read "1880 US Census Dubuque" "12A" "Household 84: John Smith age 42, carpenter"
+
+# Flag ambiguous cursive words for human eyeball review instead of letting an AI guess
+python3 tools/coord.py uncertain add VR10 scans/parish-1829.png \
+  --line "born at [?Kampen] on 13 Sept" --readings "Kampen|Kemp" --box 0.2,0.3,0.3,0.08
+python3 tools/coord.py uncertain sheet
 
 # Run pre-merge safety & leak checks before handing off your branch
 python3 tools/coord.py check

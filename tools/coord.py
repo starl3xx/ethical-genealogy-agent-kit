@@ -778,6 +778,7 @@ def cmd_status(_: argparse.Namespace) -> int:
     claims = [c for c in read_json(d / "claims.json", []) if c.get("status") == "active"]
     res = [r for r in read_json(d / "reservations.json", []) if r.get("status") != "released"]
     blinds = [b for b in read_json(d / "blind.json", []) if b.get("status") == "pending"]
+    uncertain = [u for u in read_json(d / "uncertain-handwriting.json", []) if isinstance(u, dict) and u.get("status", "open") == "open"]
     deads = read_json(d / "dead-ends.json", [])
     tactics = read_json(d / "tactics.json", [])
     turns = read_site_turns()
@@ -798,6 +799,10 @@ def cmd_status(_: argparse.Namespace) -> int:
     print(f"\nPending blind reviews ({len(blinds)}):")
     for b in blinds:
         print(f"  - [{b['id']}] {b['source_id']} ({b['image']}): {b['question']}")
+    print(f"\nPending human handwriting checks ({len(uncertain)}):")
+    for u in uncertain:
+        cands = " | ".join(u.get("readings") or [])
+        print(f"  - [{u['id']}] {u['source_id']} ({u['path']}): {u['line']} [candidates: {cands}]")
     print(f"\nVerified dead ends: {len(deads)} | Shared tactics: {len(tactics)}")
     print(f"Research log      : {len(searches)} searches, {len(pages)} pages read")
     print(f"\nSite turns / circuit breakers ({len(turns)}):")
@@ -811,6 +816,7 @@ def cmd_snapshot(args: argparse.Namespace) -> int:
     claims = [c for c in read_json(d / "claims.json", []) if c.get("status") == "active"]
     res = [r for r in read_json(d / "reservations.json", []) if r.get("status") != "released"]
     blinds = [b for b in read_json(d / "blind.json", []) if b.get("status") == "pending"]
+    uncertain = [u for u in read_json(d / "uncertain-handwriting.json", []) if isinstance(u, dict) and u.get("status", "open") == "open"]
     deads = read_json(d / "dead-ends.json", [])
     tactics = read_json(d / "tactics.json", [])
     turns = read_site_turns()
@@ -842,6 +848,14 @@ def cmd_snapshot(args: argparse.Namespace) -> int:
     if blinds:
         for b in blinds:
             lines.append(f"- `{b['id']}` (`{b['source_id']}`): {b['question']}")
+    else:
+        lines.append("- _(None pending)_")
+
+    lines += ["", "### Pending Human Handwriting Verifications", ""]
+    if uncertain:
+        for u in uncertain:
+            cands = " | ".join(u.get("readings") or [])
+            lines.append(f"- `{u['id']}` (`{u['source_id']}`): `{u['line']}` _(candidates: {cands})_")
     else:
         lines.append("- _(None pending)_")
 
@@ -978,12 +992,21 @@ def build_parser() -> argparse.ArgumentParser:
     sn = sub.add_parser("snapshot", help="Write live board markdown into RESEARCH_BOARD.md markers")
     sn.add_argument("--out", default="RESEARCH_BOARD.md")
 
+    sub.add_parser("uncertain", help="Word-level uncertain-handwriting human verification queue (add, list, sheet, resolve)")
+
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
+    raw = list(sys.argv[1:] if argv is None else argv)
+    if raw and raw[0] == "uncertain":
+        hq_script = ROOT / "tools" / "handwriting_queue.py"
+        if not hq_script.exists():
+            print(f"Missing handwriting queue script: {hq_script}", file=sys.stderr)
+            return 1
+        return subprocess.run([sys.executable, str(hq_script), *raw[1:]], check=False).returncode
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(raw)
     handlers = {
         "where": cmd_where,
         "status": cmd_status,
