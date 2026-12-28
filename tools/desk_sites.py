@@ -198,7 +198,10 @@ def in_words(s: dict[str, Any]) -> str:
 
 
 def us_state(s: dict[str, Any]) -> str:
-    """The state named in the place, in small letters, or nothing."""
+    """The state named in the place, in small letters, or nothing. "California, Falkirk, Scotland" is not in the state."""
+    last = s.get("place", "").split(",")[-1].strip().lower()
+    if last not in US_STATES and SAME_COUNTRY.get(last, last) in COUNTRIES - {"united states"}:
+        return ""
     for part in reversed(s.get("place", "").split(",")):
         name = part.strip().lower()
         if name in US_STATES:
@@ -324,7 +327,9 @@ def _full_text(s: dict[str, Any]) -> Built:
 
 def _region(s: dict[str, Any]) -> str:
     """The page keeps places by country, state or province. A town in the link gives an empty list."""
-    return us_state(s).title() or ("" if "," in s.get("place", "") and not country_of(s) else s.get("place", "").split(",")[-1].strip())
+    if us_state(s):
+        return us_state(s).title()
+    return s["place"].split(",")[-1].strip() if country_of(s) else ""
 
 
 def _full_text_url(s: dict[str, Any], line: str) -> str:

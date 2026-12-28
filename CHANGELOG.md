@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.9 — 2026-12-28
+
+- The human desk now also holds letters, calls and visits (`desk.py ask --task letter` or `--task visit`). A letter has the office and the text to copy. After “I sent it”, it waits for the reply and leaves everybody’s list.
+- `desk.py ask --way "label=link or line"` puts a ready-made link or line on the desk, when the facts cannot say it.
+- A town with the name of a U.S. state in another country, such as California in Scotland, no longer counts as that state. A town alone no longer goes into the place field of the FamilySearch full-text search, where it finds nothing.
+
 ## 1.0.8 — 2026-12-28
 
 - The setup page (`python3 tools/setup.py open`, `/setup`, or “Open my setup page”). Choose the places where your family lived and the subjects that you like, add the skills for them with one button, and get the free archive keys. The page fills in each form or email, and you send it yourself.

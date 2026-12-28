@@ -56,6 +56,15 @@ class SiteTests(unittest.TestCase):
         self.assertTrue(any("only Kentucky" in tip for _, _, tip in got["left_out"]), "the county must not get lost")
         self.assertIn("+Thomas +Linkhorn", [m["line"] for m in got["more"]])
 
+    def test_a_town_abroad_is_not_a_state(self):
+        for place, region in (("California, Falkirk, Scotland", "Scotland"), ("Washington, Durham, England", "England"), ("Springfield", None),
+                              ("Springfield, Illinois", "Illinois"), ("Georgia", "Georgia"), ("Montgomery, Virginia, United States", "Virginia")):
+            url = self.built("familysearch-text", surname="Lincoln", place=place)["url"]
+            self.assertEqual(asked(url).get("q.recordPlace"), region, place)
+        self.assertEqual(self.built("freebmd", surname="Lincoln", place="Washington, Durham, England", **{"from": "1850"})["doubts"], [])
+        tips = self.built("familysearch-text", surname="Lincoln", place="Springfield")["left_out"]
+        self.assertTrue(any("Place filter" in t[2] for t in tips))
+
     def test_a_film_link_counts_from_zero(self):
         self.assertEqual(self.built("familysearch-film", film="1234567", image="12")["url"], "https://www.familysearch.org/search/film/1234567?i=11")
         with self.assertRaises(ValueError):
@@ -346,6 +355,64 @@ class BoardTests(BoardCase):
         [t.start() for t in threads]
         [t.join() for t in threads]
         self.assertEqual(sorted(i["id"] for i in desk.view()["items"]), [f"S{n:03d}" for n in range(1, 37)])
+
+    def test_ready_made_links_and_lines_stay_as_they_are(self):
+        ways = [desk.read_way("In 1860=https://www.familysearch.org/en/search/record/results?q.surname=Lincoln&q.residenceDate.from=1860"),
+                desk.read_way("The name in quotes=\"Abraham Lincoln\"")]
+        item = desk.ask("familysearch", {"from": "1860"}, title="Lincoln in 1860", ways=ways)
+        shown = desk.view()["items"][0]
+        self.assertEqual((shown["built"]["url"], shown["built"]["label"], shown["year"]), (ways[0]["url"], "In 1860", 1860))
+        self.assertEqual([m["line"] for m in shown["built"]["more"]], ['"Abraham Lincoln"'])
+        self.assertIn('"Abraham Lincoln"', desk.text_of(shown))
+        self.assertTrue(desk.matching(["residencedate"]), "log seen must look in the ready-made links too")
+        with self.assertRaisesRegex(desk.DeskError, item["id"]):
+            desk.ask("familysearch", {"from": "1860"}, ways=ways)
+        desk.ask("familysearch", {"from": "1860"}, ways=ways[:1])
+        for bad in ("no sign", "x=", "x=http://example.org/", "=https://example.org/"):
+            with self.assertRaises(ValueError):
+                desk.read_way(bad)
+        self.assertEqual(desk.ask("proquest", {}, ways=[desk.read_way("One day=PD(18650415)")])["site"], "proquest")
+        self.assertEqual(desk.view()["items"][-1]["built"]["url"], "https://www.proquest.com/")
+
+    def test_a_letter_waits_for_its_archive(self):
+        with self.assertRaisesRegex(desk.DeskError, "--way"):
+            desk.ask("other", {}, task="letter", because="Only by post")
+        key = desk.ask("other", {}, task="letter", title="Ask the county", because="Only by post", ways=[
+            desk.read_way("The clerk=https://example.org/clerk"), desk.read_way("the request=Please look for the will.")])["id"]
+        built = desk.view()["items"][0]["built"]
+        self.assertEqual((built["url"], built["line"], built["more"]), ("https://example.org/clerk", "Please look for the will.", []))
+        desk.sent(key)
+        self.assertEqual(desk.summary(), {"person": 0, "agents": 0}, "nobody has to do anything now")
+        self.assertIn("Sent", desk.text_of(desk.view()["items"][0]))
+        desk.say(key, "They called me.")
+        desk.reply(key, "Good.", "Claude")
+        self.assertEqual(desk.summary(), {"person": 0, "agents": 0})
+        desk.undo(key)
+        self.assertEqual(desk.summary()["person"], 1)
+        desk.bring_in({"desk_answers": [{"id": key, "sent": True, "key": "k1"}]})
+        with self.assertRaisesRegex(desk.DeskError, "office said"):
+            desk.answer(key, "not-found")
+        desk.answer(key, "not-found", "No will under this name from 1850 to 1900.")
+        self.assertEqual(desk.summary(), {"person": 0, "agents": 1})
+        desk.undo(key)
+        shown = desk.view()["items"][0]
+        self.assertEqual((shown["status"], bool(shown["sent"]), shown["answer"]), ("answered", True, None), "still on its way")
+        self.assertEqual(desk.summary(), {"person": 0, "agents": 0})
+        desk.answer(key, "found", "The will of 1861.")
+        desk.reply(key, "Please ask for page 2 too.", "Claude", ask_again=True)
+        self.assertEqual(desk.summary()["person"], 1)
+        desk.sent(key)
+        self.assertEqual(desk.summary(), {"person": 0, "agents": 0}, "the second letter waits too")
+        self.assertEqual(self.run_desk("wait", key, "--minutes", "0")[0], 3, "it waits for the reply, not for the post office")
+        desk.close(key, "I found it elsewhere.", "Claude")
+        desk.say(key, "And if the reply still comes?")
+        shown = desk.view()["items"][0]
+        self.assertEqual((shown["status"], shown["taken"]["who"]), ("answered", "The archive"), "nobody sends it twice")
+        self.assertEqual(desk.bring_in({"desk_answers": [{"id": key, "unsent": True, "key": "k2"}]}), (1, []))
+        self.assertEqual(self.item(key)["status"], "open")
+        search = desk.ask("familysearch", {"surname": "Lincoln"})["id"]
+        with self.assertRaisesRegex(desk.DeskError, "not a letter"):
+            desk.sent(search)
 
     def test_the_coordinator_shows_the_desk(self):
         desk.ask("familysearch", {"given": "Mary", "surname": "Todd"}, title="Mary at home")

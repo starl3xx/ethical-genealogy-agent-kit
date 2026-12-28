@@ -347,7 +347,10 @@ __SETUP__
 const LIVE = data.live;
 const SITE = Object.fromEntries(data.sites.map((s) => [s.key, s]));
 const VERDICTS = { "found": "Found", "not-found": "Not there", "blocked": "Could not get in", "skipped": "Not doing this one" };
-const LANES = { open: "Needs you", answered: "With the agents", closed: "Closed" };
+const LETTER = { "found": "The reply came", "not-found": "They do not have it", "blocked": "Could not ask", "skipped": "Not doing this one" };
+const verdicts = (i) => i.task === "letter" ? LETTER : VERDICTS;
+const atArchive = (i) => i.sent && !i.answer && i.status === "answered";
+const LANES = { open: "Needs you", answered: "Waiting", closed: "Closed" };
 const $ = (id) => document.getElementById(id);
 
 /* ---------- small helpers ---------- */
@@ -401,7 +404,7 @@ function route() {
   const [page = "searches", id = ""] = location.hash.replace(/^#\/?/, "").split("/");
   return { page: ["searches", "handwriting", "build", "activity", "setup"].includes(page) && (LIVE || !["build", "setup"].includes(page)) ? page : "searches", id };
 }
-const agentTalk = (i) => (i.thread || []).filter((m) => m.role === "agent" && (m.kind === "said" || m.kind === "closed")).length;
+const agentTalk = (i) => (i.thread || []).filter((m) => m.role === "agent" && (m.kind === "said" || m.kind === "closed") && !m.quiet).length;
 const isNew = (i) => agentTalk(i) > (S.seen[i.id] ?? 0);
 
 /* ---------- to the agents ---------- */
@@ -430,7 +433,8 @@ async function refresh() {
 /* In an exported copy the answers wait in this browser until the person sends them back. */
 function queue(entry) {
   entry = { ...entry, at: new Date().toISOString(), key: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12) };
-  S.queued = S.queued.filter((q) => q.id !== entry.id || q.say || entry.say).concat(entry);
+  // A new answer replaces the old one. "I sent it" stays beside the reply, so that nobody sends a letter twice.
+  S.queued = S.queued.filter((q) => q.id !== entry.id || q.say || entry.say || (q.sent && !entry.sent && !entry.unsent) || (q.unsent && !entry.unsent)).concat(entry);
   store.set("queued", S.queued);
   showQueued(entry);
 }
@@ -438,7 +442,9 @@ function showQueued(q) {
   const item = byId(q.id);
   if (!item) return;
   if (q.say) { item.thread.push({ at: q.at, who: "You", role: "person", kind: "said", text: q.say }); return; }
+  if (q.unsent) { item.status = "open"; item.mine = false; delete item.sent; return; }
   item.status = "answered"; item.mine = true;
+  if (q.sent) { item.sent = { at: q.at, note: "" }; return; }
   item.answer = item.kind === "hand" ? { reading: q.reading, note: q.note, at: q.at } : { verdict: q.verdict, note: q.note, control: q.control, where: q.where, at: q.at, ran: q.ran || [] };
 }
 
@@ -505,7 +511,7 @@ function saveAnswers() {
 }
 
 /* ---------- the lists ---------- */
-const siteName = (i) => i.kind === "hand" ? i.source : i.kind === "note" ? "Note" : SITE[i.site]?.name || i.site;
+const siteName = (i) => i.kind === "hand" ? i.source : i.kind === "note" ? "Note" : { letter: "Letter", visit: "In person" }[i.task] || (i.site === "other" && hostOf(i.built.url)) || SITE[i.site]?.name || i.site;
 const SORTS = {
   priority: ["By priority", (a, b) => a.priority - b.priority || a.created.localeCompare(b.created)],
   newest: ["Newest first", (a, b) => b.created.localeCompare(a.created) || b.id.localeCompare(a.id)],
@@ -516,12 +522,12 @@ const SORTS = {
   who: ["By agent", (a, b) => a.who.localeCompare(b.who) || a.priority - b.priority, (i) => i.who],
 };
 const FIRST = { 1: "First", 2: "Next", 3: "When there is time" };
-const FILTERS = [["branch", "All family lines", (i) => i.branch], ["site", "All archives", (i) => siteName(i)], ["paper", "All newspapers", (i) => i.search?.paper], ["type", "All kinds", (i) => SITE[i.site]?.kind], ["who", "All agents", (i) => i.who], ["first", "Any priority", (i) => FIRST[i.priority]]];
+const FILTERS = [["branch", "All family lines", (i) => i.branch], ["site", "All archives", (i) => siteName(i)], ["paper", "All newspapers", (i) => i.search?.paper], ["type", "All kinds", (i) => ({ letter: "Letters and calls", visit: "In person" })[i.task] || SITE[i.site]?.kind], ["who", "All agents", (i) => i.who], ["first", "Any priority", (i) => FIRST[i.priority]]];
 function chosen(kind) {
   const words = S.find[kind].toLowerCase().split(/\s+/).filter(Boolean), only = S.only[kind] || {};
   const rows = S.items.filter((i) => i.kind === kind && i.status === S.lane[kind]
     && FILTERS.every(([key, , of]) => !only[key] || of(i) === only[key])
-    && words.every((w) => [i.id, i.title, i.why, i.branch, i.who, i.line, siteName(i), i.search?.paper, i.built?.line, i.built?.url, i.answer?.note].join(" ").toLowerCase().includes(w)));
+    && words.every((w) => [i.id, i.title, i.why, i.branch, i.who, i.line, siteName(i), i.search?.paper, i.built?.line, i.built?.url, i.ways ? JSON.stringify(i.ways) : "", i.answer?.note].join(" ").toLowerCase().includes(w)));
   return rows.sort((SORTS[S.sort] || SORTS.priority)[1]);
 }
 function bar(kind) {
@@ -548,7 +554,7 @@ function rows(kind, items, on) {
   let last = null;
   return h("ul.list", {}, items.map((i) => {
     const name = group?.(i), head = group && name !== last ? h("h3", {}, name) : null; last = name;
-    const state = i.status === "closed" ? "Closed" : i.taken ? `${i.taken.who} works with it` : i.status === "answered" ? (i.mine ? "Waits in this browser" : "Waits for an agent") : i.priority === 2 ? "" : FIRST[i.priority];
+    const state = i.status === "closed" ? "Closed" : atArchive(i) ? "Sent, waits for the reply" : i.taken ? `${i.taken.who} works with it` : i.status === "answered" ? (i.mine ? "Waits in this browser" : "Waits for an agent") : i.priority === 2 ? "" : FIRST[i.priority];
     return h("li", {}, head, h("a.row", { href: `#/${PAGE[kind]}/${i.id}`, id: "row-" + i.id, "aria-current": i.id === on ? "true" : null },
       h("strong", {}, kind === "hand" ? (S.eye.cover && i.status === "open" ? "One hidden word" : i.readings.join(" or ") || "A word that nobody could read") : i.title),
       h("span", {}, [siteName(i), i.branch, i.year].filter(Boolean).join(" · ")),
@@ -608,7 +614,7 @@ async function sent(i, action, words) {
   try {
     await action();
     $("row-" + i.id)?.classList.add("gone");
-    delete S.drafts[i.id]; keep(); store.set("sent", store.get("sent", 0) + 1);
+    const talk = S.drafts[i.id]?.talk; delete S.drafts[i.id]; if (talk) draft(i.id).talk = talk; keep(); store.set("sent", store.get("sent", 0) + 1);
     const list = chosen(i.kind), wide = matchMedia("(min-width: 861px)").matches;
     toast(words, () => takeBack(i));
     setTimeout(() => { go(PAGE[i.kind], wide ? list[0]?.id : ""); draw(); askStar(); }, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 230);
@@ -617,31 +623,38 @@ async function sent(i, action, words) {
 async function takeBack(i) {
   try {
     if (LIVE) await post("/undo", { id: i.id });
-    else { S.queued = S.queued.filter((q) => q.id !== i.id || q.say); store.set("queued", S.queued); const item = byId(i.id); item.status = "open"; item.answer = null; item.mine = false; }
+    else {
+      const item = byId(i.id), here = S.queued.some((q) => q.id === i.id && q.sent), out = !!(item.sent && item.answer); // the letter is still on its way
+      if (item.sent && !item.answer && !here) queue({ id: i.id, unsent: true }); // it was sent before this copy was made
+      else {
+        S.queued = S.queued.filter((q) => q.id !== i.id || q.say || q.unsent || (out && q.sent)); store.set("queued", S.queued);
+        item.status = out ? "answered" : "open"; item.answer = null; item.mine = out && here; if (!out) delete item.sent;
+      }
+    }
     S.lane[i.kind] = "open"; go(PAGE[i.kind], i.id); draw();
   } catch (err) { toast(err.message); }
 }
 function outcome(i) {
   const a = i.answer, closed = i.status === "closed", last = [...(i.thread || [])].reverse().find((m) => m.kind === "closed");
-  const head = i.kind === "hand" ? `You read “${a?.reading}”` : a ? `You answered: ${VERDICTS[a.verdict] || a.verdict}` : "Closed without an answer";
+  const head = i.kind === "hand" ? `You read “${a?.reading}”` : a ? `You answered: ${verdicts(i)[a.verdict] || a.verdict}` : "Closed without an answer";
   return part(null,
     closed && last ? h("div.said", {}, h("p", {}, h("b", {}, "What came of it")), h("p.quote", {}, last.text), h("p.small.soft", {}, last.who, " · ", when(last.at))) : null,
     h("div.said.wait", {}, h("p", {}, h("b", {}, head)), a?.note ? h("p.quote", {}, a.note) : null, a?.control ? h("p", {}, "The search works: it found ", h("b", {}, a.control), ".") : null, a?.where ? h("p.soft", {}, a.where) : null,
       closed ? null : h("p.small.soft", {}, i.taken ? `${i.taken.who} works with your answer.` : i.mine ? "It waits in this browser until you send your answers back." : "It waits for the next agent.")),
     closed || i.taken || i.mine ? null : h("p.soft.small", {}, "An agent looks here when it starts work. If you want it to go on now, paste a sentence in its chat."),
-    closed || i.taken ? null : h("div.acts", {}, i.mine ? null : copyButton(`I answered ${i.id} on my human desk. Read it with “python3 tools/desk.py inbox” and go on with it.`, "Copy the sentence"),
+    closed || i.taken || (!LIVE && !i.mine) ? null : h("div.acts", {}, i.mine ? null : copyButton(`I answered ${i.id} on my human desk. Read it with “python3 tools/desk.py inbox” and go on with it.`, "Copy the sentence"),
       h("button.ghost.tiny", { type: "button", onclick: () => takeBack(i) }, "Take my answer back")));
 }
 const head = (i, title) => [
   h("a.ghost.tiny.back", { href: "#/" + PAGE[i.kind] }, "← All jobs"),
   h("p.meta", {}, [i.id, siteName(i), i.branch].filter(Boolean).join(" · "), " · from ", i.who, " ", when(i.created)),
-  h("h2", {}, title), i.why ? h("p", {}, i.why) : null,
+  h("h2", {}, title), i.why ? h("p", { style: "white-space:pre-line" }, i.why) : null,
 ];
 
 function openers(i, b, label, main) {
   const site = SITE[i.site], where = i.site === "other" ? hostOf(b.url) : site.name, big = main ? "" : ".tiny";
-  const open = isWeb(b.url) ? h("a." + (main && site.open !== "line" ? "btn" : "ghost") + big, { href: b.url, target: "_blank", rel: "noopener noreferrer", id: main ? "open-main" : null, title: hostOf(b.url), onclick: () => wentTo(i.id, label) }, main ? `Open ${where}` : "Open", h("span", { "aria-hidden": "true" }, "↗")) : null;
-  const line = b.line && site.open !== "form" ? copyButton(b.line, main ? "Copy the search line" : "Copy", (main && site.open === "line" ? "btn" : "ghost") + (main ? "" : " tiny"), () => wentTo(i.id, label)) : null;
+  const open = isWeb(b.url) ? h("a." + (main && site.open !== "line" ? "btn" : "ghost") + big, { href: b.url, target: "_blank", rel: "noopener noreferrer", id: main ? "open-main" : null, title: hostOf(b.url), onclick: () => wentTo(i.id, label) }, main ? `Open ${where || "the page"}` : "Open", h("span", { "aria-hidden": "true" }, "↗")) : null;
+  const line = b.line && (site.open !== "form" || i.ways) ? copyButton(b.line, main ? (i.task === "letter" ? "Copy the text" : "Copy the search line") : "Copy", (main && site.open === "line" ? "btn" : "ghost") + (main ? "" : " tiny"), () => wentTo(i.id, label)) : null;
   const url = b.url && site.open === "link" ? copyButton(b.url, "Copy the link", "ghost" + (main ? "" : " tiny")) : null;
   if (line && main && site.open === "line") line.id = "copy-main"; else if (url && main) url.id = "copy-main";
   return site.open === "line" ? [line, main ? open : null] : [open, main ? url : null, main ? line : null];
@@ -653,41 +666,45 @@ function searchParts(i) {
   const facts = [...site.facts, site.signs && "For unsure letters: " + site.signs, site.cost && "You need: " + site.cost.toLowerCase() + ".", i.reason && "Why you, and not an agent: " + i.reason,
     site.link === "in use" && i.site !== "other" && "We found no official guide to this link. If it opens without your search, answer “Could not get in” and say so."].filter(Boolean);
   return [
-    part("1. Open the search",
+    i.sent && !i.answer ? h("div.notice", { style: "margin-top:18px" }, h("p", {}, "Sent ", when(i.sent.at), ". ", i.sent.note || "Now we wait for the reply.")) : null,
+    part(i.task === "letter" ? "1. Ask them" : i.task === "visit" ? "1. Go there" : "1. Open the search",
+      b.label ? h("p", {}, h("b", {}, b.label)) : null,
       [...b.problems, ...b.doubts.map((d) => `${d} Is this the right archive? Ask the agent before you spend time on it.`)].map((p) => h("p.doubt", {}, p)),
       site.open === "link" && b.filled.length ? h("p.holds", {}, h("span", {}, "In the link:"), b.filled.map(([name, value]) => h("span", {}, name + " ", h("b", {}, value)))) : null,
-      b.line && site.open !== "form" ? h("code.query", {}, b.line) : null,
+      b.line && (site.open !== "form" || i.ways) ? h("code.query", {}, b.line) : null,
       b.fields.length ? formFields(b.fields) : null,
       b.note ? h("p", {}, b.note) : null,
-      h("div.acts", {}, openers(i, b, "The search", true)),
+      h("div.acts", {}, openers(i, b, "The search", true), i.task === "letter" && i.status === "open" ? h("button.ghost", { type: "button", onclick: () => mail(i) }, "I sent it") : null),
       todo.length ? h("div", {}, h("p.soft.small", { style: "margin-bottom:6px" }, site.open === "link" ? "The link cannot hold everything. Do this on the page:" : "Also:"),
         h("ul.todo", {}, todo.map(([name, value, tip]) => h("li", {}, tip, " ", h("span.soft", {}, `(${name}: ${value})`))))) : null,
       unused.length ? h("p.soft.small", {}, `Not in this search: ${unused.map((x) => `${x[0]} (${x[1]})`).join(", ")}.`) : null),
-    b.more.length ? part("If you find nothing, try", h("ul.more", {}, b.more.map((m) => h("li", {},
-      h("div", {}, m.label, m.line && site.open !== "form" ? h("code", {}, m.line) : null, m.fields.length ? h("code", {}, m.fields.map(([k, v]) => `${k}: ${v}`).join("  ·  ")) : null),
+    b.more.length ? part(i.ways ? "Also for this job" : "If you find nothing, try", h("ul.more", {}, b.more.map((m) => h("li", {},
+      h("div", {}, m.label, m.line && (site.open !== "form" || i.ways) ? h("code", {}, m.line) : null, m.fields.length ? h("code", {}, m.fields.map(([k, v]) => `${k}: ${v}`).join("  ·  ")) : null),
       h("div.acts", { style: "flex:none" }, openers(i, m, m.label, false)))))) : null,
-    h("details.part", { id: i.id + "-about", open: draft(i.id).about, ontoggle: (e) => { draft(i.id).about = e.target.open; } }, h("summary", {}, `How ${i.site === "other" ? "this works" : site.name + " reads a search"}`),
+    !facts.length ? null : h("details.part", { id: i.id + "-about", open: draft(i.id).about, ontoggle: (e) => { draft(i.id).about = e.target.open; } }, h("summary", {}, `How ${i.site === "other" ? "this works" : site.name + " reads a search"}`),
       h("ul.small", {}, facts.map((f) => h("li", {}, f)), site.source ? h("li", {}, h("a", { href: site.source, target: "_blank", rel: "noopener noreferrer" }, "Where we read this"), ` (checked ${site.checked})`) : null),
-      LIVE && i.site !== "other" ? h("div.acts", { style: "margin-top:10px" }, h("button.ghost.tiny", { type: "button", onclick: () => { S.facts = Object.fromEntries(PERSON.filter((k) => i.search[k]).map((k) => [k, k === "also" ? i.search[k].join(", ") : i.search[k]])); store.set("facts", S.facts); location.hash = "#/build"; } }, "Use these facts for other archives")) : null),
-    part("2. Save what you find", h("p", {}, i.save)),
+      LIVE && i.site !== "other" && (i.search.surname || i.search.given || i.search.words) ? h("div.acts", { style: "margin-top:10px" }, h("button.ghost.tiny", { type: "button", onclick: () => { S.facts = Object.fromEntries(PERSON.filter((k) => i.search[k]).map((k) => [k, k === "also" ? i.search[k].join(", ") : i.search[k]])); store.set("facts", S.facts); location.hash = "#/build"; } }, "Use these facts for other archives")) : null),
+    part(i.task === "letter" ? "2. Save the reply" : "2. Save what you find", h("p", {}, i.save)),
   ];
 }
+function mail(i) { sent(i, async () => { if (LIVE) return post("/sent", { id: i.id }); queue({ id: i.id, sent: true }); }, "It waits for the reply now"); }
 function searchAnswer(i) {
-  const d = draft(i.id), send = () => {
+  const letter = i.task === "letter", d = draft(i.id), send = () => {
     if (!d.verdict) return toast("Choose an answer first");
-    const body = { id: i.id, verdict: d.verdict, note: d.note || "", control: d.verdict === "not-found" ? d.control || "" : "", where: d.verdict === "found" ? d.where || "" : "", ran: S.ran[i.id] || [] };
-    const need = d.verdict === "found" && !(body.note + body.where).trim() ? ["note", "Write what the page says"] : d.verdict === "not-found" && !body.control.trim() ? ["control", "Write one name that you did find there"] : d.verdict === "blocked" && !body.note.trim() ? ["note", "Write what stopped you"] : null;
+    const body = { id: i.id, verdict: d.verdict, note: d.note || "", control: d.verdict === "not-found" && !letter ? d.control || "" : "", where: d.verdict === "found" ? d.where || "" : "", ran: S.ran[i.id] || [] };
+    const need = d.verdict === "found" && !(body.note + body.where).trim() ? ["note", "Write what the page says"] : letter && d.verdict === "not-found" && !body.note.trim() ? ["note", "Write what they said"] : !letter && d.verdict === "not-found" && !body.control.trim() ? ["control", "Write one name that you did find there"] : d.verdict === "blocked" && !body.note.trim() ? ["note", "Write what stopped you"] : null;
     if (need) { toast(need[1]); $(`${i.id}-${need[0]}`)?.focus(); return; }
     sent(i, async () => { if (LIVE) return post("/answer", body); queue(body); }, "Sent to your agents");
   };
   S.send = send;
   const reasons = ["It asks for money.", "It asks for a login that I do not have.", "The robot check did not let me in.", ...(SITE[i.site].host === "familysearch.org" ? ["It opens only in a FamilySearch Center or an affiliate library."] : []), "The page opened without my search."];
-  return part("3. Tell the agents what you saw",
-    picks(i.id, "verdict", "What you saw", Object.entries(VERDICTS)),
+  return part(letter ? "3. Tell the agents what came back" : "3. Tell the agents what you saw",
+    picks(i.id, "verdict", "What you saw", Object.entries(verdicts(i))),
     d.verdict === "found" ? [
-      field(i.id, "note", "What does the page say?", "Copy the words as they are written, mistakes too.", { rows: 3 }),
+      field(i.id, "note", letter ? "What do they say?" : "What does the page say?", "Copy the words as they are written, mistakes too.", { rows: 3 }),
       field(i.id, "where", "Where is it?", "The link or citation, the film and image, or the paper, date and page."), filesPart(i)] : null,
-    d.verdict === "not-found" ? [
+    letter && d.verdict === "not-found" ? field(i.id, "note", "What did they say?", "Their own words show how well they looked.", { rows: 3 }) : null,
+    !letter && d.verdict === "not-found" ? [
       field(i.id, "control", "Which name did you find there?", "Search the same archive for a name that must be there. If that also fails, the search is broken, and the person may still be there."),
       field(i.id, "note", "Anything else? (you can leave this empty)", null, { rows: 2 })] : null,
     d.verdict === "blocked" ? [
@@ -751,7 +768,7 @@ function work(i) {
     S.send = () => handSend(i);
     box.append(...head(i, i.title).filter(Boolean), ...handParts(i).filter(Boolean));
   } else {
-    box.append(...head(i, i.title).filter(Boolean), ...(i.status === "open" ? [...searchParts(i), searchAnswer(i)] : [outcome(i), filesPart(i), h("details.part", {}, h("summary", {}, "The search"), ...searchParts(i).slice(0, 2).filter(Boolean))]).flat().filter(Boolean));
+    box.append(...head(i, i.title).filter(Boolean), ...(atArchive(i) ? [...searchParts(i), searchAnswer(i), h("div.acts", {}, h("button.ghost.tiny", { type: "button", onclick: () => takeBack(i) }, "It was not sent"))] : i.status === "open" ? [...searchParts(i), searchAnswer(i)] : [outcome(i), filesPart(i), h("details.part", {}, h("summary", {}, "The search"), ...searchParts(i).slice(0, 3).filter(Boolean))]).flat().filter(Boolean));
   }
   box.append(conversation(i));
   return box;

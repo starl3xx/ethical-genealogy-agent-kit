@@ -118,7 +118,7 @@ Some work belongs to a person. FamilySearch and ten more archives do not permit 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/desk-searches-dark.webp">
-    <img alt="The human desk with six searches. The open one is for Thomas Lincoln in the FamilySearch full-text search: what the link holds already, a button that opens it, what is left to do on the page, and three other searches to try" src="docs/assets/desk-searches-light.webp" width="100%">
+    <img alt="The human desk with seven jobs. The open one is for Thomas Lincoln in the FamilySearch full-text search: what the link holds already, a button that opens it, what is left to do on the page, and three other searches to try" src="docs/assets/desk-searches-light.webp" width="100%">
   </picture>
 </p>
 
@@ -138,6 +138,7 @@ python3 ethical-genealogy-agent-kit/tools/desk.py demo
 - **Each archive gets the search in its own form.** ProQuest reads `NEAR/3` and `?`. The FamilySearch full-text search wants `+` before a word. Chronicling America has no signs for unsure letters. The desk knows this for 20 archives, and says where it learned it. It fills in the link where the archive has one, gives a line to copy where it has none, and tells you what is left to do by hand.
 - **One person, every archive.** Write a name, a place and a year under *Build a search*, and get the search for every archive that can hold the record.
 - **Sort and filter** by family line, archive, newspaper, kind of record, agent, date or priority.
+- **Letters and visits too.** The office and the text are ready to copy. After *I sent it*, the job waits until the reply comes.
 - **“Not there” needs a control:** one name that the same search does find. So a broken search never becomes a false dead end.
 - **Both ways.** Paste the text, drop the page image, or ask a question. Claude, Codex, Gemini and Grok all read the same desk, and you see on the page what came of each answer.
 - **It stays with you.** The page runs on your computer only, asks no other site for anything, and never gets into Git. For a phone, save a copy and bring the answers back later.
