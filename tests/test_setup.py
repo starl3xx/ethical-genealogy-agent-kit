@@ -7,6 +7,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -224,6 +225,50 @@ class KeyTests(FamilyCase):
 
 
 class SetupTests(FamilyCase):
+    def test_the_commands_fit_the_folder(self):
+        def kit_in(folder: Path, base: Path | None = None) -> str:
+            with mock.patch.object(setup, "KIT", folder):
+                return setup.tools(base)
+
+        beside = self.home / "ethical-genealogy-agent-kit"
+        (self.family / "notes").mkdir()
+        self.assertEqual(kit_in(self.family), "python3 tools/")
+        self.assertEqual(kit_in(self.family, self.family / "notes"), "python3 ../tools/")
+        self.assertEqual(kit_in(beside), "python3 ../ethical-genealogy-agent-kit/tools/")
+        self.assertEqual(kit_in(beside, self.family / "notes"), "python3 ~/ethical-genealogy-agent-kit/tools/")
+        self.assertEqual(kit_in(self.home / "my kit's copy") + "setup.py", "python3 " + shlex.quote(f"{self.home}/my kit's copy/tools/") + "setup.py")
+        with mock.patch.object(Path, "home", return_value=self.home / "me"):
+            self.assertEqual(kit_in(self.home / "me" / ".claude" / "plugins" / "kit"), "python3 ~/.claude/plugins/kit/tools/")
+        with mock.patch.object(setup.os.path, "relpath", side_effect=ValueError("another drive")):
+            self.assertEqual(kit_in(beside), "python3 ~/ethical-genealogy-agent-kit/tools/")
+        with mock.patch.object(setup, "KIT", beside):
+            self.assertIn("python3 ../ethical-genealogy-agent-kit/tools/setup.py areas", setup.view()["agents"])
+            self.assertIn("../ethical-genealogy-agent-kit/tools/setup.py areas", self.run_setup("choose", "Atlantis")[2])
+
+    def test_a_command_with_a_space_in_the_way_works(self):
+        kit = self.home / "my kit"
+        (kit / "tools").mkdir(parents=True)
+        (kit / "tools" / "x.py").write_text("print('here')", encoding="utf-8")
+        with mock.patch.object(setup, "KIT", kit):
+            self.assertEqual(subprocess.run(setup.tools() + "x.py", shell=True, capture_output=True, text=True, check=True).stdout, "here\n")
+
+    def test_the_rules_name_the_tools_once(self):
+        with mock.patch.object(setup, "KIT", ROOT):
+            setup.write_rules()
+        self.assertEqual((self.family / "AGENTS.md").read_text(encoding="utf-8").count("has no `tools/`"), 1)
+
+    def test_a_skill_from_an_older_kit_is_not_in_place(self):
+        setup.choose(["nl"])
+        skills = self.family / ".agents" / "skills"
+        for name in setup.wanted(["nl"]):
+            (skills / name).mkdir(parents=True)
+            (skills / name / "SKILL.md").touch()
+        self.assertTrue(all(there for _, there in setup.view()["skills"]))
+        pinned = setup.bootstrap.UPSTREAM_SOURCES["paper-trail"]["commit"]
+        for commit, by_kit, there in (("0" * 40, True, False), (pinned, True, True), ("f" * 40, False, True)):  # the last one: --latest
+            (skills / ".upstream-manifest.json").write_text(json.dumps({"skills": {"paper-trail": {"commit": commit, "pinned": by_kit}}}), encoding="utf-8")
+            self.assertEqual(dict(setup.view()["skills"])["paper-trail"], there)
+
     def test_choose_and_status(self):
         self.assertIn("not chosen yet", self.run_setup("status")[1])
         code, out, _ = self.run_setup("choose", "Netherlands,us", "news")

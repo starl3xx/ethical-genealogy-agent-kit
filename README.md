@@ -25,6 +25,7 @@
   <a href="#grok-bot-plugin"><b>Grok Bot plugin</b></a> ·
   <a href="#use-one-piece-without-installing"><b>Use one piece</b></a> ·
   <a href="#show-the-family-you-found"><b>UI engine</b></a> ·
+  <a href="#updating"><b>Updating</b></a> ·
   <a href="docs/ETHICAL_ARCHIVE_PLAYBOOK.md"><b>Archive playbook</b></a> ·
   <a href="CITATIONS.md"><b>Citations</b></a> ·
   <a href="https://starl3xx.fun/genealogy"><b>Lab page</b></a>
@@ -138,11 +139,27 @@ Some work belongs to a person. FamilySearch and ten more archives do not permit 
   </picture>
 </p>
 
-**To open it**, say this to your agent: “Open my human desk.” Or run this in your family repository:
+**To open it**, go to the folder of your family research and choose one way.
+
+In the chat with your agent:
+
+```text
+Open my human desk.
+```
+
+In Claude Code or Grok Build:
+
+```text
+/desk
+```
+
+In a terminal (if you copied `tools/` into your folder, leave out `../ethical-genealogy-agent-kit/`):
 
 ```bash
-python3 tools/desk.py open
+python3 ../ethical-genealogy-agent-kit/tools/desk.py open
 ```
+
+**To come back,** bookmark the page: it is at `http://127.0.0.1:8865/` (or the port that the command prints), and this browser remembers it for a year. It runs until you restart the computer or close it with `desk.py stop`. Then open it again in one of the ways above. The address stays the same, and nothing gets lost.
 
 **To try it first** with made-up work about the Lincoln family:
 
@@ -282,6 +299,21 @@ Full install, update, and review notes: [`docs/GROK_PLUGIN.md`](docs/GROK_PLUGIN
 
 ---
 
+## Updating
+
+New versions are in the [changelog](CHANGELOG.md). What you do depends on how you got the kit:
+
+- **Claude Code plugin:** update it in `/plugin`, and start a new session. Then type `/desk` or `/setup`.
+- **Files beside your folder (`git clone`):** run `git -C ../ethical-genealogy-agent-kit pull`, and open the desk again.
+- **A copy of `tools/` in your own folder:** pull the kit as above, and copy its `tools/` over yours. If you changed those files, let your agent compare them first.
+- **Grok:** see [the plugin guide](docs/GROK_PLUGIN.md#keep-grok-up-to-date).
+
+**A desk that is open** still runs the old version. When you open it again, it sees the new files and restarts itself, at the same address and with everything on it.
+
+**Skills from other projects** are pinned to one version by the kit. After an update, the setup page shows which ones have a newer version, and `setup.py skills` brings them.
+
+---
+
 ## Works well with
 
 **[open-genealogy-kit](https://github.com/ParaProServices/open-genealogy-kit)** (ParaProServices, MIT) does what this kit does not: it reads GEDCOM files. It finds impossible dates, broken links and people without a source, compares two trees, and hides living people in its answers. It works offline, as a command or as an MCP server. For Claude Code, with only one folder open to it:
@@ -417,7 +449,7 @@ python3 tools/coord.py uncertain add VR10 scans/parish-1829.png \
 python3 tools/desk.py ask --site familysearch --given John --surname Smith --from 1880 \
   --place "Dubuque, Iowa" --title "John Smith in the 1880 census" --why "Who lived with him?"
 python3 tools/desk.py inbox
-python3 tools/desk.py open
+python3 tools/desk.py open --background    # and close it with: python3 tools/desk.py stop
 
 # See what takes space: old worktrees, build folders, downloads (it only looks, and deletes nothing)
 python3 tools/coord.py disk --scratch /tmp/census-downloads

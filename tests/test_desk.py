@@ -544,8 +544,19 @@ class ServerTests(BoardCase):
                 self.assertEqual(self.call("GET", path, Cookie=f"desk_{self.port}=wrong")[0], 401)
                 self.assertEqual(self.call("GET", path, Host="desk.example.org")[0], 403, "another name for 127.0.0.1")
         self.assertEqual(self.call("GET", "/?key=wrong", Cookie="")[0], 401)
-        code, _, headers = self.call("GET", f"/?key={desk.desk_key()}", Cookie="")
-        self.assertEqual((code, headers["Location"]), (303, "/"))
+        closed = self.call("GET", "/", Cookie="")
+        self.assertEqual(closed[0], 401)
+        for words in (b"Open my human desk", b"/desk", b"desk.py open"):
+            self.assertIn(words, closed[1])
+        now = desk.time.time()
+        code, _, headers = self.call("GET", f"/?open={desk.ticket()}", Cookie="")
+        self.assertEqual((code, headers["Location"], "HttpOnly" in headers["Set-Cookie"]), (303, "/", True))
+        for bad in (desk.ticket(now - 16 * 60), desk.ticket()[:-1] + "x", f"{int(now) + 9999999}-{desk.ticket().partition('-')[2]}", "1-", "-", "é", "²-x", "9" * 5000 + "-" + "a" * 32):
+            with self.subTest(ticket=bad):
+                self.assertEqual(self.call("GET", f"/?open={quote(bad)}", Cookie="")[0], 401)
+        self.assertEqual(self.call("GET", f"/?open={desk.ticket(now - 16 * 60)}")[0], 303, "a browser that knows the desk does not need the code")
+        self.assertEqual(self.call("GET", f"/board?open={desk.ticket()}", Cookie="")[0], 401, "the code opens the page only")
+        self.assertEqual(self.call("GET", f"/?key={desk.desk_key()}", Cookie="")[0], 401, "an address from an older version, which can stand in a chat")
         for flag in ("HttpOnly", "SameSite=Lax"):
             self.assertIn(flag, headers["Set-Cookie"])
 
@@ -642,6 +653,46 @@ class ServerTests(BoardCase):
             self.assertEqual(self.call("GET", "/board")[0], 500)
 
 
+class BrowserTests(BoardCase):
+    def opened(self, platform: str, result: object = 0, env: dict[str, str] | None = None, have: tuple[str, ...] = ("xdg-open",)) -> tuple[bool, list]:
+        job = mock.Mock()
+        job.wait = mock.Mock(side_effect=result) if isinstance(result, Exception) else mock.Mock(return_value=result)
+        with mock.patch.object(desk.sys, "platform", platform), mock.patch.object(desk.subprocess, "Popen", return_value=job) as start, mock.patch.dict(os.environ, env or {}), \
+                mock.patch.object(desk.shutil, "which", lambda n: n if n in have else None), mock.patch.object(desk.webbrowser, "open", return_value=True) as python:
+            self.python = python
+            return desk.open_page("http://127.0.0.1:1/"), start.call_args_list
+
+    def test_a_program_that_only_catches_links_does_not_get_the_page(self):
+        catcher = {"BROWSER": "/tmp/agent-catches-links", "DISPLAY": ":0"}
+        ok, calls = self.opened("darwin", env=catcher)
+        self.assertEqual((ok, calls[0][0][0]), (True, ["/usr/bin/open", "http://127.0.0.1:1/"]))
+        ok, calls = self.opened("linux", env=catcher)
+        self.assertEqual((ok, calls[0][0][0][0], "BROWSER" in calls[0][1]["env"]), (True, "xdg-open", False))
+        self.python.assert_not_called()
+        self.assertFalse(self.opened("linux", env=catcher, have=())[0], "nobody knows if the person sees anything")
+        self.python.assert_called_once()  # it can be the helper of a remote editor
+
+    def test_it_says_when_nothing_opened(self):
+        self.assertFalse(self.opened("darwin", 1)[0])
+        self.assertTrue(self.opened("linux", subprocess.TimeoutExpired("xdg-open", 4), env={"DISPLAY": ":0"})[0], "xdg-open can be the browser itself")
+        with mock.patch.object(desk.subprocess, "Popen", side_effect=OSError("no")), mock.patch.object(desk.sys, "platform", "darwin"):
+            self.assertFalse(desk.open_page("http://127.0.0.1:1/"))
+        err = io.StringIO()
+        with mock.patch.object(desk, "open_page", return_value=False), contextlib.redirect_stderr(err):
+            desk.show_page("http://127.0.0.1:1/")
+        self.assertIn("may not have opened", err.getvalue())
+
+    def test_any_folder_name_is_safe_in_the_page(self):
+        nasty = "python3 '/a b/`${1}\"</script>/tools/'"
+        with mock.patch.object(desk.setup, "tools", return_value=nasty):
+            page = desk.render(desk.page_data(live=True), "n")
+        self.assertNotIn(nasty, page.split('id="data">')[0] + page.split("__SETUP__")[-1].split("<script nonce")[1])
+        self.assertEqual(page.count("</script>"), 3)
+        self.assertEqual(json.loads('"' + desk.in_script(nasty) + '"'), nasty)
+        for sign in "`$'<\"":
+            self.assertNotIn(sign, desk.in_script(nasty).replace('\\"', ""))
+
+
 class InstallTests(BoardCase):
     def desk_in(self, tools: Path, cwd: Path, *args: str) -> str:
         env = {k: v for k, v in os.environ.items() if k != "GENEALOGY_COORD_DIR"}
@@ -667,7 +718,8 @@ class InstallTests(BoardCase):
         try:
             for _ in range(2):  # the second time it finds the open desk
                 out = self.run_desk("open", "--background", "--no-browser")[1]
-                self.assertRegex(out, r"http://127\.0\.0\.1:\d+/\?key=")
+                self.assertRegex(out, r"http://127\.0\.0\.1:\d+/\?open=\d+-[0-9a-f]{32}\n")
+                self.assertNotIn(desk.desk_key(), out, "the key itself never stands in a chat")
             there = desk.running()
             self.assertEqual(there["code"], desk.CODE)
             with mock.patch.object(desk, "CODE", "newer"), mock.patch.object(desk, "start", side_effect=desk.DeskError("closed the old one")):

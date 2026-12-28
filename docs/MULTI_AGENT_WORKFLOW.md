@@ -6,6 +6,10 @@ This kit solves all four problems with zero external dependencies using [`tools/
 
 ---
 
+The commands here say `python3 tools/...`. If your repository has no `tools/` folder, use the kit beside it (`python3 ../ethical-genealogy-agent-kit/tools/...`) or the plugin, and run them from inside your repository.
+
+---
+
 ## Architecture: Worktree Isolation + Shared Runtime Blackboard
 
 ```text
