@@ -2,7 +2,7 @@
 
 ## 1.0.2 — 2026-12-28
 
-- `archive_apis.py`: treat a web page sent in place of data as a refusal. The National Archives catalog does this with HTTP 200, so the circuit breaker did not see it before.
+- `archive_apis.py`: treat a web page sent in place of data as a refusal. In our test with a wrong key, the National Archives catalog did this with HTTP 200, so the circuit breaker did not see it.
 - Handwriting review sheet: show one command for each possible reading instead of filling in the first guess, use the right command when the file is used on its own, and show the word larger.
 - README: add pictures of the review sheet (from a public-domain census page) and of the coordinator's guardrails. `docs/assets/make_screens.py` draws both from the real tools.
 
