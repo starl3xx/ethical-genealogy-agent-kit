@@ -28,6 +28,7 @@ import struct
 import subprocess
 import sys
 import time
+import urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -41,10 +42,6 @@ ROOT = Path(__file__).resolve().parents[1]
 
 DEFAULT_HARD_LOCKS: dict[str, str] = {
     "familysearch.org": (
-        "HOLD (hard lock): FamilySearch general-use license prohibits bulk/automated "
-        "harvesting — keep FamilySearch strictly human-only via your Searches to run list."
-    ),
-    "www.familysearch.org": (
         "HOLD (hard lock): FamilySearch general-use license prohibits bulk/automated "
         "harvesting — keep FamilySearch strictly human-only via your Searches to run list."
     ),
@@ -98,6 +95,12 @@ DEFAULT_HARD_LOCKS.update({
     domain: f"HOLD (hard lock): {name} is for people only: {why}. Give a person the search link. Terms: {terms}"
     for domain, (name, why, terms) in PEOPLE_ONLY.items()
 })
+# Other hosts of the same archive that are not under its main domain: the scans, and the old address.
+SAME_ARCHIVE = {
+    "dam-antenati.cultura.gov.it": "antenati.cultura.gov.it",
+    "iiif-antenati.cultura.gov.it": "antenati.cultura.gov.it",
+    "antenati.san.beniculturali.it": "antenati.cultura.gov.it",
+}
 
 COOLDOWN_SECONDS = 3600
 
@@ -161,9 +164,9 @@ def coord_dir() -> Path:
 def _seed_default_locks(turns_dir: Path) -> None:
     for site, why in DEFAULT_HARD_LOCKS.items():
         fp = turns_dir / f"{site}.json"
-        # A record from before the site was on the list has no "hard_lock". False means that a person opened it.
-        known = read_json(fp, None) if fp.exists() else None
-        if not isinstance(known, dict) or "hard_lock" not in known:
+        # A record from before the site was on the list also gets the lock, unless a person opened the lock.
+        known = read_json(fp, None)
+        if not isinstance(known, dict) or not (known.get("hard_lock") or known.get("opened_by_person")):
             payload = {
                 "site": site,
                 "refusals": 99,
@@ -227,16 +230,14 @@ def read_jsonl(path: Path) -> list[dict[str, Any]]:
 
 
 def sanitize_site(site: str) -> str:
-    s = site.strip().lower()
-    s = re.sub(r"^https?://", "", s)
-    s = s.split("/", 1)[0].split(":", 1)[0]
-    s = re.sub(r"[^a-z0-9._-]", "_", s)
+    s = site.strip()
+    host = urllib.parse.urlsplit(s if "://" in s else f"//{s}").hostname or ""
+    s = re.sub(r"[^a-z0-9._-]", "_", host.rstrip("."))
     if not s:
         raise ValueError(f"Invalid site name: {site!r}")
-    if s in DEFAULT_HARD_LOCKS:
-        return s
-    # Every host of a locked domain shares the lock of that domain.
-    return next((domain for domain in DEFAULT_HARD_LOCKS if s.endswith(f".{domain}")), s)
+    # Every host of a locked archive shares one lock.
+    archives = {**{domain: domain for domain in DEFAULT_HARD_LOCKS}, **SAME_ARCHIVE}
+    return next((lock for domain, lock in archives.items() if s == domain or s.endswith(f".{domain}")), s)
 
 
 def read_site_turns() -> list[dict[str, Any]]:
@@ -245,7 +246,7 @@ def read_site_turns() -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for f in sorted(d.glob("*.json")):
         s = read_json(f, None)
-        if not isinstance(s, dict):
+        if not isinstance(s, dict) or sanitize_site(f.stem) != f.stem:  # an old record of a host that now shares a lock
             continue
         refusals = int(s.get("refusals", 0) or 0)
         until = float(s.get("until", 0) or 0)
@@ -436,6 +437,8 @@ def cmd_turn(args: argparse.Namespace) -> int:
             s["refusals"] = 0
             s["until"] = 0
             s["why"] = ""
+            if s.get("hard_lock"):
+                s["opened_by_person"] = now_iso()
             s["hard_lock"] = False
             write_json(fp, s)
         print(f"Cleared lock/cooldown for {site}")
@@ -784,6 +787,9 @@ def image_has_location(raw: bytes) -> bool:
     if raw.startswith(b"\xff\xd8"):
         pos = 2
         while pos + 4 <= len(raw) and raw[pos] == 0xFF and raw[pos + 1] not in (0xDA, 0xD9):
+            if raw[pos + 1] == 0xFF:  # a fill byte before the marker
+                pos += 1
+                continue
             length = struct.unpack_from(">H", raw, pos + 2)[0]
             if raw[pos + 1] == 0xE1:
                 blocks.append(raw[pos + 4 : pos + 2 + length])
@@ -811,17 +817,21 @@ def scan_files_for_issues(repo_root: Path, located: list[str] | None = None) -> 
     """Errors in the files of the repository. Images with a GPS location are added to `located`."""
     errors: list[str] = []
     # 1. Tracked text files via git ls-files (or walk if outside git)
-    rc, tracked = git_out("ls-files", cwd=repo_root)
-    if rc == 0 and tracked:
-        files = [repo_root / rel for rel in tracked.splitlines() if rel.strip()]
+    # -z: without it, Git puts names such as José.jpg in quotes with escape codes, and the file is not found.
+    try:
+        tracked = subprocess.run(["git", "ls-files", "-z"], cwd=repo_root, capture_output=True, check=False).stdout
+    except OSError:
+        tracked = b""
+    if tracked:
+        files = [repo_root / os.fsdecode(rel) for rel in tracked.split(b"\0") if rel]
     else:
         files = [p for p in repo_root.rglob("*") if p.is_file() and ".git" not in p.parts]
 
     for fp in files:
         if not fp.is_file() or fp.is_symlink():
             continue
-        rel = str(fp.relative_to(repo_root))
-        ext = fp.suffix.lower()
+        rel = str(fp.relative_to(repo_root)).encode("utf-8", "backslashreplace").decode("utf-8")
+        ext = fp.suffix.lower().removesuffix("_original")  # exiftool keeps the untouched photo as FILE.jpg_original
 
         # Magic-byte validation for image assets
         if ext in IMAGE_EXTENSIONS:
@@ -877,7 +887,7 @@ def cmd_check(args: argparse.Namespace) -> int:
             print(f"  {rel}")
         if len(located) > 20:
             print(f"  … and {len(located) - 20} more")
-        print("  To remove only the location, for example: exiftool -gps:all= -xmp:gps*= FILE")
+        print("  To remove only the location, for example: exiftool -overwrite_original -gps:all= '-xmp:gps*=' FILE")
     print(f"Check summary on branch '{branch}': {len(errors)} error(s)")
     for e in errors:
         print(f"  ERROR: {e}")
