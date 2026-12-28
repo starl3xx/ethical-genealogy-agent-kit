@@ -1,0 +1,14 @@
+.kit-stops { margin: 0; padding: 0; list-style: none; color: var(--kit-ink); font: 14px/1.5 var(--kit-sans); }
+.kit-stops li { position: relative; padding: 0 0 16px 26px; }
+.kit-stops li::before { content: ""; position: absolute; left: 4px; top: 7px; width: 10px; height: 10px; border-radius: 50%; background: var(--kit-accent); }
+/* The line beside a stop is the trip that arrives there: solid when recorded, dashed when reconstructed. */
+.kit-stops li:not(:last-child)::after { content: ""; position: absolute; left: 8px; top: 20px; bottom: -4px; border-left: 2.5px solid var(--kit-accent); }
+.kit-stops li:not(:last-child):has(+ [data-trip="reconstructed"])::after { border-left-style: dashed; }
+.kit-stops button { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 14px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.kit-stops button:is(:hover, [aria-current]) strong { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.kit-stops button:focus-visible { outline: 2px solid var(--kit-accent); outline-offset: 3px; border-radius: 4px; }
+.kit-stops strong { font: 500 16px/1.4 var(--kit-serif); }
+.kit-stops span { color: var(--kit-soft); }
+.kit-stops p { margin: 3px 0 0; color: var(--kit-soft); }
+.kit-stops .kit-cite { font-size: 12px; }
+.kit-stops a { color: inherit; }

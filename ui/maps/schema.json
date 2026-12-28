@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Where the places of a family are",
+  "type": "object",
+  "required": [
+    "spots"
+  ],
+  "properties": {
+    "about": {
+      "type": "string"
+    },
+    "spots": {
+      "type": "object",
+      "description": "The key is the place as it is written in the family file.",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "id",
+          "lon",
+          "lat",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "lon": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "lat": {
+            "type": "number",
+            "minimum": -85,
+            "maximum": 85
+          },
+          "status": {
+            "enum": [
+              "confirmed",
+              "approximate"
+            ],
+            "description": "Only confirmed gets a solid pin. Use approximate for a district or a lost farm."
+          }
+        }
+      }
+    }
+  }
+}

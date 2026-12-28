@@ -1,0 +1,36 @@
+.kit-map { position: relative; overflow: clip; background: var(--kit-sea); font-family: var(--kit-sans); user-select: none; -webkit-user-select: none; cursor: grab; }
+.kit-map:active { cursor: grabbing; }
+.kit-map[role="img"], .kit-map[role="img"] .kit-pin { cursor: inherit; }
+.kit-map:focus-visible { outline: 2px solid var(--kit-accent); outline-offset: 2px; }
+.kit-map > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.kit-pin { position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; padding: 0; border: 0; background: none; color: var(--kit-ink); font: 500 13px/17px var(--kit-sans); cursor: pointer; } /* a finger needs more room than the dot */
+.kit-pin[hidden] { display: none; }
+.kit-pin > i { --h: min(var(--r), 11px); position: absolute; left: calc(16px - var(--r)); top: calc(16px - var(--h)); box-sizing: border-box; width: calc(2 * var(--r)); height: calc(2 * var(--h)); border: 2px solid var(--kit-card);
+  border-radius: 99px; background: var(--kit-ship); color: var(--kit-ship-ink); box-shadow: 0 0 0 1px var(--kit-ship); display: grid; place-items: center; font: 700 10.5px/1 var(--kit-sans); white-space: nowrap; }
+.kit-pin[data-sure="false"] > i { border: 2px dashed var(--kit-ship); background: color-mix(in srgb, var(--kit-ship) 20%, var(--kit-card)); color: var(--kit-ship); box-shadow: none; }
+.kit-pin > span { position: absolute; top: 7.5px; white-space: nowrap; text-shadow: 0 0 3px var(--kit-land), 0 0 3px var(--kit-land), 0 0 5px var(--kit-land); }
+.kit-pin:not([data-more=""])::after { content: attr(data-more); position: absolute; right: calc(10px + var(--r)); top: calc(9px - min(var(--r), 11px)); padding: 0 4px; border-radius: 99px; background: var(--kit-ink); color: var(--kit-paper); font: 700 9.5px/14px var(--kit-sans); }
+.kit-pin[data-side="left"]:not([data-more=""])::after { right: auto; left: calc(10px + var(--r)); } /* the number is never on the side of the name */
+.kit-pin[data-side="right"] > span { left: calc(21px + var(--r)); }
+.kit-pin[data-side="left"] > span { right: calc(21px + var(--r)); }
+.kit-pin:is([data-side="above"], [data-side="below"]) > span { left: 16px; transform: translateX(-50%); }
+.kit-pin[data-side="above"] > span { top: calc(-4px - var(--r)); }
+.kit-pin[data-side="below"] > span { top: calc(19px + var(--r)); }
+.kit-pin[data-side=""] > span { display: none; }
+.kit-pin:is(:hover, :focus-visible) { z-index: 2; }
+.kit-pin:is(:hover, :focus-visible) > span { display: block; padding: 0 4px; border-radius: 5px; background: var(--kit-card); }
+.kit-pin[data-side=""]:is(:hover, :focus-visible) > span { left: calc(21px + var(--r)); }
+.kit-pin:focus-visible, .kit-pin:focus { outline: none; }
+.kit-pin:focus-visible > i, .kit-pin.kit-picked > i { border-color: var(--kit-accent); box-shadow: 0 0 0 2px var(--kit-accent); }
+.kit-map-tools { position: absolute; right: 10px; top: 10px; display: grid; gap: 4px; }
+.kit-map-tools button { width: 34px; height: 34px; padding: 0; border: 1px solid var(--kit-line); border-radius: 8px; background: var(--kit-card); color: var(--kit-ink); font: 500 18px/1 var(--kit-sans); cursor: pointer; }
+.kit-map-tools button:focus-visible { outline: 2px solid var(--kit-accent); outline-offset: 2px; }
+
+.kit-place { color: var(--kit-ink); font: 14px/1.5 var(--kit-sans); }
+.kit-place h3 { margin: 0 0 4px; font: 500 21px/1.25 var(--kit-serif); }
+.kit-place h4 { margin: 14px 0 4px; color: var(--kit-soft); font: 600 12px/1.4 var(--kit-sans); }
+.kit-place ul { margin: 0; padding: 0; list-style: none; }
+.kit-place li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-top: 1px solid var(--kit-line); }
+.kit-place li strong { font: 500 15px/1.4 var(--kit-serif); }
+.kit-place li span { color: var(--kit-soft); white-space: nowrap; }
+.kit-doubt { margin: 0; padding-left: 10px; border-left: 2px dashed var(--kit-ship); color: var(--kit-soft); }

@@ -54,6 +54,8 @@ Several practical multi-agent engineering patterns documented in [`docs/ETHICAL_
 - **National Archives of Ireland:** Live JSON APIs for the 1901, 1911 (`api-census.nationalarchives.ie`), and 1926 (`c26-api.nationalarchives.ie`) Censuses of Ireland.
 - **OpenArchieven.nl & Koninklijke Bibliotheek (KB) Delpher:** Open Dutch/Belgian civil & church registers (`api.openarch.nl`) and historic Dutch newspapers 1618–1995 (`jsru.kb.nl`).
 - **State Archives Referenced in the Playbook:** Pennsylvania State Archives (open death indices PDFs), Library of Virginia (Chancery Records Index), State Historical Society of Missouri, Ohio Memory, and Vermont Digital Newspaper Project (UVM).
+- **Natural Earth 5.1.2** ([naturalearthdata.com](https://www.naturalearthdata.com/), public domain): coastlines, lakes, borders, states and U.S. counties for [`ui/maps/`](ui/maps/).
+- **National Park Service** ([Lincoln Home](https://www.nps.gov/liho/), [Ford's Theatre](https://www.nps.gov/foth/)): dates and stops for the example journeys of Abraham Lincoln in [`ui/sample/lincoln.json`](ui/sample/lincoln.json).
 
 ---
 

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Journeys</title>
+<link rel="stylesheet" href="../core/theme.css">
+<link rel="stylesheet" href="../maps/map.css">
+<link rel="stylesheet" href="routes.css">
+<link rel="stylesheet" href="../sample/demo.css">
+<style>
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 16px; }
+  #map { height: 560px; border: 1px solid var(--kit-line); border-radius: 14px; }
+  #stops { height: 560px; overflow: auto; }
+  @media (max-width: 760px) { .split { grid-template-columns: minmax(0, 1fr); } #map { height: 360px; } #stops { height: auto; } }
+</style>
+<main>
+  <h1>Journeys</h1>
+  <p>Two journeys of Abraham Lincoln. A solid line is a recorded trip. A dashed line is reconstructed: both homes are known, but not the way between them. A dashed pin marks an area: the source names no exact spot.</p>
+  <div class="controls">
+    <span class="row" role="group" aria-label="Journey" id="which"></span>
+    <span class="row" role="group" aria-label="Stops"><button type="button" id="back">Previous stop</button><button type="button" id="next">Next stop</button><button type="button" id="all">Whole journey</button></span>
+  </div>
+  <div class="split"><div id="map"></div><div class="panel" id="stops"></div></div>
+  <p class="soft" style="margin-top:12px">Between two stops the curve shows the order, not the railroad. Outlines: Natural Earth, public domain. The borders are today’s borders.</p>
+</main>
+<script type="module" src="../sample/demo.js"></script>
+<script type="module">
+  import { esc, load } from '../core/dom.js';
+  import { PlaceMap } from '../maps/map.js';
+  import { Journey, itinerary } from './routes.js';
+  const $ = id => document.getElementById(id);
+  const [world, index, { routes, sources }] = await Promise.all(['../maps/world.json', '../maps/counties/index.json', '../sample/lincoln.json'].map(load));
+  const map = new PlaceMap($('map'), { world, counties: { index, load: code => load(`../maps/counties/${code}.json`) }, label: 'Map of the journey' });
+  let journey;
+  const mark = i => {
+    $('stops').querySelectorAll('[data-stop]').forEach(b => +b.dataset.stop === i ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'));
+    const here = $('stops').querySelector('[aria-current]')?.closest('li');
+    if (here && $('stops').scrollHeight > $('stops').clientHeight) $('stops').scrollTop = here.offsetTop - $('stops').offsetTop - 40;
+    $('back').disabled = !i; $('next').disabled = i === journey?.route.stops.length - 1; $('all').disabled = i == null;
+  };
+  const open = id => {
+    const route = routes.find(r => r.id === id) ?? routes[0];
+    journey?.remove();
+    $('stops').innerHTML = itinerary(route, sources);
+    journey = new Journey(map, route, { onStop: mark });
+    journey.go(null);
+    $('which').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === route.id));
+  };
+  $('which').innerHTML = routes.map(r => `<button type="button" data-id="${r.id}">${esc(r.name)}</button>`).join('');
+  $('which').addEventListener('click', e => { if (e.target.dataset.id) open(e.target.dataset.id); });
+  $('stops').addEventListener('click', e => { const b = e.target.closest('[data-stop]'); if (b) journey.go(+b.dataset.stop); });
+  $('next').addEventListener('click', () => journey.go((journey.now ?? -1) + 1));
+  $('back').addEventListener('click', () => journey.go(journey.now - 1));
+  $('all').addEventListener('click', () => journey.go(null));
+  open(new URLSearchParams(location.search).get('journey') ?? 'train');
+  document.documentElement.dataset.ready = '';
+</script>
