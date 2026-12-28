@@ -27,7 +27,8 @@ test('a sheet lies between its degrees', async () => {
 test('the credit escapes text, links only to web pages, and tells the error', () => {
   const html = sheetCredit({ ...paper, url: 'javascript:alert(1)', error: { typicalKm: 1.9, largestKm: 5.2, towns: 32 } });
   assert.doesNotMatch(html, /<b>|<a |javascript/);
-  assert.match(html, /typically 1.9 km/);
+  assert.match(html, /typically 1.9 km .* 5.2 km/);
+  assert.match(sheetCredit({ ...paper, error: { typicalKm: .001, largestKm: .25 } }), /typically 1 m .* 250 m/);
   assert.doesNotMatch(sheetCredit(paper), /km/);
   for (const id of ['colton-1860', 'illinois-1851']) assert.match(sheetCredit(read(`../overlays/sheets/${id}.json`)), /^<a href="https:.*Library of Congress/);
 });

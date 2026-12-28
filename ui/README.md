@@ -9,6 +9,7 @@ Small pieces for showing a family on your own web page. Nothing else in this kit
 | [`maps/`](maps/) | A map of all places of a family, with a page for each place and small maps for a profile. It needs no map service. |
 | [`routes/`](routes/) | Journeys on that map, with dated stops and sources. A solid line is a recorded trip, and a dashed line is a reconstructed one. |
 | [`overlays/`](overlays/) | Old maps on top of today's map, with a blend slider and a line to compare the two. A small tool lays your own scan in the right place. |
+| [`scans/`](scans/) | Any scan as a map: pins and a journey on a picture that cannot lie on a map, and a line to compare two pictures of the same place. |
 | [`core/`](core/) | The shared colors, drag and zoom, the compare line, and a small `Family` class for ancestor numbers. |
 | [`sample/`](sample/) | An invented family for the demo pages, and two journeys of Abraham Lincoln from pages of the National Park Service. |
 
@@ -38,7 +39,7 @@ For the link between a person and their child, use `evidence`: `record`, `report
 
 ## Use your own family
 
-Copy `core/` and the folders that you want. `fan/` also needs `medallions/`, and `routes/` also needs `maps/`. Then make a file like [`sample/family.json`](sample/family.json):
+Copy `core/` and the folders that you want. `fan/` also needs `medallions/`, `routes/` also needs `maps/`, and `scans/` also needs `maps/` and `overlays/`. Then make a file like [`sample/family.json`](sample/family.json):
 
 ```json
 {
@@ -123,6 +124,40 @@ To add your own scan:
 3. Make the picture (needs Pillow): `python3 ui/overlays/georeference.py my-map.points.json --scan my-map.jpg`.
 
 The page shows the typical error to your readers. An old map can put a village some kilometers from its real place, so do not read a pin on it as proof of a house. Check the rights of a map before you publish it. An archive can have its own rules for its scans, also when the map itself is old.
+
+## Scans
+
+A view of a town, a farm plat or a page of a register has no straight degrees, but it can still show where things happened. A place on a scan is a pixel, which any picture viewer can show you.
+
+```html
+<link rel="stylesheet" href="core/theme.css">
+<link rel="stylesheet" href="maps/map.css">
+<link rel="stylesheet" href="scans/scan.css">
+<div id="town" style="height: 480px"></div>
+<script type="module">
+  import { load } from './core/dom.js';
+  import { Journey } from './routes/routes.js';
+  import { Scan } from './scans/scan.js';
+
+  const town = await load('scans/pictures/springfield-1867.json');
+  const scan = new Scan(document.getElementById('town'), {
+    picture: { address: 'scans/pictures/springfield-1867.webp' }, size: town.size, label: town.title
+  });
+  new Journey(scan, { stops: scan.spots(town.stops) }, { most: 380 }).go(null);
+</script>
+```
+
+- **`size`** is the width and height of the scan on which you counted the pixels. The picture on the page may be a smaller copy.
+- **`scan.setPlaces(scan.spots(places))`** shows pins without a journey. Everything that a map can do works on a scan too.
+- **Then and now:** with `other: { address, name }` and [`core/wipe.css`](core/wipe.css), a line divides the two pictures. Both must show exactly the same rectangle.
+
+The example is a street block in Springfield, Illinois, in 1890 and in 2019. [`georeference.py`](overlays/georeference.py) turned the old map to the north and cut it to its `bounds`. For places in the United States, the National Map of the U.S. Geological Survey then gives an aerial picture of the same bounds, in the public domain. `WIDTH` and `HEIGHT` need the shape of the old map:
+
+```text
+https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage?bbox=WEST,SOUTH,EAST,NORTH&bboxSR=4326&imageSR=3857&size=WIDTH,HEIGHT&format=jpg&f=image
+```
+
+Fire insurance maps are good for this, because surveyors measured every house. Our sheet of 1890 is about one meter off. The kit can find them: `python3 tools/loc_bridge.py sanborn --state Illinois --city Springfield`.
 
 ## Keep living people out
 

@@ -1,0 +1,24 @@
+{
+  "id": "springfield-1890",
+  "title": "Springfield, Illinois, sheet 11",
+  "year": "1890",
+  "credit": "Sanborn-Perris Map Company, New York. Library of Congress, Geography and Map Division",
+  "url": "https://www.loc.gov/item/sanborn02163_002/",
+  "scan": "https://tile.loc.gov/image-services/iiif/service:gmd:gmd410m:g4104m:g4104sm:g021631890:02163_1890-0011/full/3225,/0/default.jpg",
+  "bounds": [-89.645135, 39.795377, -89.640568, 39.798234],
+  "width": 2000,
+  "points": [
+    {"name": "Eighth and Capitol", "at": [61, 3765], "lon": -89.645117, "lat": 39.798265},
+    {"name": "Eighth and Jackson", "at": [1217, 3774], "lon": -89.645142, "lat": 39.797161},
+    {"name": "Eighth and Edwards", "at": [2364, 3786], "lon": -89.645174, "lat": 39.796058},
+    {"name": "Ninth and Capitol", "at": [64, 2597], "lon": -89.643672, "lat": 39.798245},
+    {"name": "Ninth and Jackson", "at": [1222, 2606], "lon": -89.643695, "lat": 39.797144},
+    {"name": "Ninth and Edwards", "at": [2369, 2620], "lon": -89.643723, "lat": 39.796036},
+    {"name": "Tenth and Capitol", "at": [65, 1443], "lon": -89.642277, "lat": 39.798226},
+    {"name": "Tenth and Jackson", "at": [1226, 1455], "lon": -89.642296, "lat": 39.797122},
+    {"name": "Tenth and Edwards", "at": [2378, 1471], "lon": -89.642328, "lat": 39.796016},
+    {"name": "Eleventh and Capitol", "at": [71, 310], "lon": -89.640884, "lat": 39.798206},
+    {"name": "Eleventh and Jackson", "at": [1234, 322], "lon": -89.640913, "lat": 39.797105},
+    {"name": "Eleventh and Edwards", "at": [2388, 338], "lon": -89.64095, "lat": 39.795999}
+  ]
+}

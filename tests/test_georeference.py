@@ -59,6 +59,13 @@ class GeoreferenceTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertRegex(out.splitlines()[1], r"Town 4 .*look at this town again")
 
+    def test_a_map_of_a_few_streets_tells_its_error_in_meters(self):
+        code, out, _ = run(OVERLAYS.parent / "scans/pictures/springfield-1890.points.json", "--check")
+        self.assertEqual(code, 0)
+        self.assertRegex(out.splitlines()[-1], r"Typical error 1 m, largest 2 m\.")
+        self.assertNotIn("look at this town again", out)
+        self.assertEqual([geo.tidy(km) for km in (5.349, .00112)], [5.3, .001])
+
     def test_useless_input_is_refused_with_a_reason(self):
         line = towns(places=[(i, 0) for i in range(6)])
         for more, words in (({"points": line}, "close to one line"), ({"points": towns()[:3]}, "at least 4"), ({"bounds": [7, 1, 1, 5]}, "bounds"), ({"cut": [[30, 20]]}, "cut")):
@@ -101,7 +108,7 @@ class GeoreferenceTests(unittest.TestCase):
         for path in found:
             sheet, data = geo.read(path), json.loads(path.with_name(path.name.replace(".points", "")).read_text(encoding="utf-8"))
             unseen = geo.judge(sheet["points"], geo.choose(sheet["points"])[0])
-            self.assertEqual(data["error"], {"typicalKm": round(geo.middle(unseen), 1), "largestKm": round(max(unseen), 1), "towns": len(unseen)})
+            self.assertEqual(data["error"], {"typicalKm": geo.tidy(geo.middle(unseen)), "largestKm": geo.tidy(max(unseen)), "towns": len(unseen)})
             self.assertEqual({k: data[k] for k in ("title", "year", "credit", "url", "bounds")}, {k: sheet[k] for k in ("title", "year", "credit", "url", "bounds")})
 
     @unittest.skipUnless(Image, "Pillow is not installed")

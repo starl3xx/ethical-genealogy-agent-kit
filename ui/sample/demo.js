@@ -1,5 +1,5 @@
 // The menu at the top of every demo page. The modules do not need this file.
-const PAGES = [['medallions', 'Medallions'], ['fan', 'Fan and tree'], ['maps', 'Places'], ['routes', 'Journeys'], ['overlays', 'Old maps']];
+const PAGES = [['medallions', 'Medallions'], ['fan', 'Fan and tree'], ['maps', 'Places'], ['routes', 'Journeys'], ['overlays', 'Old maps'], ['scans', 'Scans']];
 const here = location.pathname.split('/').at(-2);
 const nav = document.createElement('nav');
 nav.setAttribute('aria-label', 'Demo pages');

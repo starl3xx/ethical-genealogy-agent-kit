@@ -43,8 +43,8 @@ export function stopsOf(route) {
 
 /** A layer for PlaceMap. The pins of the journey take the place of the pins that are there, until remove(). */
 export class Journey {
-  constructor(map, route, { onStop = () => {} } = {}) {
-    Object.assign(this, { map, route, onStop, stops: unroll(route.stops), legs: legsOf(route), pins: stopsOf(route), now: null });
+  constructor(map, route, { onStop = () => {}, most = 90 } = {}) { // most: the closest zoom on one stop, in pixels for each degree
+    Object.assign(this, { map, route, onStop, most, stops: unroll(route.stops), legs: legsOf(route), pins: stopsOf(route), now: null });
     this.before = { places: map.places, onPick: map.onPick, picked: map.picked, home: map.home };
     map.setPlaces(this.pins);
     map.onPick = pin => this.go(pin.visits.find(i => i > (this.now ?? -1)) ?? pin.visits[0]); // a second click shows the second visit
@@ -57,7 +57,7 @@ export class Journey {
     this.map.select(pin?.id ?? null);
     if (move) {
       const near = i == null ? this.stops : [this.stops[i - 1], this.stops[i]].filter(Boolean);
-      this.map.fitPlaces(near, { home: i == null, pad: i == null ? 56 : 120, most: 90 });
+      this.map.fitPlaces(near, { home: i == null, pad: i == null ? 56 : 120, most: this.most });
     }
     this.onStop(i);
   }
