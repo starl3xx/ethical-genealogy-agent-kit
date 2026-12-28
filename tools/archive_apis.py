@@ -41,6 +41,7 @@ MIN_HOST_GAP: dict[str, float] = {
 }
 
 BREAKER_COOLDOWN_SECONDS = 3600
+HIDDEN_REFUSAL_COOLDOWN_SECONDS = 300
 
 KEY_SPECS: list[dict[str, str]] = [
     {
@@ -382,6 +383,15 @@ class PoliteApiClient:
             self._trip(host, reason, cooldown=max(60, cooldown))
             raise CircuitBreakerOpenError(
                 f"{reason}. Tripped circuit breaker; never bypass challenges or limits."
+            )
+        # Some catalogs (NARA's is one) sit behind a CDN that swaps a refusal for the
+        # site's own web page and sends it as HTTP 200, so the status alone looks fine.
+        if status == 200 and "error from cloudfront" in norm_headers.get("x-cache", "").lower():
+            reason = f"Hidden refusal (web page sent as HTTP 200) on {safe_url}"
+            self._trip(host, reason, cooldown=HIDDEN_REFUSAL_COOLDOWN_SECONDS)
+            raise CircuitBreakerOpenError(
+                f"{reason}. Check your API key in .env first: a missing or wrong key is the usual cause. "
+                f"Paused this host for {HIDDEN_REFUSAL_COOLDOWN_SECONDS // 60} minutes."
             )
         if status == 401:
             raise ArchiveApiError(

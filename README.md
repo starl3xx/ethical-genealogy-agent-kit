@@ -89,6 +89,15 @@ python3 handwriting_queue.py sheet    # one self-contained HTML review page
 python3 handwriting_queue.py resolve U001 --reading Kampen --verdict confirmed --by human
 ```
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/review-sheet-dark.webp">
+    <img alt="The handwriting review sheet. It shows the line “Phillip [Dinkel|Dinkell], 14, male, born Ills”, a zoomed picture of the surname, the full census line, and one command for each possible reading" src="docs/assets/review-sheet-light.webp" width="760">
+  </picture>
+  <br>
+  <sub>A real example: the boy who lived with the Lincoln family in the 1860 census. Historians write his surname both ways. Scan: <a href="https://www.archives.gov/research/census/presidents/lincoln">U.S. National Archives</a>, public domain.</sub>
+</p>
+
 The queue and review page live in `.git/genealogy-coord/`, so they never get committed. The `--box` crops of the word and its full line use Pillow or ImageMagick if either is installed. Without them, the item is still queued without crops.
 
 ---
