@@ -1,35 +1,51 @@
 // Journeys on the map. A solid line is a recorded trip: a source names both ends. A dashed line is reconstructed.
 // Between two stops the curve shows the order of the stops, not the road. Give `via` points for a known path.
-import { esc, webPage } from '../core/dom.js';
+import { esc, isConfirmed, webPage } from '../core/dom.js';
 import { bend, toY } from '../maps/projection.js';
 
 /** Only `recorded` counts. A missing or unknown word is shown as reconstructed. */
 export const isRecorded = stop => stop?.trip === 'recorded';
 const key = s => `${s.lon.toFixed(3)},${s.lat.toFixed(3)}`;
 
+/**
+ * The stops with longitudes that follow each other the short way around the world, so that a ship from Yokohama to
+ * San Francisco crosses the Pacific. The longitudes can pass 180 or -180. The middle of the journey does not.
+ */
+export function unroll(stops) {
+  const near = (lon, last) => lon + Math.round((last - lon) / 360) * 360;
+  let last = stops[0]?.lon ?? 0;
+  const out = stops.map(stop => {
+    const via = stop.via?.map(([lon, lat]) => [last = near(lon, last), lat]);
+    return { ...stop, ...(via && { via }), lon: last = near(stop.lon, last) };
+  });
+  const lons = out.map(s => s.lon), turn = Math.round((Math.min(...lons) + Math.max(...lons)) / 720) * 360;
+  return turn ? out.map(s => ({ ...s, lon: s.lon - turn, ...(s.via && { via: s.via.map(([lon, lat]) => [lon - turn, lat]) }) })) : out;
+}
 /** The legs of a route: { from, to, i, sure, points }. `i` is the number of the stop at the end. Points are projected degrees. */
 export function legsOf(route) {
-  return route.stops.slice(1).map((to, i) => {
-    const from = route.stops[i], a = [from.lon, toY(from.lat)], b = [to.lon, toY(to.lat)];
+  const stops = unroll(route.stops);
+  return stops.slice(1).map((to, i) => {
+    const from = stops[i], a = [from.lon, toY(from.lat)], b = [to.lon, toY(to.lat)];
     const points = to.via?.length ? [a, ...to.via.map(([lon, lat]) => [lon, toY(lat)]), b] : bend(a, b);
     return { from, to, i: i + 1, sure: isRecorded(to), points };
   });
 }
-/** Pins for the stops. Two visits to one place share a pin with both numbers. */
+/** Pins for the stops. Two visits to one place share a pin with both numbers. The pin is solid only if every visit has a confirmed spot. */
 export function stopsOf(route) {
   const pins = new Map();
-  route.stops.forEach((stop, i) => {
+  unroll(route.stops).forEach((stop, i) => {
     const pin = pins.get(key(stop));
-    if (pin) { pin.visits.push(i); pin.mark += `, ${i + 1}`; pin.detail += `; ${stop.when}`; }
-    else pins.set(key(stop), { id: `stop-${i}`, name: stop.name, lon: stop.lon, lat: stop.lat, status: stop.status ?? 'confirmed', mark: `${i + 1}`, detail: stop.when, visits: [i], weight: 1000 - i });
+    if (pin) { pin.visits.push(i); pin.mark += `, ${i + 1}`; pin.detail += `; ${stop.when}`; if (!isConfirmed(stop)) pin.status = stop.status; }
+    else pins.set(key(stop), { id: `stop-${i}`, name: stop.name, lon: stop.lon, lat: stop.lat, status: stop.status, mark: `${i + 1}`, detail: stop.when, visits: [i], weight: 1000 - i });
   });
   return [...pins.values()];
 }
 
-/** A layer for PlaceMap. */
+/** A layer for PlaceMap. The pins of the journey take the place of the pins that are there, until remove(). */
 export class Journey {
   constructor(map, route, { onStop = () => {} } = {}) {
-    Object.assign(this, { map, route, onStop, legs: legsOf(route), pins: stopsOf(route), now: null });
+    Object.assign(this, { map, route, onStop, stops: unroll(route.stops), legs: legsOf(route), pins: stopsOf(route), now: null });
+    this.before = { places: map.places, onPick: map.onPick, picked: map.picked, home: map.home };
     map.setPlaces(this.pins);
     map.onPick = pin => this.go(pin.visits.find(i => i > (this.now ?? -1)) ?? pin.visits[0]); // a second click shows the second visit
     map.addLayer(this);
@@ -40,12 +56,16 @@ export class Journey {
     const pin = this.pins.find(p => p.visits.includes(i));
     this.map.select(pin?.id ?? null);
     if (move) {
-      const near = i == null ? this.route.stops : [this.route.stops[i - 1], this.route.stops[i]].filter(Boolean);
+      const near = i == null ? this.stops : [this.stops[i - 1], this.stops[i]].filter(Boolean);
       this.map.fitPlaces(near, { home: i == null, pad: i == null ? 56 : 120, most: 90 });
     }
     this.onStop(i);
   }
-  remove() { this.map.removeLayer(this); this.map.setPlaces([]); }
+  remove() {
+    const { places, onPick, picked, home } = this.before;
+    this.map.removeLayer(this); this.map.setPlaces(places); this.map.select(picked);
+    Object.assign(this.map, { onPick, home });
+  }
 
   draw({ ctx, tones, pan: { view: { x, y, k } } }) {
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';

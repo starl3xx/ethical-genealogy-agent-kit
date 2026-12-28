@@ -51,6 +51,7 @@
                 "name",
                 "lon",
                 "lat",
+                "status",
                 "when"
               ],
               "properties": {
@@ -75,7 +76,7 @@
                     "confirmed",
                     "approximate"
                   ],
-                  "description": "How well the spot is known. Default: confirmed"
+                  "description": "How well the spot is known. Only confirmed gets a solid pin. Use approximate for a district or a lost farm."
                 },
                 "trip": {
                   "enum": [

@@ -18,11 +18,13 @@ export class PanZoom {
   /**
    * frame: the element that receives the gestures. draw(view): show the view. size(): [width, height].
    * range(): [smallest, largest] scale. limits(): the edges of the content, or null.
+   * still: true for a picture that takes no gestures.
    * A plain wheel scrolls the page until the reader has clicked in the frame. Ctrl or Cmd with the wheel always zooms.
    */
-  constructor(frame, { draw, size, range, limits = () => null }) {
-    Object.assign(this, { frame, draw, size, range, limits, view: { x: 0, y: 0, k: 1 }, fingers: new Map(), active: false });
+  constructor(frame, { draw, size, range, limits = () => null, still = false }) {
+    Object.assign(this, { frame, draw, size, range, limits, still, view: { x: 0, y: 0, k: 1 }, fingers: new Map(), active: false });
     this.stop = new AbortController();
+    if (still) return;
     const on = (target, name, run, more) => target.addEventListener(name, run, { signal: this.stop.signal, ...more });
     on(frame, 'pointerdown', e => this.down(e));
     on(frame, 'pointermove', e => this.move(e));
@@ -36,11 +38,15 @@ export class PanZoom {
     on(frame, 'click', e => { if (this.dragged) { e.preventDefault(); e.stopPropagation(); this.dragged = false; } }, { capture: true });
   }
   at(e) { const box = this.frame.getBoundingClientRect(); return [e.clientX - box.left, e.clientY - box.top]; }
+  within(k) { const [least, most] = this.range(); return Math.min(most, Math.max(least, k)); }
+  /** The view that `set` would really show. */
+  settle(view) { const k = this.within(view.k), limits = this.limits(); return limits ? keep({ ...view, k }, this.size(), limits) : { ...view, k }; }
+  /** Zoom to a scale around one point. The limit comes first: with a scale that is too large, the point would run away. */
+  around(k, px, py) { return zoomAt(this.view, this.within(k), px, py); }
   set(view) {
-    const [least, most] = this.range(), k = Math.min(most, Math.max(least, view.k)), limits = this.limits();
-    this.view = limits ? keep({ ...view, k }, this.size(), limits) : { ...view, k };
+    this.view = this.settle(view);
     // One finger scrolls the page while the whole content is in view, and drags after that.
-    this.frame.style.touchAction = this.view.k > least * 1.02 ? 'none' : 'pan-y';
+    if (!this.still) this.frame.style.touchAction = this.view.k > this.range()[0] * 1.02 ? 'none' : 'pan-y';
     this.draw(this.view);
   }
   /** Glide to a view. Without motion for readers who asked for less of it. */
@@ -60,8 +66,7 @@ export class PanZoom {
     this.frameId = requestAnimationFrame(step);
   }
   zoom(by, px = this.size()[0] / 2, py = this.size()[1] / 2, ms = 260) {
-    const [least, most] = this.range();
-    this.go(zoomAt(this.view, Math.min(most, Math.max(least, this.view.k * by)), px, py), ms);
+    this.go(this.around(this.view.k * by, px, py), ms);
   }
 
   down(e) {
@@ -75,6 +80,7 @@ export class PanZoom {
     const last = this.fingers.get(e.pointerId);
     if (!last) return;
     const now = this.at(e);
+    this.fingers.set(e.pointerId, now);
     if (this.fingers.size === 1) {
       if (e.pointerType === 'touch' && this.frame.style.touchAction === 'pan-y') return;
       this.way += Math.hypot(now[0] - last[0], now[1] - last[1]);
@@ -83,11 +89,10 @@ export class PanZoom {
     } else if (this.fingers.size === 2) {
       const other = [...this.fingers].find(([id]) => id !== e.pointerId)[1], span = p => Math.hypot(p[0] - other[0], p[1] - other[1]) || 1;
       const mid = p => [(p[0] + other[0]) / 2, (p[1] + other[1]) / 2], [ax, ay] = mid(last), [bx, by] = mid(now);
-      const view = zoomAt(this.view, this.view.k * span(now) / span(last), ax, ay);
+      const view = this.around(this.view.k * span(now) / span(last), ax, ay);
       this.dragged = true;
       this.set({ ...view, x: view.x + bx - ax, y: view.y + by - ay });
     }
-    this.fingers.set(e.pointerId, now);
   }
   up(e) {
     this.fingers.delete(e.pointerId);
@@ -98,7 +103,7 @@ export class PanZoom {
     e.preventDefault();
     cancelAnimationFrame(this.frameId);
     const lines = e.deltaMode === 1 ? 16 : 1;
-    this.set(zoomAt(this.view, this.view.k * Math.exp(-Math.max(-80, Math.min(80, e.deltaY * lines)) * (e.ctrlKey ? .012 : .0035)), ...this.at(e)));
+    this.set(this.around(this.view.k * Math.exp(-Math.max(-80, Math.min(80, e.deltaY * lines)) * (e.ctrlKey ? .012 : .0035)), ...this.at(e)));
   }
   key(e) {
     if (e.target !== this.frame || e.altKey || e.ctrlKey || e.metaKey) return;

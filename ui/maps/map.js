@@ -7,6 +7,7 @@ import { boxOf, fitBox, toY } from './projection.js';
 const TONES = ['sea', 'land', 'coast', 'border', 'ink', 'soft', 'faint', 'paper', 'card', 'accent', 'ship'];
 /* Countries appear by size, and leave when the reader is close enough to see only one. */
 const COUNTRY_FROM = [0, 0, 1, 3, 6, 10, 16, 24, 30], COUNTRY_TO = 70, STATES = [13, 150], COUNTIES = 60, COUNTY_NAMES = 190;
+const CLOSEST = 900; // pixels for each degree: the scale of a click on merged pins
 
 /** Lines of whole numbers (see build_geography.py) → { points, box } with projected degrees. */
 function unpack(line, scale) {
@@ -35,7 +36,7 @@ export class PlaceMap {
    * still: true for a small picture without gestures or buttons. onPick(place): a click on a place.
    */
   constructor(root, { world, counties = null, still = false, label = 'Map', onPick = () => {} }) {
-    Object.assign(this, { root, world, counties, still, onPick, places: [], layers: [], pins: new Map(), widths: new Map(), loaded: new Map() });
+    Object.assign(this, { root, world, counties, still, onPick, ends: [-180, 180], places: [], layers: [], pins: new Map(), widths: new Map(), loaded: new Map() });
     root.classList.add('kit-map');
     root.innerHTML = '<canvas aria-hidden="true"></canvas><div class="kit-map-pins"></div>'
       + (still ? '' : '<div class="kit-map-tools" data-still role="group" aria-label="Zoom"><button type="button" data-do="in" aria-label="Zoom in">+</button><button type="button" data-do="out" aria-label="Zoom out">−</button><button type="button" data-do="all" aria-label="Show everything">◱</button></div>');
@@ -49,11 +50,12 @@ export class PlaceMap {
     this.stop = new AbortController();
     const signal = this.stop.signal;
     this.pan = new PanZoom(root, {
-      draw: () => this.later(), size: () => this.size, range: () => [Math.max(this.size[0] / 360, this.size[1] / 300), 2600],
-      limits: () => ({ l: -180, r: 180, t: toY(83.5), b: toY(-66) })
+      still, draw: () => this.later(), size: () => this.size,
+      range: () => [Math.max(this.size[0] / (this.ends[1] - this.ends[0]), this.size[1] / 300), 2600],
+      limits: () => ({ l: this.ends[0], r: this.ends[1], t: toY(83.5), b: toY(-66) })
     });
-    if (still) this.pan.stop.abort(); else root.tabIndex = 0;
-    root.addEventListener('click', e => {
+    if (!still) root.tabIndex = 0;
+    if (!still) root.addEventListener('click', e => {
       const n = e.target.closest('.kit-pin')?.dataset.id, tool = e.target.closest('[data-do]')?.dataset.do;
       if (tool) tool === 'all' ? this.fit(this.home) : this.pan.zoom(tool === 'in' ? 2 : .5);
       if (n !== undefined) this.press(n);
@@ -71,16 +73,21 @@ export class PlaceMap {
   }
   destroy() { this.stop.abort(); this.watch.disconnect(); this.theme.disconnect(); this.pan.destroy(); cancelAnimationFrame(this.waiting); this.root.replaceChildren(); }
 
-  /** places: { id, name, lon, lat, count, status, mark }. Only the status "confirmed" gets a solid pin. See schema.json. */
+  /**
+   * places: { id, name, lon, lat, count, status, mark }. Only the status "confirmed" gets a solid pin. See schema.json.
+   * A longitude past 180 or -180 is fine: the map goes on there. A journey over the Pacific needs it.
+   */
   setPlaces(places) {
-    this.places = places.map(p => ({ ...p, id: String(p.id), px: p.lon, py: toY(p.lat) }));
+    this.places = places.map(p => ({ ...p, id: String(p.id) }));
+    const lons = places.map(p => p.lon), west = Math.min(...lons), east = Math.max(...lons);
+    this.ends = [west < -180 ? west - 40 : -180, east > 180 ? east + 40 : 180];
     this.box.replaceChildren(); this.pins.clear();
     for (const place of this.places) {
       const pin = document.createElement(this.still ? 'span' : 'button'), sure = isConfirmed(place);
       if (!this.still) pin.type = 'button';
       pin.className = 'kit-pin'; pin.dataset.id = place.id; pin.dataset.sure = sure;
       pin.innerHTML = `<i>${esc(place.mark ?? '')}</i><span>${esc(place.name)}</span>`;
-      pin.setAttribute('aria-label', [place.name, place.detail, !sure && 'the exact spot is not known'].filter(Boolean).join(', '));
+      place.label = [place.name, place.detail, !sure && 'the exact spot is not known'].filter(Boolean).join(', ');
       this.box.append(pin); this.pins.set(place.id, pin);
     }
     this.later();
@@ -89,7 +96,7 @@ export class PlaceMap {
   addLayer(layer) { this.layers.push(layer); this.later(); return layer; }
   removeLayer(layer) { this.layers = this.layers.filter(l => l !== layer); this.later(); }
   /** Show a box [west, south, east, north]. It also becomes the view of the button Show everything, if `home` is true. */
-  fit(box, { home = false, pad = this.still ? 26 : 56, most = 900, ms } = {}) {
+  fit(box, { home = false, pad = this.still ? 26 : 56, most = CLOSEST, ms } = {}) {
     if (home) this.home = box;
     this.shown = box; this.fitting = { pad, most };
     this.pan.go(fitBox(box, this.size, { pad, most }), ms);
@@ -97,18 +104,23 @@ export class PlaceMap {
   fitPlaces(places = this.places, options) { if (places.length) this.fit(boxOf(places, 1.5), options); }
   select(id) { this.picked = id == null ? null : String(id); this.later(); }
   press(id) {
-    const { with: merged = [] } = this.found?.get(id) ?? {}, place = this.places.find(p => p.id === id);
-    if (merged.length && this.pan.view.k < 850) this.fit(boxOf([place, ...merged.map(m => this.places.find(p => p.id === m))], .02), { pad: 110 });
-    else this.onPick(place);
+    const ids = [id, ...this.found?.get(id)?.with ?? []], group = this.places.filter(p => ids.includes(p.id));
+    const [west, south, east, north] = boxOf(group, 0), wide = Math.max(east - west, toY(south) - toY(north));
+    if (this.pan.view.k < CLOSEST * .95 && wide * CLOSEST > 24) this.fit(boxOf(group, .02), { pad: 110, most: CLOSEST });
+    else { // no zoom can part them, so each click opens the next one
+      const last = group.findIndex(p => p.id === this.picked);
+      this.onPick(last < 0 ? group.find(p => p.id === id) : group[(last + 1) % group.length]);
+    }
   }
   /** Degrees → pixels in the frame. */
   at(lon, lat) { const { x, y, k } = this.pan.view; return [lon * k + x, toY(lat) * k + y]; }
-  sees(box) { const { x, y, k } = this.pan.view, [w, h] = this.size; return box[2] * k + x > 0 && box[0] * k + x < w && box[3] * k + y > 0 && box[1] * k + y < h; }
+  sees(box, turn = 0) { const { x, y, k } = this.pan.view, [w, h] = this.size; return (box[2] + turn) * k + x > 0 && (box[0] + turn) * k + x < w && box[3] * k + y > 0 && box[1] * k + y < h; }
 
   resize() {
     const size = [this.root.clientWidth, this.root.clientHeight];
     if (!size[0] || !size[1]) return;
-    const { x, y, k } = this.pan.view, [w, h] = this.size, fitted = fitBox(this.shown, this.size, this.fitting), stayed = Math.abs(fitted.k / k - 1) < .001 && Math.abs(fitted.x - x) < 1;
+    const { x, y, k } = this.pan.view, [w, h] = this.size, fitted = this.pan.settle(fitBox(this.shown, this.size, this.fitting));
+    const stayed = Math.abs(fitted.k / k - 1) < .001 && Math.abs(fitted.x - x) < 1 && Math.abs(fitted.y - y) < 1; // the reader did not move the map
     this.size = size;
     this.ratio = Math.min(2, devicePixelRatio || 1);
     [this.canvas.width, this.canvas.height] = size.map(side => Math.round(side * this.ratio));
@@ -133,37 +145,41 @@ export class PlaceMap {
 
   paint() {
     const { ctx, ratio, size: [w, h] } = this, { x, y, k } = this.pan.view, tones = this.tones ?? this.palette();
-    const line = (list, color, wide, dash = []) => { ctx.strokeStyle = color; ctx.lineWidth = wide / k; ctx.setLineDash(dash.map(d => d / k)); for (const s of list) if (this.sees(s.box)) ctx.stroke(s.path); };
+    const turns = [0, -360, 360].filter(turn => this.sees([-180, toY(84), 180, toY(-84)], turn)), near = this.nearby(k, turns);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.fillStyle = tones.sea; ctx.fillRect(0, 0, w, h);
-    ctx.setTransform(k * ratio, 0, 0, k * ratio, x * ratio, y * ratio);
-    ctx.lineJoin = 'round';
-    ctx.fillStyle = tones.land; ctx.fill(this.shapes.land, 'evenodd');
-    ctx.strokeStyle = tones.coast; ctx.lineWidth = .9 / k; ctx.setLineDash([]); ctx.stroke(this.shapes.land);
-    ctx.fillStyle = tones.sea;
-    for (const lake of this.shapes.lakes) if (this.sees(lake.box)) ctx.fill(lake.path);
-    line(this.shapes.lakes, tones.coast, .8);
-    const near = this.nearby(k);
-    ctx.globalAlpha = Math.min(1, (k - COUNTIES) / 40);
-    for (const c of near) line(c.lines, tones.border, .6);
-    ctx.globalAlpha = 1;
-    if (k > 5) line(this.shapes.states, tones.border, k > COUNTIES ? 1.5 : .8);
-    line(this.shapes.borders, tones.faint, 1.2, k > 5 ? [5, 3] : []);
+    for (const turn of turns) { ctx.setTransform(k * ratio, 0, 0, k * ratio, (x + turn * k) * ratio, y * ratio); this.outlines(turn, near); }
     this.pixels();
     for (const layer of this.layers) if (layer.under) { ctx.save(); layer.draw(this); ctx.restore(); }
     this.pixels();
     const boxes = this.setPins();
-    this.names(boxes, near, k);
+    this.names(boxes, near, turns);
     for (const layer of this.layers) if (!layer.under) { ctx.save(); layer.draw(this); ctx.restore(); this.pixels(); }
+  }
+  /** Land, water and borders of one turn of the globe. */
+  outlines(turn, near) {
+    const { ctx, tones, pan: { view: { k } } } = this, seen = shape => this.sees(shape.box, turn);
+    const line = (list, color, wide, dash = []) => { ctx.strokeStyle = color; ctx.lineWidth = wide / k; ctx.setLineDash(dash.map(d => d / k)); for (const s of list) if (seen(s)) ctx.stroke(s.path); };
+    ctx.lineJoin = 'round';
+    ctx.fillStyle = tones.land; ctx.fill(this.shapes.land, 'evenodd');
+    ctx.strokeStyle = tones.coast; ctx.lineWidth = .9 / k; ctx.setLineDash([]); ctx.stroke(this.shapes.land);
+    ctx.fillStyle = tones.sea;
+    for (const lake of this.shapes.lakes) if (seen(lake)) ctx.fill(lake.path);
+    line(this.shapes.lakes, tones.coast, .8);
+    ctx.globalAlpha = Math.max(0, Math.min(1, (k - COUNTIES) / 40));
+    for (const c of near) line(c.lines, tones.border, .6);
+    ctx.globalAlpha = 1;
+    if (k > 5) line(this.shapes.states, tones.border, k > COUNTIES ? 1.5 : .8);
+    line(this.shapes.borders, tones.faint, 1.2, k > 5 ? [5, 3] : []);
   }
   pixels() { this.ctx.setTransform(this.ratio, 0, 0, this.ratio, 0, 0); this.ctx.setLineDash([]); }
 
   /** County lines come from the server only when the reader is close to that state. */
-  nearby(k) {
+  nearby(k, turns) {
     if (!this.counties || k < COUNTIES) return [];
     const out = [];
     for (const [code, [west, south, east, north]] of Object.entries(this.counties.index)) {
-      if (!this.sees([west, toY(north), east, toY(south)])) continue;
+      if (!turns.some(turn => this.sees([west, toY(north), east, toY(south)], turn))) continue;
       const known = this.loaded.get(code);
       if (known) { if (known.lines) out.push(known); continue; }
       this.loaded.set(code, {});
@@ -192,13 +208,16 @@ export class PlaceMap {
       pin.style.setProperty('--r', `${spot.r.toFixed(1)}px`);
       pin.dataset.side = state.side;
       pin.dataset.more = state.with.length ? `+${state.with.length}` : '';
+      const label = this.places.find(p => p.id === id).label + (state.with.length ? `, and ${state.with.length} more close by` : '');
+      if (pin.ariaLabel !== label) pin.ariaLabel = label;
       pin.classList.toggle('kit-picked', id === this.picked);
     }
     return boxes;
   }
-  names(boxes, near, k) {
-    const { ctx, tones, size: [w, h] } = this;
-    const write = (text, lon, lat, font, color, gap = 0) => {
+  names(boxes, near, turns) {
+    const { ctx, tones, size: [w, h], pan: { view: { k } } } = this;
+    const write = (text, lon, lat, font, color, gap = 0) => { for (const turn of turns) put(text, lon + turn, lat, font, color, gap); };
+    const put = (text, lon, lat, font, color, gap) => {
       const [x, y] = this.at(lon, lat), wide = this.wide(text, font) + gap * text.length;
       if (x < wide / 2 || y < 8 || x > w - wide / 2 || y > h - 8 || !claim(boxes, x, y, wide)) return;
       ctx.font = font; if ('letterSpacing' in ctx) ctx.letterSpacing = `${gap}px`;

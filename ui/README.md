@@ -87,8 +87,8 @@ Every color is a `--kit-…` token in [`core/theme.css`](core/theme.css). Set a 
   const map = new PlaceMap(document.getElementById('map'), { world });
   new Journey(map, {
     stops: [
-      { name: 'Bergen', lon: 5.33, lat: 60.39, when: 'May 1889' },
-      { name: 'New York', lon: -74.01, lat: 40.71, when: 'June 1889', trip: 'recorded' }
+      { name: 'Bergen', lon: 5.33, lat: 60.39, when: 'May 1889', status: 'confirmed' },
+      { name: 'New York', lon: -74.01, lat: 40.71, when: 'June 1889', status: 'confirmed', trip: 'recorded' }
     ]
   }).go(null);
 </script>
@@ -98,6 +98,8 @@ Every color is a `--kit-…` token in [`core/theme.css`](core/theme.css). Set a 
 
 - **No map service.** The outlines are files in this folder, so no company learns which villages your readers look at.
 - **Between two stops, the curve shows the order, not the road.** Add `via` points only when you know the path.
+- **A journey over the Pacific** crosses the Pacific: the map goes on past 180°.
+- **`journey.remove()`** puts back the pins that were there before.
 - **The borders are today's borders.** A village can have belonged to another country when your family lived there.
 - **County lines** load when the reader comes close to a state. This folder has Illinois, Indiana and Kentucky. For more: `python3 ui/maps/build_geography.py --counties IA WI`, or `--counties all`.
 - **On a small map or a phone,** close pins merge into one pin with a number. A click on it zooms in.

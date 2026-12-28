@@ -1,6 +1,6 @@
-.kit-map { position: relative; overflow: hidden; background: var(--kit-sea); font-family: var(--kit-sans); user-select: none; -webkit-user-select: none; cursor: grab; }
+.kit-map { position: relative; overflow: clip; background: var(--kit-sea); font-family: var(--kit-sans); user-select: none; -webkit-user-select: none; cursor: grab; }
 .kit-map:active { cursor: grabbing; }
-.kit-map[role="img"] { cursor: default; }
+.kit-map[role="img"], .kit-map[role="img"] .kit-pin { cursor: inherit; }
 .kit-map:focus-visible { outline: 2px solid var(--kit-accent); outline-offset: 2px; }
 .kit-map > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .kit-pin { position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; padding: 0; border: 0; background: none; color: var(--kit-ink); font: 500 13px/17px var(--kit-sans); cursor: pointer; } /* a finger needs more room than the dot */

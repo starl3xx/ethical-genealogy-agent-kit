@@ -21,30 +21,30 @@
   },
   "routes": [
     {"id": "homes", "name": "Moves, 1809–1837", "stops": [
-        {"name": "Sinking Spring Farm, Kentucky", "lon": -85.738, "lat": 37.531, "when": "12 February 1809", "source": "life", "note": "Born in a one-room log cabin, near what is now Hodgenville."},
-        {"name": "Knob Creek Farm, Kentucky", "lon": -85.638, "lat": 37.612, "when": "1811", "trip": "reconstructed", "source": "life", "note": "The family moved several miles away."},
-        {"name": "Little Pigeon Creek, Indiana", "lon": -86.997, "lat": 38.118, "when": "December 1816", "trip": "reconstructed", "source": "life", "note": "The family settled near present-day Gentryville."},
-        {"name": "Macon County, Illinois", "lon": -89.101, "lat": 39.803, "when": "March 1830", "trip": "reconstructed", "source": "life", "note": "The family settled near what is now Decatur."},
-        {"name": "New Salem, Illinois", "lon": -89.844, "lat": 39.979, "when": "July 1831", "trip": "reconstructed", "source": "life", "note": "He left his family at 22 and worked as a clerk, postmaster and surveyor."},
-        {"name": "Springfield, Illinois", "lon": -89.645, "lat": 39.797, "when": "15 April 1837", "trip": "reconstructed", "source": "life", "note": "He arrived with all of his belongings in two saddlebags."}
+        {"name": "Sinking Spring Farm, Kentucky", "lon": -85.738, "lat": 37.531, "status": "confirmed", "when": "12 February 1809", "source": "life", "note": "Born in a one-room log cabin, near what is now Hodgenville."},
+        {"name": "Knob Creek Farm, Kentucky", "lon": -85.638, "lat": 37.612, "status": "confirmed", "when": "1811", "trip": "reconstructed", "source": "life", "note": "The family moved several miles away."},
+        {"name": "Little Pigeon Creek, Indiana", "lon": -86.997, "lat": 38.118, "status": "approximate", "when": "December 1816", "trip": "reconstructed", "source": "life", "note": "The family settled near present-day Gentryville."},
+        {"name": "Macon County, Illinois", "lon": -89.101, "lat": 39.803, "status": "approximate", "when": "March 1830", "trip": "reconstructed", "source": "life", "note": "The family settled near what is now Decatur."},
+        {"name": "New Salem, Illinois", "lon": -89.844, "lat": 39.979, "status": "confirmed", "when": "July 1831", "trip": "reconstructed", "source": "life", "note": "He left his family at 22 and worked as a clerk, postmaster and surveyor."},
+        {"name": "Springfield, Illinois", "lon": -89.645, "lat": 39.797, "status": "confirmed", "when": "15 April 1837", "trip": "reconstructed", "source": "life", "note": "He arrived with all of his belongings in two saddlebags."}
     ]},
     {"id": "train", "name": "Inaugural train, 1861", "stops": [
-        {"name": "Springfield, Illinois", "lon": -89.645, "lat": 39.797, "when": "11 February 1861", "source": "springfield", "note": "He left from the Great Western Depot in the morning."},
-        {"name": "Indianapolis, Indiana", "lon": -86.158, "lat": 39.769, "when": "11–12 February", "trip": "recorded", "source": "indianapolis", "note": "The train arrived at about 5:00 p.m."},
-        {"name": "Cincinnati, Ohio", "lon": -84.513, "lat": 39.1, "when": "12–13 February", "trip": "recorded", "source": "cincinnati", "note": "The train arrived a little after 3:00 p.m."},
-        {"name": "Columbus, Ohio", "lon": -83.001, "lat": 39.962, "when": "13–14 February", "trip": "recorded", "source": "columbus", "note": "He spoke to the legislature at the statehouse."},
-        {"name": "Pittsburgh, Pennsylvania", "lon": -79.976, "lat": 40.44, "when": "14–15 February", "trip": "recorded", "source": "pittsburgh", "note": "A stalled freight train delayed the arrival until 8:00 p.m."},
-        {"name": "Cleveland, Ohio", "lon": -81.695, "lat": 41.499, "when": "15–16 February", "trip": "recorded", "source": "cleveland", "note": "He arrived in a snow storm."},
-        {"name": "Westfield, New York", "lon": -79.576, "lat": 42.322, "when": "16 February", "trip": "recorded", "source": "westfield", "note": "Here he met Grace Bedell, who had advised him in a letter to grow a beard."},
-        {"name": "Buffalo, New York", "lon": -78.878, "lat": 42.886, "when": "16–18 February", "trip": "recorded", "source": "buffalo", "note": "A crowd of about 10,000 people met him at the depot."},
-        {"name": "Albany, New York", "lon": -73.757, "lat": 42.653, "when": "18–19 February", "trip": "recorded", "source": "albany", "note": "He arrived at about 2:30 p.m. and spoke to the legislature."},
-        {"name": "New York City", "lon": -74.006, "lat": 40.713, "when": "19–21 February", "trip": "recorded", "source": "newyork", "note": "The train arrived at the 30th Street Station at about 3:00 p.m."},
-        {"name": "Trenton, New Jersey", "lon": -74.766, "lat": 40.22, "when": "21 February", "trip": "recorded", "source": "trenton", "note": "He crossed the Hudson by ferry, and spoke at the state house."},
-        {"name": "Philadelphia, Pennsylvania", "lon": -75.164, "lat": 39.953, "when": "21–22 February", "trip": "recorded", "source": "philadelphia", "note": "He spoke at Independence Hall early the next morning."},
-        {"name": "Harrisburg, Pennsylvania", "lon": -76.876, "lat": 40.27, "when": "22 February", "trip": "recorded", "source": "harrisburg", "note": "He arrived at about 1:30 p.m. and left in secret that night."},
-        {"name": "Philadelphia, Pennsylvania", "lon": -75.164, "lat": 39.953, "when": "22 February, about 10:00 p.m.", "trip": "recorded", "source": "plot", "note": "He changed to an earlier train because of a threat in Baltimore."},
-        {"name": "Baltimore, Maryland", "lon": -76.615, "lat": 39.289, "when": "23 February, about 3:30 a.m.", "trip": "recorded", "source": "baltimore", "note": "Horses pulled his car from one station to the other."},
-        {"name": "Washington, D.C.", "lon": -77.016, "lat": 38.905, "when": "23 February, 6:00 a.m.", "trip": "recorded", "source": "washington", "note": "He arrived at the Baltimore and Ohio Station."}
+        {"name": "Springfield, Illinois", "lon": -89.645, "lat": 39.797, "status": "confirmed", "when": "11 February 1861", "source": "springfield", "note": "He left from the Great Western Depot in the morning."},
+        {"name": "Indianapolis, Indiana", "lon": -86.158, "lat": 39.769, "status": "confirmed", "when": "11–12 February", "trip": "recorded", "source": "indianapolis", "note": "The train arrived at about 5:00 p.m."},
+        {"name": "Cincinnati, Ohio", "lon": -84.513, "lat": 39.1, "status": "confirmed", "when": "12–13 February", "trip": "recorded", "source": "cincinnati", "note": "The train arrived a little after 3:00 p.m."},
+        {"name": "Columbus, Ohio", "lon": -83.001, "lat": 39.962, "status": "confirmed", "when": "13–14 February", "trip": "recorded", "source": "columbus", "note": "He spoke to the legislature at the statehouse."},
+        {"name": "Pittsburgh, Pennsylvania", "lon": -79.976, "lat": 40.44, "status": "confirmed", "when": "14–15 February", "trip": "recorded", "source": "pittsburgh", "note": "A stalled freight train delayed the arrival until 8:00 p.m."},
+        {"name": "Cleveland, Ohio", "lon": -81.695, "lat": 41.499, "status": "confirmed", "when": "15–16 February", "trip": "recorded", "source": "cleveland", "note": "He arrived in a snow storm."},
+        {"name": "Westfield, New York", "lon": -79.576, "lat": 42.322, "status": "confirmed", "when": "16 February", "trip": "recorded", "source": "westfield", "note": "Here he met Grace Bedell, who had advised him in a letter to grow a beard."},
+        {"name": "Buffalo, New York", "lon": -78.878, "lat": 42.886, "status": "confirmed", "when": "16–18 February", "trip": "recorded", "source": "buffalo", "note": "A crowd of about 10,000 people met him at the depot."},
+        {"name": "Albany, New York", "lon": -73.757, "lat": 42.653, "status": "confirmed", "when": "18–19 February", "trip": "recorded", "source": "albany", "note": "He arrived at about 2:30 p.m. and spoke to the legislature."},
+        {"name": "New York City", "lon": -74.006, "lat": 40.713, "status": "confirmed", "when": "19–21 February", "trip": "recorded", "source": "newyork", "note": "The train arrived at the 30th Street Station at about 3:00 p.m."},
+        {"name": "Trenton, New Jersey", "lon": -74.766, "lat": 40.22, "status": "confirmed", "when": "21 February", "trip": "recorded", "source": "trenton", "note": "He crossed the Hudson by ferry, and spoke at the state house."},
+        {"name": "Philadelphia, Pennsylvania", "lon": -75.164, "lat": 39.953, "status": "confirmed", "when": "21–22 February", "trip": "recorded", "source": "philadelphia", "note": "He spoke at Independence Hall early the next morning."},
+        {"name": "Harrisburg, Pennsylvania", "lon": -76.876, "lat": 40.27, "status": "confirmed", "when": "22 February", "trip": "recorded", "source": "harrisburg", "note": "He arrived at about 1:30 p.m. and left in secret that night."},
+        {"name": "Philadelphia, Pennsylvania", "lon": -75.164, "lat": 39.953, "status": "confirmed", "when": "22 February, about 10:00 p.m.", "trip": "recorded", "source": "plot", "note": "He changed to an earlier train because of a threat in Baltimore."},
+        {"name": "Baltimore, Maryland", "lon": -76.615, "lat": 39.289, "status": "confirmed", "when": "23 February, about 3:30 a.m.", "trip": "recorded", "source": "baltimore", "note": "Horses pulled his car from one station to the other."},
+        {"name": "Washington, D.C.", "lon": -77.016, "lat": 38.905, "status": "confirmed", "when": "23 February, 6:00 a.m.", "trip": "recorded", "source": "washington", "note": "He arrived at the Baltimore and Ohio Station."}
     ]}
   ]
 }

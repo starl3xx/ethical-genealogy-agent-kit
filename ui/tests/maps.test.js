@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { webPage } from '../core/dom.js';
-import { keep, zoomAt } from '../core/panzoom.js';
+import { keep, PanZoom, zoomAt } from '../core/panzoom.js';
 import { claim, declutter } from '../maps/labels.js';
 import { placePage, placesOf } from '../maps/places.js';
 import { bend, boxOf, fitBox, toLat, toY } from '../maps/projection.js';
-import { isRecorded, itinerary, legsOf, stopsOf } from '../routes/routes.js';
+import { isRecorded, itinerary, legsOf, stopsOf, unroll } from '../routes/routes.js';
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url)));
 const near = (a, b, by = 1e-6) => assert.ok(Math.abs(a - b) <= by, `${a} is not ${b}`);
@@ -31,6 +31,27 @@ test('content cannot leave the frame', () => {
   const limits = { l: 0, r: 100, t: 0, b: 50 };
   assert.deepEqual(keep({ x: 500, y: -900, k: 10 }, [400, 300], limits), { k: 10, x: 0, y: -200 });
   assert.deepEqual(keep({ x: 0, y: 0, k: 1 }, [400, 300], limits), { k: 1, x: 150, y: 125 }, 'small content sits in the middle');
+});
+test('at the largest scale the wheel and a pinch leave the map in place', () => {
+  const heard = {}, frame = { style: {}, addEventListener: (name, run) => { heard[name] = run; }, getBoundingClientRect: () => ({ left: 0, top: 0 }), setPointerCapture() {} };
+  globalThis.window = { addEventListener() {} }; globalThis.cancelAnimationFrame = () => {};
+  const pan = new PanZoom(frame, { draw() {}, size: () => [800, 600], range: () => [1, 100] });
+  pan.set({ x: -5000, y: -3000, k: 500 });
+  assert.deepEqual(pan.view, { x: -5000, y: -3000, k: 100 });
+  heard.wheel({ ctrlKey: true, deltaY: -80, clientX: 400, clientY: 300, preventDefault() {} });
+  assert.deepEqual(pan.view, { x: -5000, y: -3000, k: 100 });
+  const finger = (pointerId, clientX) => ({ pointerId, pointerType: 'touch', clientX, clientY: 300, target: { closest: () => null } });
+  heard.pointerdown(finger(1, 300)); heard.pointerdown(finger(2, 500)); heard.pointermove(finger(1, 200));
+  assert.deepEqual(pan.view, { x: -5050, y: -3000, k: 100 }, 'only the middle of the fingers moved');
+  // A finger that scrolls the page and then gets a second finger starts the pinch where it is now.
+  pan.fingers.clear(); pan.set({ x: 0, y: 0, k: 1 });
+  assert.equal(frame.style.touchAction, 'pan-y');
+  heard.pointerdown(finger(1, 100)); heard.pointermove(finger(1, 160)); heard.pointerdown(finger(2, 560)); heard.pointermove(finger(1, 160));
+  assert.deepEqual(pan.view, { x: 0, y: 0, k: 1 });
+  const still = { style: {}, addEventListener() { assert.fail('a still picture takes no gestures'); } };
+  new PanZoom(still, { draw() {}, size: () => [80, 60], range: () => [1, 100], still: true }).set({ x: 0, y: 0, k: 9 });
+  assert.equal(still.style.touchAction, undefined, 'the page still scrolls under a finger on a small map');
+  delete globalThis.window; delete globalThis.cancelAnimationFrame;
 });
 test('close pins merge into the stronger one, and names never overlap', () => {
   const pin = (id, x, y, weight, more = {}) => ({ id, x, y, r: 6, wide: 60, weight, ...more });
@@ -67,6 +88,24 @@ test('legs, curves and shared stops', () => {
   const half = pts => pts[12][1];
   assert.ok(half(bend([0, 0], [10, 0])) * half(bend([10, 0], [0, 0])) < 0, 'there and back bend to different sides');
   assert.deepEqual(stopsOf(route).map(p => [p.name, p.mark, p.visits]), [['A', '1, 3', [0, 2]], ['B', '2', [1]]]);
+});
+test('a journey over the Pacific takes the short way', () => {
+  const stop = (lon, more) => ({ name: 'x', lat: 35, when: '1890', lon, ...more }), lons = stops => unroll(stops).map(s => +s.lon.toFixed(1));
+  assert.deepEqual(lons([stop(139.6), stop(-122.4)]), [-220.4, -122.4]);
+  assert.deepEqual(lons([stop(-122.4), stop(139.6)]), [-122.4, -220.4]);
+  assert.deepEqual(lons([stop(5.3), stop(-74)]), [5.3, -74], 'the Atlantic needs nothing');
+  assert.deepEqual(unroll([stop(139.6), stop(-122.4, { via: [[179, 40], [-157.9, 21.3]] })])[1].via.map(p => Math.round(p[0])), [-181, -158]);
+  const [leg] = legsOf({ stops: [stop(139.6), stop(-122.4)] });
+  assert.ok(Math.abs(leg.points.at(-1)[0] - leg.points[0][0]) < 100);
+  assert.deepEqual(unroll([]), []);
+});
+test('a stop without a status is not a confirmed spot, and one open visit opens the whole pin', () => {
+  const stop = status => ({ name: 'A', lon: 1, lat: 1, when: '1', status });
+  const status = (...list) => stopsOf({ stops: list.map(stop) })[0].status;
+  assert.equal(status(undefined), undefined);
+  assert.equal(status('confirmed', 'confirmed'), 'confirmed');
+  assert.notEqual(status('confirmed', undefined), 'confirmed');
+  assert.notEqual(status('approximate', 'confirmed'), 'confirmed');
 });
 test('the list escapes text and accepts only web pages as links', () => {
   const html = itinerary({ stops: [{ name: '<img src=x>', when: '1', source: 'a' }, { name: 'B', when: '2', source: 'constructor' }] }, { a: { title: 'T', url: 'javascript:alert(1)' } });
