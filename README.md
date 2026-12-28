@@ -44,13 +44,13 @@ Built from real-world multi-agent genealogical research and standing on the shou
 /plugin install ethical-genealogy-agent-kit --marketplace starl3xx/ethical-genealogy-agent-kit
 ```
 
-For every other agent, get the files:
+For every other agent, get the files. Do this beside the folder of your family research, not inside it:
 
 ```bash
 git clone https://github.com/starl3xx/ethical-genealogy-agent-kit.git
 ```
 
-**2. Open the setup page.** Start in the folder of your own family research, and choose one way:
+**2. Open the setup page.** Go to the folder of your own family research, and choose one way:
 
 | Where you are | What to do |
 | --- | --- |
@@ -67,7 +67,7 @@ git clone https://github.com/starl3xx/ethical-genealogy-agent-kit.git
 
 **3. Choose where your family lived.** The page adds the skills for those places, shows what works at once, and helps you to get [free keys](#free-archive-keys) for more archives. Then it gives you a first sentence for the chat.
 
-To look around first, with made-up work: `python3 ethical-genealogy-agent-kit/tools/desk.py demo`. Or take the [tour with pictures](https://starl3xx.fun/genealogy).
+To look around first, with made-up work: `python3 ../ethical-genealogy-agent-kit/tools/desk.py demo`, from the same folder. Or take the [tour with pictures](https://starl3xx.fun/genealogy).
 
 ### Free archive keys
 
