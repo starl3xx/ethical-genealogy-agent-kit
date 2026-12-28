@@ -9,8 +9,9 @@ Usage:
 `guardrails` runs tools/coord.py in a throwaway Git repository and draws what it
 printed. `review-sheet` does the same with tools/handwriting_queue.py. `ui` draws
 four pictures with the modules and the public examples of ui/. `desk` draws the
-desk and the setup page with the made-up work of the demo. Nothing on the
-pictures is typed by hand, so run this again after a change to one of them.
+desk and the setup page with the made-up work of the demo, and the desk in each of
+its color themes. Nothing on the pictures is typed by hand, so run this again after
+a change to one of them.
 `--png` also writes PNG files, for places that do not take WebP.
 
 SCAN is the 1860 census page that lists Abraham Lincoln's household, published by
@@ -25,12 +26,14 @@ ImageMagick for its crops.
 import argparse
 import html
 import os
+import re
 import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -160,6 +163,13 @@ def shoot(page: str, name: str, size: tuple[int, int], out: Path, png: bool) -> 
             picture(src.as_uri(), f"{name}-{theme}", size, out, png)
 
 
+COLORS_PAGE = """<!doctype html><meta charset="utf-8"><style>
+body {{ margin: 0; padding: 8px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px 16px; font: 600 15px/1.3 system-ui, sans-serif; color: #7d8a80; text-align: center; }}
+figure {{ margin: 0; }} div {{ position: relative; margin-bottom: 7px; border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px rgb(125 138 128 / .45); }}
+img {{ display: block; width: 100%; }} img + img {{ position: absolute; inset: 0; clip-path: polygon(60% 0, 100% 0, 100% 100%, 40% 100%); }}
+</style>{tiles}"""
+
+
 def shoot_desk(root: Path, out: Path, png: bool) -> None:
     os.environ["GENEALOGY_COORD_DIR"], os.environ["DESK_DEMO"] = str(root), "1"
     sys.path.insert(0, str(TOOLS))
@@ -167,26 +177,35 @@ def shoot_desk(root: Path, out: Path, png: bool) -> None:
     import desk_demo
 
     desk_demo.fill()
+    the_key = desk.desk_key()  # made here, because several threads at once would each make their own
 
-    class Themed(desk.Desk):
-        key, theme, extra_css = desk.desk_key(), b"light", b""
+    def shoot_page(job: tuple[str, str, str, tuple[int, int], str, str, Path, bool]) -> None:
+        name, page, mode, size, colors, css, folder, keep_png = job
 
-        def send(self, code: int, body: bytes, kind: str, **extra: str) -> None:
-            body = body.replace(b"color-scheme: light dark", b"color-scheme: " + Themed.theme).replace(b"</style>", Themed.extra_css + b"</style>", 1)
-            super().send(code, body, kind, **extra)
+        class Themed(desk.Desk):
+            key = the_key
 
-    with ThreadingHTTPServer(("127.0.0.1", 0), Themed) as server:
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        for theme in ("light", "dark"):
-            Themed.theme = theme.encode()
-            # Chrome draws nothing on a page that has scrolled, so the picture of the keys leaves out the steps above them.
-            no_note, keys_only = "#main .cards > .notice { display: none }", "#s-places, #s-skills, #s-open { display: none }"
-            for name, page, size, css in (("desk-searches", "searches/S002", (1080, 940), ""), ("desk-handwriting", "handwriting/U001", (1080, 900), ""),
-                                          ("setup-places", "setup", (1080, 900), no_note), ("setup-keys", "setup", (1080, 900), no_note + keys_only)):
-                Themed.extra_css = css.encode()
-                picture(f"http://127.0.0.1:{server.server_port}/?open={desk.ticket()}#/{page}", f"{name}-{theme}", size, out, png,
-                        "--force-prefers-reduced-motion")
-        server.shutdown()
+            def send(self, code: int, body: bytes, kind: str, **extra: str) -> None:
+                body = body.replace(b'<html lang="en">', f'<html lang="en" data-mode="{mode}" data-colors="{colors}">'.encode())
+                super().send(code, body.replace(b"</style>", css.encode() + b"</style>", 1), kind, **extra)
+
+        with ThreadingHTTPServer(("127.0.0.1", 0), Themed) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            picture(f"http://127.0.0.1:{server.server_port}/?open={desk.ticket()}#/{page}", f"{name}-{mode}", size, folder, keep_png, "--force-prefers-reduced-motion")
+            server.shutdown()
+
+    # Chrome draws nothing on a page that has scrolled, so the picture of the keys leaves out the steps above them.
+    no_note, keys_only = "#main .cards > .notice { display: none }", "#s-places, #s-skills, #s-open { display: none }"
+    pages = (("desk-searches", "searches/S002", (1080, 940), ""), ("desk-handwriting", "handwriting/U001", (1080, 900), ""),
+             ("setup-places", "setup", (1080, 900), no_note), ("setup-keys", "setup", (1080, 900), no_note + keys_only))
+    names = dict(re.findall(r'"?([\w-]+)"?: "([^"]+)"', re.search(r"const COLORS = \{(.*?)\};", desk.PAGE.read_text(encoding="utf-8"))[1]))
+    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(4) as pool:
+        jobs = [(name, page, mode, size, "archive", css, out, png) for name, page, size, css in pages for mode in ("light", "dark")]
+        jobs += [(key, "searches/S002", mode, (900, 600), key, "", Path(tmp), True) for key in names for mode in ("light", "dark")]
+        list(pool.map(shoot_page, jobs))
+        tiles = "".join(f'<figure><div><img src="{key}-light.png"><img src="{key}-dark.png"></div>{html.escape(label)}</figure>' for key, label in names.items())
+        (Path(tmp) / "all.html").write_text(COLORS_PAGE.format(tiles=tiles), encoding="utf-8")
+        picture((Path(tmp) / "all.html").as_uri(), "desk-colors", (1080, 838), out, png, "--default-background-color=00000000")
 
 
 def guardrails(root: Path) -> str:

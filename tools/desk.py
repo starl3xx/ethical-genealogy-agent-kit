@@ -655,8 +655,8 @@ def desk_key() -> str:
 
 # For a browser without the cookie. It says nothing about this desk.
 CLOSED = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Human desk</title>
-<style>:root{color-scheme:light dark}body{max-width:34rem;margin:12vh auto;padding:0 20px;font:17px/1.55 system-ui,sans-serif;background:light-dark(#f9f5f9,#171118);color:light-dark(#21161f,#f4ebf3)}
-h1{font:500 30px/1.2 "Iowan Old Style",Palatino,Georgia,serif}dt{margin-top:16px;color:light-dark(#665b68,#bcaebe)}dd{margin:2px 0 0}code{font-size:15px;overflow-wrap:anywhere}</style>
+<style>:root{color-scheme:light dark}body{max-width:34rem;margin:12vh auto;padding:0 20px;font:17px/1.55 system-ui,sans-serif;background:light-dark(#f6f5ef,#111816);color:light-dark(#14342d,#eee9dc)}
+h1{font:500 30px/1.2 "Iowan Old Style",Palatino,Georgia,serif}dt{margin-top:16px;color:light-dark(#4c5d55,#b2bfb7)}dd{margin:2px 0 0}code{font-size:15px;overflow-wrap:anywhere}</style>
 <h1>This browser does not know your desk yet</h1><p>An address with a code opens it, and the code works for 15 minutes. Once the desk is open, this browser remembers it. To get a new address, choose one of these ways:</p>
 <dl><dt>In the chat with your agent</dt><dd>Say: <b>Open my human desk.</b></dd><dt>In Claude Code or Grok Build</dt><dd><code>/desk</code></dd>
 <dt>In a terminal, from the folder of your family research</dt><dd><code>python3 ../ethical-genealogy-agent-kit/tools/desk.py open</code></dd><dd>or, if the tools are in that folder: <code>python3 tools/desk.py open</code></dd></dl></html>"""

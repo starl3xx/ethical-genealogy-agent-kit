@@ -174,6 +174,7 @@ python3 ethical-genealogy-agent-kit/tools/desk.py demo
 - **Letters and visits too.** The office and the text are ready to copy. After *I sent it*, the job waits until the reply comes.
 - **“Not there” needs a control:** one name that the same search does find. So a broken search never becomes a false dead end.
 - **Both ways.** Paste the text, drop the page image, or ask a question. Claude, Codex, Gemini and Grok all read the same desk, and you see on the page what came of each answer.
+- **Your colors.** One button switches between light and dark. A menu has nine themes, such as Nord, Catppuccin, Gruvbox and Solarized. This browser remembers your choice.
 - **It stays with you.** The page runs on your computer only, asks no other site for anything, and never gets into Git. For a phone, save a copy and bring the answers back later.
 
 <p align="center">
@@ -183,6 +184,12 @@ python3 ethical-genealogy-agent-kit/tools/desk.py demo
   </picture>
   <br>
   <sub>Handwriting: drag across the whole page, bring out faint ink, and keep pieces side by side to compare the letters of one clerk. Nothing redraws or guesses a letter. Every reading has equal weight, and you can hide the guesses until you have read it yourself. Scan: <a href="https://www.archives.gov/research/census/presidents/lincoln">U.S. National Archives</a>, public domain.</sub>
+</p>
+
+<p align="center">
+  <img alt="The human desk in its nine color themes, each half light and half dark: Archive, Catppuccin, Dracula, Gruvbox, Nord, Plum, Rosé Pine, Solarized and Tokyo Night" src="docs/assets/desk-colors.webp" width="760">
+  <br>
+  <sub>Nine color themes, each for day and night. A few shades differ from the original themes, so that small text stays easy to read.</sub>
 </p>
 
 For agents, the commands are `ask`, `inbox`, `take`, `reply` and `close`: see the [workflow](docs/MULTI_AGENT_WORKFLOW.md#5-give-a-person-what-only-a-person-may-do).

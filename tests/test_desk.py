@@ -667,6 +667,32 @@ class ServerTests(BoardCase):
         self.assertEqual(set(re.findall(r"https?://[^\s\"'`<)$]+", code_only)) - {"http://www.w3.org/2000/svg"},  # links that a person can click
                          {"https://github.com/starl3xx/ethical-genealogy-agent-kit", "https://github.com/", "https://starl3xx.fun/genealogy"})
 
+    def test_every_script_may_run(self):
+        """The browser refuses a script without the code of the page, and says nothing to the person."""
+        for page in (self.call("GET", "/")[1], self.call("GET", "/copy")[1]):
+            tags = re.findall(r"<script([^>]*)>", page if isinstance(page, str) else page.decode())
+            self.assertEqual(len(tags), 4)
+            self.assertTrue(all(re.search(r'nonce="[\w-]+"|type="application/json"', tag) for tag in tags), tags)
+
+    def test_the_text_is_easy_to_read_in_every_color_theme(self):
+        def light(color):
+            parts = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            return sum(w * (c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4) for w, c in zip((.2126, .7152, .0722), parts))
+
+        page = desk.PAGE.read_text(encoding="utf-8")
+        themes = dict(re.findall(r"^(?::root, )?\[data-colors=([\w-]+)\] \{(.*?)^\}", page, re.S | re.M))
+        self.assertEqual(sorted(themes), sorted(re.findall(r'"?([\w-]+)"?: "', re.search(r"const COLORS = \{(.*?)\};", page)[1])))
+        self.assertGreaterEqual(len(themes), 9)
+        pairs = [(text, back) for text in ("ink", "soft", "accent", "warn") for back in ("paper", "card", "rose")]
+        pairs += [("ink", "ok-back"), ("ok", "ok-back"), ("ok", "card"), ("accent-ink", "accent")]
+        for name, rows in themes.items():
+            colors = {key: both for key, *both in re.findall(r"--([\w-]+): light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\);", rows)}
+            self.assertEqual(len(colors), 12, name)
+            for text, back in pairs:
+                for mode, one, two in zip(("light", "dark"), colors[text], colors[back]):
+                    low, high = sorted((light(one), light(two)))
+                    self.assertGreaterEqual((high + .05) / (low + .05), 4.5, f"{name}, {mode}: {text} on {back}")
+
     def test_too_much_or_nonsense(self):
         self.assertEqual(self.call("POST", "/answer", b"x" * (desk.MAX_JSON + 1))[0], 413)
         for path, body in (("/answer", b"[1]"), ("/answer", b"{"), ("/nothing", b"{}"), ("/build", b'{"site":"nowhere"}'), ("/answer", b'{"id":["S001"]}')):
@@ -714,7 +740,7 @@ class BrowserTests(BoardCase):
         with mock.patch.object(desk.setup, "tools", return_value=nasty):
             page = desk.render(desk.page_data(live=True), "n")
         self.assertNotIn(nasty, page.split('id="data">')[0] + page.split("__SETUP__")[-1].split("<script nonce")[1])
-        self.assertEqual(page.count("</script>"), 3)
+        self.assertEqual(page.count("</script>"), 4)
         self.assertEqual(json.loads('"' + desk.in_script(nasty) + '"'), nasty)
         for sign in "`$'<\"":
             self.assertNotIn(sign, desk.in_script(nasty).replace('\\"', ""))
