@@ -231,8 +231,8 @@ KEYS: dict[str, dict[str, Any]] = {
         "gives": "Newspaper pages and photos straight from www.loc.gov. Most of the Library works without this.", "time": "2 minutes, then you wait for an answer", "how": "mail",
         "to": "compdataservices@ask.loc.gov", "subject": "Request for a loc.gov JSON API User-Agent exception (non-commercial research)",
         "body": "Hello Computational Data Services team,\n\nI use the www.loc.gov JSON API (?fo=json, with Chronicling America) for this: {use}. My requests now receive HTTP 403 (cf-mitigated: challenge).\n\nCould you please give me a User-Agent value that your site accepts?\nMy tool makes at most 1 request in 5 seconds, and stops for an hour after any HTTP 403 or 429.\n\nMy email address: {email}\n\nThank you,\n{name}",
-        "after": "The Library answers with a line such as “you@example.com a1b2c3”. Paste the whole line.",
-        "other": ["Use the web form instead", "https://ask.loc.gov/dataservices"],
+        "after": "Send it once, and wait. The Library answers with a line such as “you@example.com a1b2c3”. Paste the whole line. The web form said on 28 December 2026 that it is temporarily unavailable.",
+        "other": ["Is the web form open again?", "https://ask.loc.gov/dataservices"],
         "looks": "your email address, a space, and a code", "shape": r"\S+@\S+\s+\S+", "home": "https://www.loc.gov/apis/json-and-yaml/working-within-limits/",
     },
     "govinfo": {

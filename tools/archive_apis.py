@@ -47,7 +47,7 @@ KEY_SPECS: list[dict[str, str]] = [
     {
         "env": "LOC_USER_AGENT",
         "name": "Library of Congress JSON API (www.loc.gov)",
-        "signup": "Email compdataservices@ask.loc.gov or submit https://ask.loc.gov/dataservices (select loc.gov JSON/YAML API)",
+        "signup": "Send one email to compdataservices@ask.loc.gov and wait (the web form https://ask.loc.gov/dataservices was closed on 2026-12-28)",
         "tool": "tools/loc_bridge.py",
     },
     {

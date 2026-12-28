@@ -369,7 +369,9 @@ class PoliteHttpClient:
                 raise EthicalAccessError(
                     "Direct www.loc.gov requests are disabled until LOC_USER_AGENT is set "
                     "in your environment or .env file after receiving a Library of Congress "
-                    "User-Agent allowlist exception via https://ask.loc.gov/dataservices. "
+                    "User-Agent allowlist exception. A person asks for it with one email to "
+                    "compdataservices@ask.loc.gov (the web form https://ask.loc.gov/dataservices "
+                    "was closed on 2026-12-28). "
                     "In the meantime, use open zero-Cloudflare subcommands: "
                     "sanborn, labs, sru, id-suggest, iiif, dpla, ia-loc, american-stories."
                 )
@@ -412,8 +414,8 @@ class PoliteHttpClient:
                     raise CircuitBreakerOpenError(
                         f"Cloudflare challenge encountered on {host} (HTTP {e.code}). "
                         "Tripped 1-hour circuit breaker; stopping cleanly. "
-                        "If you have not requested a User-Agent exception yet, apply at "
-                        "https://ask.loc.gov/dataservices."
+                        "If you have not requested a User-Agent exception yet, a person can send one "
+                        "email to compdataservices@ask.loc.gov. Do not retry to see if it changed."
                     ) from e
                 if e.code == 503 and attempt == 0:
                     delay = 6.0
