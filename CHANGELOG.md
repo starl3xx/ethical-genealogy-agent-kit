@@ -1,10 +1,12 @@
 # Changelog
 
-## 1.0.16 — 2026-12-28
+## 1.0.17 — 2026-12-28
 
 - Playbook: one generation at a time, what makes two records the same person, three forms of a name, and a section on the registers of Galicia. Ideas from a public thread by Margarita Geleta (@geletavc).
 - New: [`docs/NARRATIVE_HISTORY.md`](docs/NARRATIVE_HISTORY.md), how to write a family story. Test each link first, invent nothing, and mark each inference. The order of work comes from a public prompt by Greg Baumann (@glbaumann).
 - The agent rules, the plugin rules and the main skill have the same habits.
+
+## 1.0.16 — 2026-12-28
 
 - “In the link” on a desk card names only what the link really holds. For Castle Garden the card said that the surname was in the link, and for the town papers it named the first name and the other spellings too. A test now checks this for every archive.
 
