@@ -330,6 +330,7 @@ kbd { font: 600 13px/1 var(--mono); padding: 4px 7px; border-radius: 6px; border
 </div></header>
 <main id="main" tabindex="-1"></main>
 <div class="toast" id="toast" role="status" hidden><span></span><button type="button" hidden>Undo</button></div>
+<div class="unseen" id="said" role="status"></div>
 <aside class="star" id="star" aria-label="Star the kit" hidden>
   <h2>Did this save you some time?</h2>
   <p class="soft small">The kit is free. A star on GitHub helps other family historians to find it.</p>
@@ -472,7 +473,8 @@ async function copy(text, button) {
   }
   if (!ok) return toast("Your browser did not copy it. Select the text, and copy it yourself.");
   if (button && button.dataset.was === undefined) { button.dataset.was = button.textContent; button.style.minWidth = button.offsetWidth + "px"; }
-  toast(whatWas(text, button?.dataset.was || "Copy"));
+  const words = whatWas(text, button?.dataset.was || "Copy"), box = $("toast");
+  if (box.hidden || box.lastElementChild.hidden) toast(words); else $("said").textContent = words; // keep an Undo that is still there
   if (!button) return;
   button.textContent = "Copied ✓"; button.classList.add("done");
   clearTimeout(button.timer);
