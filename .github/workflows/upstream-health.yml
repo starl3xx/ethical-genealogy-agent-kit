@@ -15,6 +15,8 @@ jobs:
           python-version: "3.12"
       - name: Verify bundled tests and public-repo hygiene
         run: python3 -m unittest discover -s tests -v
+      - name: Run bundled skill tests
+        run: python3 -m unittest discover -s skills/library-of-congress-ethical-access/tests -v
       - name: Dry-run sync against all upstream open-source skill repositories
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

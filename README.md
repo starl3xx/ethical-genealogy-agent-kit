@@ -106,6 +106,9 @@ For all nine sanctioned channels (including seven zero-Cloudflare channels that 
 # Run offline test suite (including automated zero-leak & hygiene audit)
 python3 -m unittest discover -s tests -v
 
+# Run the bundled Library of Congress skill's own offline tests
+python3 -m unittest discover -s skills/library-of-congress-ethical-access/tests -v
+
 # Check coordination board & live zero-Cloudflare Library of Congress endpoints
 python3 tools/coord.py status
 python3 tools/loc_bridge.py doctor --probe
