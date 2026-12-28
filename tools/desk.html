@@ -132,6 +132,7 @@ textarea { width: 100%; min-height: 84px; resize: vertical; display: block; line
 .more code { display: block; font: 13px/1.5 var(--mono); color: var(--soft); overflow-wrap: anywhere; }
 details { border-top: 1px solid var(--line); padding-top: 10px; }
 summary { cursor: pointer; color: var(--soft); padding: 4px 0; }
+.fold { border-top: 0; margin-top: 6px; padding-top: 0; }
 details ul { margin-top: 6px; display: grid; gap: 6px; }
 details li { padding-left: 16px; position: relative; }
 details li::before { content: ""; position: absolute; left: 3px; top: 10px; width: 5px; height: 5px; border-radius: 50%; background: var(--rose-line); }
@@ -171,16 +172,18 @@ details li::before { content: ""; position: absolute; left: 3px; top: 10px; widt
 .say button { flex: none; }
 
 /* handwriting */
-.ink { border: 1px solid var(--line); border-radius: 14px; background: #fff; overflow: auto; overscroll-behavior: contain; }
-.ink img { display: block; }
-.ink.word { display: grid; place-items: center; min-height: 170px; padding: 8px; }
-.ink.word img { width: calc(var(--size, 1) * min(100%, 460px)); max-width: none; }
-.ink.strip > div { position: relative; width: max-content; }
-.ink.strip img { height: 150px; width: auto; max-width: none; }
-/* The strip holds the word's own line and a part of the lines above and below it. */
-.ink.strip i { position: absolute; top: 29%; height: 42%; border: 2.5px solid #c2459c; border-radius: 8px; pointer-events: none; }
-.ink.strong img { filter: grayscale(1) contrast(2.1); }
-.ink.flip { background: #000; } .ink.flip img { filter: invert(1); } .ink.strong.flip img { filter: grayscale(1) contrast(2.1) invert(1); }
+.ink { position: relative; }
+.ink canvas { display: block; width: 100%; height: 340px; border: 1px solid var(--line); border-radius: 14px; background: #fff; cursor: grab; touch-action: pan-y; }
+.ink canvas:active { cursor: grabbing; }
+.ink > p { position: absolute; inset: 0; display: grid; place-items: center; color: #665b68; pointer-events: none; }
+.tune { display: grid; gap: 10px; }
+.tune .chips { align-items: center; }
+.tune button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.eye input[type=range] { width: 130px; }
+.kept { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.kept figure { position: relative; }
+.kept canvas { display: block; width: 100%; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.kept button { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); cursor: pointer; line-height: 1; }
 .eye { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
 .eye label { display: inline-flex; gap: 7px; align-items: center; min-height: 32px; cursor: pointer; }
 input[type=checkbox], input[type=range] { accent-color: var(--accent); }
@@ -299,6 +302,7 @@ kbd { font: 600 13px/1 var(--mono); padding: 4px 7px; border-radius: 6px; border
   .work { padding: 18px 16px 20px; }
   .work h2 { font-size: 24px; }
   .facts { position: static; }
+  .ink canvas { height: 240px; }
   .lanes { overflow-x: auto; scrollbar-width: none; }
   .form > div { grid-template-columns: minmax(0, 1fr) auto; }
   .form dt { grid-column: 1 / -1; margin-bottom: -8px; }
@@ -393,7 +397,7 @@ const S = {
   items: data.items, rev: data.rev, lane: { search: "open", hand: "open" }, find: { search: "", hand: "" },
   only: store.get("only", {}), sort: store.get("sort", "priority"),
   drafts: store.get("drafts", {}), ran: store.get("ran", {}), seen: store.get("seen", {}), queued: store.get("queued", []),
-  facts: store.get("facts", {}), kind: "", down: false, eye: { size: 1, strong: false, flip: false, cover: store.get("cover", false) },
+  facts: store.get("facts", {}), kind: "", down: false, eye: { even: false, ink: 0, light: 0, flip: false, cover: store.get("cover", false) }, at: {}, kept: {},
 };
 const byId = (id) => S.items.find((i) => i.id === id);
 const draft = (id) => (S.drafts[id] ??= {});
@@ -527,7 +531,7 @@ function chosen(kind) {
   const words = S.find[kind].toLowerCase().split(/\s+/).filter(Boolean), only = S.only[kind] || {};
   const rows = S.items.filter((i) => i.kind === kind && i.status === S.lane[kind]
     && FILTERS.every(([key, , of]) => !only[key] || of(i) === only[key])
-    && words.every((w) => [i.id, i.title, i.why, i.branch, i.who, i.line, siteName(i), i.search?.paper, i.built?.line, i.built?.url, i.ways ? JSON.stringify(i.ways) : "", i.answer?.note].join(" ").toLowerCase().includes(w)));
+    && words.every((w) => [i.id, i.title, i.why, i.more, i.branch, i.who, i.line, siteName(i), i.search?.paper, i.built?.line, i.built?.url, i.ways ? JSON.stringify(i.ways) : "", i.answer?.note].join(" ").toLowerCase().includes(w)));
   return rows.sort((SORTS[S.sort] || SORTS.priority)[1]);
 }
 function bar(kind) {
@@ -649,6 +653,7 @@ const head = (i, title) => [
   h("a.ghost.tiny.back", { href: "#/" + PAGE[i.kind] }, "← All jobs"),
   h("p.meta", {}, [i.id, siteName(i), i.branch].filter(Boolean).join(" · "), " · from ", i.who, " ", when(i.created)),
   h("h2", {}, title), i.why ? h("p", { style: "white-space:pre-line" }, i.why) : null,
+  i.more ? h("details.fold", { id: i.id + "-more", open: draft(i.id).unfold, ontoggle: (e) => { draft(i.id).unfold = e.target.open; } }, h("summary", {}, "Background"), h("p.soft", { style: "white-space:pre-line" }, i.more)) : null,
 ];
 
 function openers(i, b, label, main) {
@@ -658,6 +663,12 @@ function openers(i, b, label, main) {
   const url = b.url && site.open === "link" ? copyButton(b.url, "Copy the link", "ghost" + (main ? "" : " tiny")) : null;
   if (line && main && site.open === "line") line.id = "copy-main"; else if (url && main) url.id = "copy-main";
   return site.open === "line" ? [line, main ? open : null] : [open, main ? url : null, main ? line : null];
+}
+/* Several lines with one label, such as other search words, take one row with a button for each. */
+function grouped(more) {
+  const out = [];
+  for (const m of more) { const last = out.at(-1); if (last && m.line && !m.url && last[0].line && !last[0].url && last[0].label === m.label) last.push(m); else out.push([m]); }
+  return out;
 }
 const formFields = (fields) => h("dl.form", {}, fields.map(([name, value]) => h("div", {}, h("dt", {}, name), h("dd", {}, value), copyButton(value))));
 function searchParts(i) {
@@ -678,7 +689,7 @@ function searchParts(i) {
       todo.length ? h("div", {}, h("p.soft.small", { style: "margin-bottom:6px" }, site.open === "link" ? "The link cannot hold everything. Do this on the page:" : "Also:"),
         h("ul.todo", {}, todo.map(([name, value, tip]) => h("li", {}, tip, " ", h("span.soft", {}, `(${name}: ${value})`))))) : null,
       unused.length ? h("p.soft.small", {}, `Not in this search: ${unused.map((x) => `${x[0]} (${x[1]})`).join(", ")}.`) : null),
-    b.more.length ? part(i.ways ? "Also for this job" : "If you find nothing, try", h("ul.more", {}, b.more.map((m) => h("li", {},
+    b.more.length ? part(i.ways ? "Also for this job" : "If you find nothing, try", h("ul.more", {}, grouped(b.more).map(([m, ...rest]) => rest.length && (site.open !== "form" || i.ways) ? h("li", { style: "display:block" }, h("p", { style: "margin-bottom:8px" }, m.label, h("span.soft.small", {}, " · press one to copy it")), h("div.chips", {}, [m, ...rest].map((w) => copyButton(w.line, w.line, "ghost tiny", () => wentTo(i.id, w.line))))) : h("li", {},
       h("div", {}, m.label, m.line && (site.open !== "form" || i.ways) ? h("code", {}, m.line) : null, m.fields.length ? h("code", {}, m.fields.map(([k, v]) => `${k}: ${v}`).join("  ·  ")) : null),
       h("div.acts", { style: "flex:none" }, openers(i, m, m.label, false)))))) : null,
     !facts.length ? null : h("details.part", { id: i.id + "-about", open: draft(i.id).about, ontoggle: (e) => { draft(i.id).about = e.target.open; } }, h("summary", {}, `How ${i.site === "other" ? "this works" : site.name + " reads a search"}`),
@@ -721,26 +732,133 @@ function typedLine(i, cover) {
   }
   return h("p.typed", {}, out, rest);
 }
-/* Put a frame around the word in the long strip, and bring it into view. The box is in parts of the page, or in pixels. */
-function findWord(img, box) {
-  const mark = img.nextElementSibling, view = img.closest(".ink");
-  if (!box || !mark) return;
-  const whole = Math.max(...box) <= 1 ? 1 : img.naturalWidth, left = box[0] / whole, wide = box[2] / whole;
-  mark.style.left = `calc(${left * 100}% - 5px)`; mark.style.width = `calc(${wide * 100}% + 10px)`; mark.hidden = false;
-  if (!view.scrollLeft) view.scrollLeft = (left + wide / 2) * img.width - view.clientWidth / 2;
+/* ---------- the picture of a word ----------
+   One view on the whole scan, or on the line when there is no scan. Every step is plain arithmetic on the
+   pixels that the archive gave: nothing here guesses a letter or draws a new one. */
+const LOOKS = { "As it is": { even: false, ink: 0, light: 0 }, "Faint ink": { even: true, ink: .8, light: 0 }, "Dark page": { even: false, ink: .25, light: .75 } };
+const photos = {};
+const photo = (url) => photos[url] ??= new Promise((ok, no) => { const img = new Image(); img.onload = () => ok(img); img.onerror = () => { delete photos[url]; no(); }; img.src = url; });
+/* The box is in parts of the page, or in pixels. */
+const boxOn = (img, box) => box && (Math.max(...box) <= 1 ? [box[0] * img.naturalWidth, box[1] * img.naturalHeight, box[2] * img.naturalWidth, box[3] * img.naturalHeight] : box);
+/* The strip runs over the whole width. It starts 0.85 of a line above the word, or at the top of the page. */
+function boxOnStrip(img, box) {
+  if (!box) return null;
+  const parts = Math.max(...box) <= 1, wide = parts ? img.naturalWidth : 1, above = Math.min(.85 * box[3], box[1]), tall = img.naturalHeight / (above + 1.85 * box[3]);
+  return [box[0] * wide, above * tall, box[2] * wide, box[3] * tall];
+}
+/* How bright the paper is around each point. A stroke is thinner than a cell, so it does not count as paper. */
+function paper(grey, w, h, cell) {
+  const nx = Math.ceil(w / cell) + 1, ny = Math.ceil(h / cell) + 1, top = new Float32Array(nx * ny), out = new Float32Array(nx * ny), bins = new Uint16Array(32), step = Math.max(1, Math.floor(cell / 12));
+  for (let cy = 0; cy < ny; cy++) for (let cx = 0; cx < nx; cx++) {
+    bins.fill(0); let n = 0;
+    for (let y = Math.max(0, (cy - .5) * cell | 0); y < Math.min(h, (cy + .5) * cell); y += step) for (let x = Math.max(0, (cx - .5) * cell | 0); x < Math.min(w, (cx + .5) * cell); x += step) { bins[grey[y * w + x] >> 3]++; n++; }
+    let b = 31; for (let seen = 0; b > 0 && (seen += bins[b]) < n * .2; b--);
+    top[cy * nx + cx] = b * 8 + 4;
+  }
+  for (let cy = 0; cy < ny; cy++) for (let cx = 0; cx < nx; cx++) {
+    let sum = 0, n = 0, most = 0;
+    for (let y = Math.max(0, cy - 1); y <= Math.min(ny - 1, cy + 1); y++) for (let x = Math.max(0, cx - 1); x <= Math.min(nx - 1, cx + 1); x++) { const v = top[y * nx + x]; sum += v; n++; most = Math.max(most, v); }
+    out[cy * nx + cx] = Math.max(48, (sum / n + most) / 2); // in a black blot there is no paper to measure
+  }
+  return (x, y) => { const fx = x / cell, fy = y / cell, x0 = fx | 0, y0 = fy | 0, x1 = Math.min(nx - 1, x0 + 1), y1 = Math.min(ny - 1, y0 + 1), ax = fx - x0, ay = fy - y0; return (out[y0 * nx + x0] * (1 - ax) + out[y0 * nx + x1] * ax) * (1 - ay) + (out[y1 * nx + x0] * (1 - ax) + out[y1 * nx + x1] * ax) * ay; };
+}
+function develop(pic, eye, cell) {
+  if (!eye.even && !eye.ink && !eye.light && !eye.flip) return pic;
+  const { data: px, width: w, height: h } = pic, grey = new Uint8ClampedArray(w * h), curve = new Uint8ClampedArray(256);
+  for (let k = 0, q = 0; k < grey.length; k++, q += 4) grey[k] = px[q] * .299 + px[q + 1] * .587 + px[q + 2] * .114;
+  for (let v = 0; v < 256; v++) {
+    const lit = 255 * (v / 255) ** (1 / (1 + eye.light * 4)), low = 80 * eye.ink, high = 255 - 45 * eye.ink;
+    const out = 255 * Math.min(1, Math.max(0, (lit - low) / (high - low))) ** (1 + 1.4 * eye.ink);
+    curve[v] = eye.flip ? 255 - out : out;
+  }
+  const at = eye.even ? paper(grey, w, h, cell) : null;
+  for (let y = 0, k = 0, q = 0; y < h; y++) for (let x = 0; x < w; x++, k++, q += 4) px[q] = px[q + 1] = px[q + 2] = curve[at ? Math.min(255, grey[k] * 240 / at(x, y)) | 0 : grey[k]];
+  return pic;
+}
+/* The part of the word that is one black mass, wider than a pen can make it. There the film or the scanner lost the ink. */
+function lost(img, box) {
+  const s = Math.min(1, 500 / box[2]), w = Math.round(box[2] * s), h = Math.round(box[3] * s), c = new OffscreenCanvas(w, h).getContext("2d", { willReadFrequently: true }), b = Math.max(5, Math.round(h / 7));
+  if (w < 20 || h < 12) return 0;
+  c.drawImage(img, ...box, 0, 0, w, h);
+  const px = c.getImageData(0, 0, w, h).data; let dead = 0, n = 0;
+  for (let y = 0; y + b <= h; y += b) for (let x = 0; x + b <= w; x += b, n++) { let max = 0; for (let yy = y; yy < y + b; yy++) for (let xx = x; xx < x + b; xx++) max = Math.max(max, px[(yy * w + xx) * 4 + 1]); if (max <= 24) dead++; }
+  return n ? dead / n : 0;
+}
+function inkView(i, src) {
+  const eye = S.eye, whole = LIVE && /^\/(scan|crop)\/U\d+(-page\.jpg)?$/.test(i.page || "") ? i.page : "", kept = S.kept[i.id] ??= [];
+  const canvas = h("canvas", { role: "img", tabindex: "0", id: "ink", "aria-label": "The word, enlarged. Drag to move, or use the arrow keys. Plus and minus change the size." });
+  const wait = h("p.small", {}, "Opening the page…"), warn = h("p.doubt", { hidden: true }), shelf = h("div.kept");
+  let img = null, box = null, v = null;
+  const home = () => { const W = canvas.clientWidth, H = canvas.clientHeight, b = box || [0, 0, img.naturalWidth, img.naturalHeight], z = Math.min(W * (box ? .5 : 1) / b[2], H * (box ? .42 : 1) / b[3]); return { x: b[0] + b[2] / 2, y: b[1] + b[3] / 2, z }; };
+  const paint = () => {
+    if (!img || !canvas.clientWidth) return;
+    v ??= S.at[i.id] ?? home(); S.at[i.id] = v;
+    const W = canvas.clientWidth, H = canvas.clientHeight, r = Math.min(2, devicePixelRatio || 1);
+    v.z = Math.min(16, Math.max(Math.min(W / img.naturalWidth, H / img.naturalHeight), v.z)); v.x = Math.min(img.naturalWidth, Math.max(0, v.x)); v.y = Math.min(img.naturalHeight, Math.max(0, v.y));
+    if (canvas.width !== Math.round(W * r) || canvas.height !== Math.round(H * r)) { canvas.width = Math.round(W * r); canvas.height = Math.round(H * r); }
+    const c = canvas.getContext("2d", { willReadFrequently: true });
+    c.fillStyle = "#fff"; c.fillRect(0, 0, canvas.width, canvas.height); c.imageSmoothingQuality = "high";
+    c.drawImage(img, v.x - W / 2 / v.z, v.y - H / 2 / v.z, W / v.z, H / v.z, 0, 0, canvas.width, canvas.height);
+    const line = box ? box[3] : img.naturalHeight / 3;
+    c.putImageData(develop(c.getImageData(0, 0, canvas.width, canvas.height), eye, Math.max(10, Math.round(line * v.z * r * .6))), 0, 0);
+    if (box) { c.strokeStyle = "#c2459c"; c.lineWidth = 2 * r; c.setLineDash([7 * r, 6 * r]); c.strokeRect((box[0] - v.x) * v.z * r + canvas.width / 2 - 5 * r, (box[1] - v.y) * v.z * r + canvas.height / 2 - 5 * r, box[2] * v.z * r + 10 * r, box[3] * v.z * r + 10 * r); c.setLineDash([]); }
+  };
+  let due = 0; const soon = () => { due ||= requestAnimationFrame(() => { due = 0; paint(); }); };
+  const zoom = (by, px = 0, py = 0) => { if (!v) return; const x = v.x + px / v.z, y = v.y + py / v.z; v.z *= by; paint(); v.x = x - px / v.z; v.y = y - py / v.z; soon(); };
+  const open = (url, place) => photo(url).then((got) => { img = got; box = place(got); wait.hidden = true; const gone = box ? lost(img, box) : 0; if (gone > .12) { warn.hidden = false; warn.textContent = `About ${Math.round(gone * 20) * 5}% of this word is solid black in the scan. No setting can show what is under it. Judge by the parts that stick out, or choose “Nobody can read this”.`; } paint(); });
+  const small = () => src(i.strip) ? open(src(i.strip), (p) => boxOnStrip(p, i.box)) : open(src(i.word), () => null);
+  (whole ? open(whole, (p) => boxOn(p, i.page_box)).catch(small) : small()).catch(() => { wait.textContent = "The picture did not open."; });
+  new ResizeObserver(soon).observe(canvas);
+
+  let from = null;
+  canvas.addEventListener("pointerdown", (e) => { if (v && e.button === 0) { from = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); } });
+  canvas.addEventListener("pointermove", (e) => { if (!from) return; v.x -= (e.clientX - from.x) / v.z; v.y -= (e.clientY - from.y) / v.z; from = { x: e.clientX, y: e.clientY }; soon(); });
+  for (const end of ["pointerup", "pointercancel"]) canvas.addEventListener(end, () => { from = null; });
+  const spot = (e) => { const b = canvas.getBoundingClientRect(); return [e.clientX - b.left - b.width / 2, e.clientY - b.top - b.height / 2]; };
+  canvas.addEventListener("dblclick", (e) => zoom(1.6, ...spot(e)));
+  canvas.addEventListener("wheel", (e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoom(Math.exp(-e.deltaY / 120), ...spot(e)); } }, { passive: false });
+  let pinch = 1; // Safari tells a pinch on the trackpad in its own way
+  canvas.addEventListener("gesturestart", (e) => { e.preventDefault(); pinch = 1; });
+  canvas.addEventListener("gesturechange", (e) => { e.preventDefault(); zoom(e.scale / pinch, ...spot(e)); pinch = e.scale; });
+  canvas.addEventListener("keydown", (e) => {
+    const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (!v || e.metaKey || e.ctrlKey || !(move || "+=-".includes(e.key))) return;
+    e.preventDefault(); e.stopPropagation();
+    if (move) { v.x += move[0] * 60 / v.z; v.y += move[1] * 60 / v.z; soon(); } else zoom(e.key === "-" ? 1 / 1.25 : 1.25);
+  });
+
+  const showKept = () => shelf.replaceChildren(...kept.map((c, n) => h("figure", {}, c, h("button", { type: "button", "aria-label": "Remove this piece", onclick: () => { kept.splice(n, 1); showKept(); } }, "×"))));
+  const keepPiece = () => { // the middle half, so that two pieces side by side have the same size as the picture
+    if (!img) return;
+    const half = canvas.width >> 1, c = h("canvas", { width: half, height: canvas.height, role: "img", "aria-label": "A piece that you kept" });
+    c.getContext("2d").drawImage(canvas, canvas.width >> 2, 0, half, canvas.height, 0, 0, half, canvas.height);
+    kept.push(c); if (kept.length > 4) kept.shift(); showKept();
+  };
+  showKept();
+  const same = (look) => Object.entries(look).every(([k, x]) => eye[k] === x);
+  const looks = Object.entries(LOOKS).map(([name, look]) => h("button.ghost.tiny", { type: "button", onclick: () => { Object.assign(eye, look); sync(); } }, name));
+  const flip = h("button.ghost.tiny", { type: "button", onclick: () => { eye.flip = !eye.flip; sync(); } }, "White on black");
+  const slide = (key, label) => { const el = h("input", { type: "range", id: "eye-" + key, min: "0", max: "1", step: "0.05", oninput: (e) => { eye[key] = +e.target.value; sync(); } }); return { key, el, row: h("label", {}, label, el) }; };
+  const sliders = [slide("ink", "Darken the ink"), slide("light", "Open the shadows")], even = h("input", { type: "checkbox", id: "eye-even", onchange: (e) => { eye.even = e.target.checked; sync(); } });
+  function sync() {
+    looks.forEach((b, n) => b.setAttribute("aria-pressed", same(Object.values(LOOKS)[n]))); flip.setAttribute("aria-pressed", eye.flip);
+    for (const s of sliders) s.el.value = String(eye[s.key]);
+    even.checked = eye.even; soon();
+  }
+  sync();
+  return [h("div.ink", {}, canvas, wait), warn, h("div.tune", {},
+    h("div.chips", {}, looks, flip),
+    h("div.eye.small", {}, sliders.map((s) => s.row), h("label", {}, even, "Even out the paper")),
+    h("div.chips", {}, h("button.ghost.tiny", { type: "button", "aria-label": "Smaller", onclick: () => zoom(1 / 1.35) }, "−"), h("button.ghost.tiny", { type: "button", "aria-label": "Larger", onclick: () => zoom(1.35) }, "+"),
+      h("button.ghost.tiny", { type: "button", onclick: () => { v = S.at[i.id] = null; soon(); } }, "Back to the word"), h("button.ghost.tiny", { type: "button", onclick: keepPiece }, "Keep to compare"))),
+    h("p.soft.small", {}, whole ? "Drag to look around the page. Find the same letter in a word that you can read, and press “Keep to compare”." : "Drag along the line. Find the same letter in a word that you can read, and press “Keep to compare”."), shelf];
 }
 function handParts(i) {
   const d = draft(i.id), eye = S.eye, open = i.status === "open", cover = eye.cover && open && !d.uncovered;
   const src = (name) => !name ? "" : name.startsWith("data:image/png;base64,") ? name : LIVE && /^U\d+-(word|line)\.png$/.test(name) ? "/crop/" + name : "";
-  const cls = (eye.strong ? ".strong" : "") + (eye.flip ? ".flip" : "");
-  const box = (key, label) => h("label", {}, h("input", { type: "checkbox", id: "eye-" + key, checked: eye[key], onchange: (e) => { eye[key] = e.target.checked; draw(); } }), label);
-  const word = src(i.word), strip = src(i.strip);
   return [
     part("1. Look at the ink",
-      word ? h("div.ink.word" + cls, { style: `--size:${eye.size}`, tabindex: "0" }, h("img", { src: word, alt: "The word, enlarged" })) : h("p", {}, "There is no picture of this word. Open the page itself: ", h("b", {}, i.path)),
-      word ? h("div.eye.small", {}, h("label", {}, "Size", h("input", { type: "range", id: "eye-size", min: "0.6", max: "3", step: "0.1", value: String(eye.size), oninput: (e) => { eye.size = +e.target.value; document.querySelector(".ink.word").style.setProperty("--size", eye.size); } })), box("strong", "Darker ink"), box("flip", "White on black")) : null,
-      strip ? h("p.soft.small", {}, "The whole line, with a frame around the word. Compare the letters with words that you can read.") : null,
-      strip ? h("div.ink.strip" + cls, { tabindex: "0" }, h("div", {}, h("img", { src: strip, alt: "The whole line of writing", onload: (e) => findWord(e.target, i.box) }), i.box ? h("i", { hidden: true }) : null)) : null,
+      i.word || i.strip || i.page ? inkView(i, src) : h("p", {}, "There is no picture of this word. Open the page itself: ", h("b", {}, i.path)),
       h("p.soft.small", {}, "What the agent typed for this line:"), typedLine(i, cover)),
     !open ? outcome(i) : part("2. What does it say?",
       h("div.eye.small", {}, h("label", {}, h("input", { type: "checkbox", id: "eye-cover", checked: eye.cover, onchange: (e) => { eye.cover = e.target.checked; store.set("cover", eye.cover); draw(); } }), "Hide the guesses until I read it myself")),
@@ -880,11 +998,9 @@ function draw(force) {
   if (page === "build" && !force && $("built")) return;
   S.send = S.addFiles = null; // of the job that was open; work() sets them for the next one
   const focus = at && main.contains(at) && at.id ? { id: at.id, a: at.selectionStart, b: at.selectionEnd } : null;
-  const strip = main.querySelector(".ink.strip")?.scrollLeft, same = main.dataset.at === page + id;
   const body = page === "build" ? drawBuild() : page === "activity" ? drawActivity() : page === "setup" ? drawSetup() : drawList(KIND[page], id);
   main.replaceChildren(...[banner(), body].filter(Boolean));
   main.dataset.at = page + id;
-  const ink = main.querySelector(".ink.strip"); if (ink && strip && same) ink.scrollLeft = strip;
   if (focus && $(focus.id)) { const el = $(focus.id); el.focus({ preventScroll: true }); if (focus.a !== null && focus.a !== undefined && el.setSelectionRange) try { el.setSelectionRange(focus.a, focus.b); } catch { /* not a text box */ } }
 }
 function askStar() { if (LIVE && !store.get("star", false) && store.get("sent", 0) >= 2) $("star").hidden = false; }
