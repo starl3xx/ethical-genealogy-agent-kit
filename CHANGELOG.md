@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.7 — 2026-12-28
+
+- The human desk (`python3 tools/desk.py open`): one local page with the searches that only a person may run and the words that a person must read. The person answers on the page, and every agent reads the answers with `desk.py inbox`. Try it with `desk.py demo`.
+- `tools/desk_sites.py` knows how 20 archives read a search: which link holds it, which signs mean an unsure letter, which countries and years they cover, and what is left to do by hand. Each entry says where the rule comes from.
+- `coord.py status` shows the answers that wait, `coord.py log seen` also looks through the desk, and the plugin has a new command, `desk`.
+
 ## Archive playbook — 2026-12-28
 
 - Two tips for the National Archives catalog, both tried on the day: small page pictures and one-file PDFs of the census films of 1850 to 1870, and the Civil War draft lists.

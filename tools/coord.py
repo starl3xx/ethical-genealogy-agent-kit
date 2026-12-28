@@ -12,6 +12,7 @@ worktrees one shared, conflict-free runtime directory at
   - log seen|search|read|recent    Deduplicated search/page log (positive control required!)
   - dead-end / tactic              Permanent ruled-out namesakes & shared archive tips
   - blind-request / prep / resolve Cross-provider metadata-stripped handwriting review
+  - desk ...                       The human desk: searches and handwriting for a person (desk.py)
   - check                          Pre-merge conflict, image magic-byte & secret/PII scrub
   - snapshot                       Render live board into RESEARCH_BOARD.md markers
 
@@ -43,7 +44,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_HARD_LOCKS: dict[str, str] = {
     "familysearch.org": (
         "HOLD (hard lock): FamilySearch general-use license prohibits bulk/automated "
-        "harvesting — keep FamilySearch strictly human-only via your Searches to run list."
+        "harvesting — keep FamilySearch strictly human-only: python3 tools/desk.py ask --site familysearch ..."
     ),
 }
 
@@ -542,6 +543,10 @@ def cmd_log(args: argparse.Namespace) -> int:
         print(f"Matching pages read ({len(p_hits)}):")
         for r in p_hits[-15:]:
             print(f"  [{r['ts'][:10]}] {r['register']} p.{r['page']}: {r['summary']}")
+        by_person = human_desk("matching", needles) or []
+        if by_person:
+            print(f"On the human desk ({len(by_person)}):")
+            print("\n".join(f"  {line}" for line in by_person[-15:]))
         return 0
 
     if args.log_cmd == "recent":
@@ -902,6 +907,18 @@ def cmd_where(_: argparse.Namespace) -> int:
     return 0
 
 
+def human_desk(what: str, *args: Any) -> Any:
+    """Ask desk.py, if it is beside this file. A problem with the desk must not stop the rest of the coordinator."""
+    if not (Path(__file__).resolve().parent / "desk.py").is_file():
+        return None
+    try:
+        import desk
+        return getattr(desk, what)(*args)
+    except (Exception, SystemExit) as err:
+        print(f"WARNING   : the human desk cannot be read: {err}", file=sys.stderr)
+        return None
+
+
 def cmd_status(_: argparse.Namespace) -> int:
     d = coord_dir()
     branch = current_branch()
@@ -933,6 +950,11 @@ def cmd_status(_: argparse.Namespace) -> int:
     for u in uncertain:
         cands = " | ".join(u.get("readings") or [])
         print(f"  - [{u['id']}] {u['source_id']} ({u['path']}): {u['line']} [candidates: {cands}]")
+    on_desk = human_desk("summary")
+    if on_desk:
+        print(f"\nHuman desk: {on_desk['person']} for the person | {on_desk['agents']} new from the person")
+        if on_desk["agents"]:
+            print("  Read them now: python3 tools/desk.py inbox")
     print(f"\nVerified dead ends: {len(deads)} | Shared tactics: {len(tactics)}")
     print(f"Research log      : {len(searches)} searches, {len(pages)} pages read")
     print(f"\nSite turns / circuit breakers ({len(turns)}):")
@@ -988,6 +1010,10 @@ def cmd_snapshot(args: argparse.Namespace) -> int:
             lines.append(f"- `{u['id']}` (`{u['source_id']}`): `{u['line']}` _(candidates: {cands})_")
     else:
         lines.append("- _(None pending)_")
+
+    on_desk = human_desk("summary")
+    if on_desk:
+        lines += ["", "### Human Desk", "", f"- {on_desk['person']} for the person · {on_desk['agents']} new from the person (`python3 tools/desk.py inbox`)"]
 
     lines += ["", "### Site Turn & Circuit-Breaker Status", ""]
     for t in turns:
@@ -1122,6 +1148,7 @@ def build_parser() -> argparse.ArgumentParser:
     sn = sub.add_parser("snapshot", help="Write live board markdown into RESEARCH_BOARD.md markers")
     sn.add_argument("--out", default="RESEARCH_BOARD.md")
 
+    sub.add_parser("desk", help="The human desk: searches and handwriting for a person (ask, inbox, open, demo, sites, ...)")
     sub.add_parser("uncertain", help="Word-level uncertain-handwriting human verification queue (add, list, sheet, resolve)")
 
     return p
@@ -1129,12 +1156,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
-    if raw and raw[0] == "uncertain":
-        hq_script = ROOT / "tools" / "handwriting_queue.py"
-        if not hq_script.exists():
-            print(f"Missing handwriting queue script: {hq_script}", file=sys.stderr)
+    if raw and raw[0] in ("uncertain", "desk"):
+        script = ROOT / "tools" / {"uncertain": "handwriting_queue.py", "desk": "desk.py"}[raw[0]]
+        if not script.exists():
+            print(f"Missing script: {script}", file=sys.stderr)
             return 1
-        return subprocess.run([sys.executable, str(hq_script), *raw[1:]], check=False).returncode
+        return subprocess.run([sys.executable, str(script), *raw[1:]], check=False).returncode
     parser = build_parser()
     args = parser.parse_args(raw)
     handlers = {

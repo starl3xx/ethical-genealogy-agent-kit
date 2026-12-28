@@ -20,6 +20,7 @@
 
 <p align="center">
   <a href="#5-minute-quick-start"><b>Quick start</b></a> ·
+  <a href="#the-human-desk"><b>Human desk</b></a> ·
   <a href="#claude-code-plugin"><b>Claude Code plugin</b></a> ·
   <a href="#grok-bot-plugin"><b>Grok Bot plugin</b></a> ·
   <a href="#use-one-piece-without-installing"><b>Use one piece</b></a> ·
@@ -40,22 +41,67 @@ Built from real-world multi-agent genealogical research and standing on the shou
 | Component | Path | Purpose |
 | --- | --- | --- |
 | **Multi-Agent Coordinator CLI** | [`tools/coord.py`](tools/coord.py) & [`tools/handwriting_queue.py`](tools/handwriting_queue.py) | Zero-dependency Python 3.10+ coordinator shared across all Git worktrees via `<git-common-dir>/genealogy-coord/`: line claims, atomic source/scan ID reservations, per-site turn-taking & circuit breakers (with `familysearch.org` human-only lock out of the box), positive-control search/page logs, verified dead ends, cross-provider blind review (`blind-prep` strips PNG/JPEG metadata), **word-level uncertain-handwriting human verification queue** (`coord.py uncertain add\|list\|sheet\|resolve` with cropped word + line HTML review sheets), and pre-merge magic-byte & secret/PII leak checks. |
+| **Human desk** | [`tools/desk.py`](tools/desk.py) & [`tools/desk_sites.py`](tools/desk_sites.py) | One local page for the work that only a person may do: searches on 20 archives such as FamilySearch, each in the form that the archive understands, and words that no agent could read. The person answers on the page, and every agent reads the same answers (`desk.py inbox`). See [The Human Desk](#the-human-desk). |
 | **Official Archive APIs CLI** | [`tools/archive_apis.py`](tools/archive_apis.py) | Unified zero-dependency CLI & `.env` key auditor (`doctor`) for official free archive API keys that avoid anonymous throttling: **National Archives Catalog API v2** (`NARA_API_KEY`, 10k req/mo), **GovInfo / `api.data.gov`** (`GOVINFO_API_KEY` for Private Relief Laws `PLAW` & Congressional Serial Set `SERIALSET`), **NYPL Digital Collections** (`NYPL_API_TOKEN`), and **Europeana** (`EUROPEANA_API_KEY`). |
 | **Library of Congress Ethical Bridge** | [`tools/loc_bridge.py`](tools/loc_bridge.py) & [`skills/library-of-congress-ethical-access/`](skills/library-of-congress-ethical-access/SKILL.md) | Zero-Cloudflare Library of Congress access across **Sanborn Maps AWS Open Data S3** (50,600 maps / 440k JPEGs), **LC Labs Open Data Packages** (90k books, 3.5k phone directory reels, city directory holdings, 39k stereographs, free-to-use sets), **LoC MARC21 SRU** (`lx2.loc.gov`), **LoC Linked Data** (`id.loc.gov`), **LoC IIIF Images** (`tile.loc.gov/image-services/iiif`), **DPLA API v2**, **Internet Archive LoC mirror** (166k+ items), **Harvard `AmericanStories`** (Chronicling America OCR 1770–1964), and **official User-Agent allowlisted `www.loc.gov` access** (`ask.loc.gov/dataservices`). |
 | **Upstream Skills Bootstrapper** | [`tools/bootstrap_skills.py`](tools/bootstrap_skills.py) | Installs this kit's bundled MIT skills into `.agents/skills/` (symlinked to `.claude/skills/` so Claude, Codex, Gemini, and Grok Build share one toolset; Grok Build reads `.claude/skills/` through its Claude Code compatibility) and cleanly syncs upstream open-source genealogy skills from `ItIsCuthNotCup/genealogy-agent-skills` (Apache-2.0), `nachoiacovino/skills` (`paper-trail`, MIT), `sliday/genealogy-research` (MIT), and `mattprusak/autoresearch-genealogy` (MIT) with full `LICENSE`/`NOTICE` preservation. |
 | **Bundled Original Skills** | [`skills/`](skills/) | 1. [`library-of-congress-ethical-access`](skills/library-of-congress-ethical-access/SKILL.md)<br>2. [`multi-agent-genealogy-coordinator`](skills/multi-agent-genealogy-coordinator/SKILL.md)<br>3. [`archival-document-restore`](skills/archival-document-restore/SKILL.md) (non-destructive local scan cleanup & searchable PDF OCR without generative AI on handwriting/text) |
 | **Playbooks & Templates** | [`docs/`](docs/) & [`AGENTS.template.md`](AGENTS.template.md) | • [`docs/ETHICAL_ARCHIVE_PLAYBOOK.md`](docs/ETHICAL_ARCHIVE_PLAYBOOK.md) — field-tested archive tactics (US, Netherlands, Ireland/Ulster, UK), open JSON APIs, OCR quirks, and evidence rigor.<br>• [`docs/MULTI_AGENT_WORKFLOW.md`](docs/MULTI_AGENT_WORKFLOW.md) — parallel worktree isolation, Coordinator sequential merges, and cross-provider blind verification.<br>• [`docs/PRIVACY_AND_ZERO_LEAKS.md`](docs/PRIVACY_AND_ZERO_LEAKS.md) — protecting living people, secrets, and private archives.<br>• [`docs/GROK_PLUGIN.md`](docs/GROK_PLUGIN.md) — Grok Bot / Grok Build plugin install, local test, and update path.<br>• [`AGENTS.template.md`](AGENTS.template.md) — drop-in rules file for your own genealogy repo (`CLAUDE.md` can import it). |
 | **UI engine (optional)** | [`ui/`](ui/README.md) | Small pieces for showing a family on your own web page: medallions for birth country, ocean crossing, and war service (solid ring = confirmed, dashed = not proved), a fan chart and tree with six color modes, a map of the family's places that needs no map service, journeys with dated stops, old maps to blend with the map of today, and any scan with pins or a then/now line. Plain JavaScript modules, no build step, and demo pages with an invented family and Abraham Lincoln. |
-| **Claude Code plugin** | [`.claude-plugin/`](.claude-plugin/) | Installs the four skills and the two coordinator commands with one line in Claude Code. |
+| **Claude Code plugin** | [`.claude-plugin/`](.claude-plugin/) | Installs the four skills and the three commands with one line in Claude Code. |
 | **Grok Bot plugin** | [`.cursor-plugin/plugin.json`](.cursor-plugin/plugin.json) & [`plugin.json`](plugin.json) | Installable Grok Build / Agent Plugin with skills, rules, and coordinator commands. Import this GitHub repo as a team marketplace and enable Auto Refresh to keep Grok on `main`. |
+
+---
+
+## The Human Desk
+
+Some work belongs to a person. FamilySearch and ten more archives do not permit programs, other sites need your login, and some words only a human eye can settle. Your agents put that work on one page. You do it there, and they read what you found.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/desk-searches-dark.webp">
+    <img alt="The human desk with six searches. The open one is for Thomas Lincoln in the FamilySearch full-text search: what the link holds already, a button that opens it, what is left to do on the page, and three other searches to try" src="docs/assets/desk-searches-light.webp" width="100%">
+  </picture>
+</p>
+
+**To open it**, say this to your agent: “Open my human desk.” Or run this in your family repository:
+
+```bash
+python3 tools/desk.py open
+```
+
+**To try it first** with made-up work about the Lincoln family:
+
+```bash
+git clone https://github.com/starl3xx/ethical-genealogy-agent-kit.git
+python3 ethical-genealogy-agent-kit/tools/desk.py demo
+```
+
+- **Each archive gets the search in its own form.** ProQuest reads `NEAR/3` and `?`. The FamilySearch full-text search wants `+` before a word. Chronicling America has no signs for unsure letters. The desk knows this for 20 archives, and says where it learned it. It fills in the link where the archive has one, gives a line to copy where it has none, and tells you what is left to do by hand.
+- **One person, every archive.** Write a name, a place and a year under *Build a search*, and get the search for every archive that can hold the record.
+- **Sort and filter** by family line, archive, newspaper, kind of record, agent, date or priority.
+- **“Not there” needs a control:** one name that the same search does find. So a broken search never becomes a false dead end.
+- **Both ways.** Paste the text, drop the page image, or ask a question. Claude, Codex, Gemini and Grok all read the same desk, and you see on the page what came of each answer.
+- **It stays with you.** The page runs on your computer only, asks no other site for anything, and never gets into Git. For a phone, save a copy and bring the answers back later.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/desk-handwriting-dark.webp">
+    <img alt="The handwriting page of the human desk: a surname from the 1860 census, enlarged, and the whole census line with a frame around the word" src="docs/assets/desk-handwriting-light.webp" width="760">
+  </picture>
+  <br>
+  <sub>Handwriting: the word, the whole line to compare it with, and every reading with equal weight. You can also hide the guesses until you have read it yourself. Scan: <a href="https://www.archives.gov/research/census/presidents/lincoln">U.S. National Archives</a>, public domain.</sub>
+</p>
+
+For agents, the commands are `ask`, `inbox`, `take`, `reply` and `close`: see the [workflow](docs/MULTI_AGENT_WORKFLOW.md#5-give-a-person-what-only-a-person-may-do).
 
 ---
 
 ## Core Design Principles
 
-1. **Zero Anti-Bot or License Bypasses:** Never evade Cloudflare Turnstile, CAPTCHAs, login walls, or paywalls. Never scrape FamilySearch (its general-use license prohibits bulk/automated harvesting — keep it strictly human-only via a structured *"Searches to run"* queue). Use official open data packages, public APIs, and official `User-Agent` allowlists (`ask.loc.gov/dataservices`).
+1. **Zero Anti-Bot or License Bypasses:** Never evade Cloudflare Turnstile, CAPTCHAs, login walls, or paywalls. Never scrape FamilySearch (its general-use license prohibits bulk/automated harvesting — keep it strictly human-only, on the [human desk](#the-human-desk)). Use official open data packages, public APIs, and official `User-Agent` allowlists (`ask.loc.gov/dataservices`).
 2. **Evidence Over Plausibility:** Follow the **Genealogical Proof Standard (GPS)** and Elizabeth Shown Mills' *Evidence Explained*. The original page always beats an index or search snippet. Unread search snippets are strictly capped as leads (`B-`). Negative searches and dead ends require a **verified positive control** proving the archive and filter actually work.
-3. **Cross-Provider Blind Review & Word-Level Human Handwriting Verification:** Before locking a high-impact parent link resting on a single faint scan, strip metadata and filenames (`coord.py blind-prep`) for a zero-hint transcription from a *different* AI provider. For ambiguous 19th-century cursive surnames, village names, or local abbreviations, never let a model silently fill in a plausible guess: mark words inline (`[?Kampen]`, `[Miller|Muller]`, `[illegible]`) and queue cropped word + line strips for 5-second human verification (`coord.py uncertain add` → `coord.py uncertain sheet`).
+3. **Cross-Provider Blind Review & Word-Level Human Handwriting Verification:** Before locking a high-impact parent link resting on a single faint scan, strip metadata and filenames (`coord.py blind-prep`) for a zero-hint transcription from a *different* AI provider. For ambiguous 19th-century cursive surnames, village names, or local abbreviations, never let a model silently fill in a plausible guess: mark words inline (`[?Kampen]`, `[Miller|Muller]`, `[illegible]`) and queue cropped word + line strips for 5-second human verification (`coord.py uncertain add` → [human desk](#the-human-desk)).
 4. **Worktree Isolation & One Shared Runtime Log:** Multiple agents work in parallel Git worktrees without editing `main` directly, sharing a single conflict-free coordination folder under `<git-common-dir>/genealogy-coord/`.
 5. **Zero Leaks & Living-Person Privacy:** Keep living relatives, interview notes, `.env` keys, personal emails, and local paths strictly out of Git. Every downloaded image is verified by magic bytes so HTML block pages never silently land in your archive.
 
@@ -73,7 +119,7 @@ You do not need the whole kit to use its habits. Pick what you need.
   `[Miller|Muller]` for competing readings, `[illegible]` when the ink cannot be read.
   Keep the mark until a person has checked the scan.
 - FamilySearch is human-only. Never query it by script, browser automation, or MCP tool.
-  Add the lookup to a "Searches to run" list, with a pre-filled search link, for a person to run.
+  Add the lookup to one list of searches, with a pre-filled search link, for a person to run.
 - So are Matricula, FreeBMD, FreeCEN, FreeREG, ScotlandsPeople, Archion, Filae, Geneanet,
   Portale Antenati, and the Ellis Island database. Their terms or servers refuse programs.
 - Log every search, including searches a person ran by hand: archive, collection, exact terms,
@@ -130,7 +176,7 @@ The optional [UI engine](ui/README.md) is a set of small pieces for your own web
 
 ## Claude Code plugin
 
-In Claude Code 2.1.275 or later, this one line installs the four skills and the commands `coord-status` and `coord-check`:
+In Claude Code 2.1.275 or later, this one line installs the four skills and the commands `desk`, `coord-status` and `coord-check`:
 
 ```text
 /plugin install ethical-genealogy-agent-kit --marketplace starl3xx/ethical-genealogy-agent-kit
@@ -284,7 +330,12 @@ python3 tools/coord.py log read "1880 US Census Dubuque" "12A" "Household 84: Jo
 # Flag ambiguous cursive words for human eyeball review instead of letting an AI guess
 python3 tools/coord.py uncertain add VR10 scans/parish-1829.png \
   --line "born at [?Kampen] on 13 Sept" --readings "Kampen|Kemp" --box 0.2,0.3,0.3,0.08
-python3 tools/coord.py uncertain sheet
+
+# Put a search that only a person may run on the human desk, and read the answers
+python3 tools/desk.py ask --site familysearch --given John --surname Smith --from 1880 \
+  --place "Dubuque, Iowa" --title "John Smith in the 1880 census" --why "Who lived with him?"
+python3 tools/desk.py inbox
+python3 tools/desk.py open
 
 # Run pre-merge safety & leak checks before handing off your branch
 python3 tools/coord.py check
@@ -295,7 +346,7 @@ python3 tools/coord.py check
 ## Using This Kit Inside Your Own Family Archive Repo
 
 1. Copy [`AGENTS.template.md`](AGENTS.template.md) into your family repository as `AGENTS.md` (and import it from `CLAUDE.md` via `@AGENTS.md` so Claude, Codex, Gemini, and Grok Build share one set of rules; Codex and Grok Build read `AGENTS.md` directly).
-2. Copy `tools/coord.py`, `tools/loc_bridge.py`, `tools/bootstrap_skills.py`, and `skills/` into your repository (or keep this repo cloned alongside it).
+2. Copy the `tools/` and `skills/` folders into your repository (or keep this repo cloned alongside it).
 3. Run `python3 tools/bootstrap_skills.py install-local` and `python3 tools/bootstrap_skills.py sync` to wire `.agents/skills/` and `.claude/skills/`.
 
 ---

@@ -1,0 +1,507 @@
+"""The human desk: how each archive gets its search, the board, and the page's little server. No network."""
+from __future__ import annotations
+
+import contextlib
+import http.client
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest import mock
+from urllib.parse import parse_qs, quote, urlsplit
+
+ROOT = Path(__file__).resolve().parents[1]
+TOOLS = ROOT / "tools"
+sys.path.insert(0, str(TOOLS))
+import coord  # noqa: E402
+import desk  # noqa: E402
+import desk_demo  # noqa: E402
+import desk_sites as sites  # noqa: E402
+import handwriting_queue as handwriting  # noqa: E402
+
+MARY = {"given": "Mary", "surname": "Todd", "sex": "woman", "spouse_given": "Abraham", "spouse_surname": "Lincoln",
+        "event": "death", "from": "1882-07-16", "to": "1882-07-20", "place": "Springfield, Sangamon, Illinois"}
+
+
+def asked(url: str) -> dict[str, str]:
+    return {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
+
+
+class SiteTests(unittest.TestCase):
+    """The exact link or line for each archive. A change here changes what a person sees on that site."""
+
+    def built(self, key: str, **facts: str) -> dict:
+        return sites.build(key, facts)
+
+    def test_familysearch_fills_each_box_by_name(self):
+        got = self.built("familysearch", given="Abraham", surname="Lincoln", **{"from": "1859", "to": "1861"}, place="Springfield, Sangamon, Illinois")
+        self.assertEqual(got["url"], "https://www.familysearch.org/en/search/record/results?q.givenName=Abraham&q.surname=Lincoln"
+                         "&q.anyDate.from=1859&q.anyDate.to=1861&q.anyPlace=Springfield%2C%20Sangamon%2C%20Illinois")
+        self.assertEqual(got["left_out"], [])
+        birth = asked(self.built("familysearch", surname="Lincoln", event="birth", **{"from": "1809-02-12"})["url"])
+        self.assertEqual(birth["q.birthLikeDate.from"], "1809")
+
+    def test_familysearch_full_text_wants_a_plus_and_only_a_state(self):
+        got = self.built("familysearch-text", given="Thomas", surname="Lincoln", also="Linkhorn", place="Hardin, Kentucky", **{"from": "1803"})
+        self.assertEqual(got["line"], "+Thomas +Lincoln")
+        self.assertEqual(asked(got["url"]), {"q.text": "+Thomas +Lincoln", "q.recordPlace": "Kentucky"})
+        self.assertIn(["place", "Kentucky"], got["filled"])
+        self.assertTrue(any("only Kentucky" in tip for _, _, tip in got["left_out"]), "the county must not get lost")
+        self.assertIn("+Thomas +Linkhorn", [m["line"] for m in got["more"]])
+
+    def test_a_film_link_counts_from_zero(self):
+        self.assertEqual(self.built("familysearch-film", film="1234567", image="12")["url"], "https://www.familysearch.org/search/film/1234567?i=11")
+        with self.assertRaises(ValueError):
+            self.built("familysearch-film", film="1234567", image="0")
+        self.assertTrue(self.built("familysearch-film", surname="Lincoln")["problems"])
+
+    def test_proquest_gets_near_and_dates(self):
+        got = self.built("proquest", **MARY)
+        self.assertEqual(got["line"], "(todd NEAR/3 mary) AND PD(18820716-18820720)")
+        lines = [m["line"] for m in got["more"]]
+        self.assertIn('(lincoln NEAR/3 "mrs abraham") AND PD(18820716-18820720)', lines)
+        self.assertTrue(any('"funerals"' in line and "18820723" in line for line in lines))
+        year = self.built("proquest", surname="Lincoln", also="Linkhorn", paper_id="123", **{"from": "1880", "to": "1885"})
+        self.assertEqual(year["line"], "PUBID(123) AND (lincoln OR linkhorn) AND YR(1880-1885)")
+
+    def test_no_name_gets_lost_in_a_line(self):
+        initial = self.built("proquest", given="A.", surname="Lincoln", also="Linkhorn")["line"]
+        self.assertEqual(initial, '("a lincoln" OR "lincoln a" OR "a linkhorn" OR "linkhorn a")')
+        self.assertEqual(self.built("proquest", given="Abraham", **{"from": "1860"})["line"], "abraham AND YR(1860)")
+        self.assertEqual(self.built("fulton", given="A.", surname="Lincoln", also="Linkhorn")["line"], '("A Lincoln" OR "A Linkhorn")')
+        self.assertEqual(asked(self.built("newspapers", given="A.", surname="Lincoln", also="Linkhorn")["url"])["keyword"], '("A. Lincoln" OR "A. Linkhorn")')
+        self.assertEqual(self.built("familysearch-text", surname="Lincoln", words='"last will" -Mary')["line"], '+Lincoln +"last will" -Mary')
+
+    def test_every_archive_takes_any_part_of_the_facts(self):
+        for key in sites.SITES:
+            for facts in ({"given": "M"}, {"given": "M."}, {"surname": "Todd"}, {"also": "Tod"}, {"given": "M", "also": "Tod, Todt"}, {"words": "funeral"},
+                          {"place": "Illinois"}, {"spouse_given": "A", "sex": "woman"}, {"from": "1860", "event": "death"}, {}):
+                with self.subTest(key=key, facts=facts):
+                    self.assertEqual(set(sites.build(key, facts)), set(sites.EMPTY))
+
+    def test_the_county(self):
+        for place, county in (("Springfield, Sangamon, Illinois", "Sangamon"), ("Springfield, Sangamon County, Illinois, United States", "Sangamon"),
+                              ("Washington, Illinois", "Washington"), ("Illinois", ""), ("Illinois, USA", ""), ("", "")):
+            with self.subTest(place=place):
+                got = self.built("illinois-marriages", surname="Todd", place=place)
+                self.assertEqual(dict(got["fields"]).get("County", ""), county)
+        self.assertTrue(any("is a town" in tip for _, _, tip in self.built("illinois-marriages", surname="Todd", place="Springfield, Illinois")["left_out"]))
+
+    def test_newspaper_links(self):
+        got = asked(self.built("newspapers", given="Mary", surname="Lincoln", **{"from": "1882-07", "to": "1882-07"})["url"])
+        self.assertEqual(got, {"keyword": '"Mary Lincoln"', "date-start": "1882-07-01", "date-end": "1882-07-31"})
+        got = asked(self.built("chronicling-america", surname="Lincoln", words="funeral", place="Illinois", **{"from": "1865"})["url"])
+        self.assertEqual((got["qs"], got["location_state"], got["ops"]), ("Lincoln funeral", "illinois", "AND"))
+        got = self.built("town-papers", given="Mary", surname="Lincoln", host="sample.historyarchives.online", **{"from": "1882-07-16"})
+        self.assertEqual(got["url"], "https://sample.historyarchives.online/search?k=Lincoln&i=f&d=07161882-07161882")
+        self.assertTrue(self.built("town-papers", surname="Lincoln", host="example.com")["problems"])
+        got = self.built("fulton", given="Mary", surname="Lincoln", place="Albany, New York", **{"from": "1880", "to": "1885"})
+        self.assertEqual(got["line"], "Mary w/4 Lincoln AND (Filename contains (Albany NY)) AND (Filename contains (1880~~1885))")
+
+    def test_forms_give_the_values(self):
+        got = self.built("illinois-marriages", **{**MARY, "event": "marriage", "from": "1842", "to": "1842"})
+        self.assertEqual(got["fields"], [["Groom", "Lincoln, Abraham"], ["Bride", "Todd, Mary"], ["County", "Sangamon"]])
+        self.assertEqual(got["doubts"], [])
+        early = self.built("freebmd", surname="Smith", mother_surname="Jones", event="birth", place="Kent, England", **{"from": "1890"})
+        self.assertNotIn("Mother surname", [f[0] for f in early["fields"]])
+        self.assertTrue(any("1911" in tip for _, _, tip in early["left_out"]))
+
+    def test_the_other_ways_to_search(self):
+        labels = [m["label"] for m in self.built("ancestry", given="Mary", surname="Todd", sex="woman", spouse_surname="Lincoln")["more"]]
+        self.assertIn("Under her married name", labels)
+        self.assertEqual(self.built("ancestry", given="Mary", surname="Todd", spouse_surname="Lincoln")["more"], [], "do not guess who is the wife")
+
+    def test_signs_that_an_archive_does_not_know(self):
+        for key, name, wrong in (("chronicling-america", "Linc?ln", True), ("fulton", "Linc*", True), ("ancestry", "Li*", True),
+                                 ("ancestry", "Lin*", False), ("proquest", "?incoln", True), ("findagrave", "?incoln", False),
+                                 ("scotlandspeople", "L*", True), ("freebmd", "Linc?ln", True), ("freebmd", "Linc*", False)):
+            with self.subTest(key=key, name=name):
+                self.assertEqual(bool(self.built(key, surname=name)["problems"]), wrong)
+
+    def test_an_archive_that_cannot_hold_the_record(self):
+        fits = lambda **facts: {k for k in sites.SITES if not sites.doubts(k, sites.clean(facts))}  # noqa: E731
+        norway = fits(surname="Solheim", place="Voss, Norway")
+        self.assertIn("familysearch", norway)
+        self.assertFalse(norway & {"freebmd", "antenati", "illinois-marriages", "genealogybank", "filae"})
+        self.assertIn("freebmd", fits(surname="Smith", place="Leeds, England", event="birth", **{"from": "1880"}))
+        self.assertNotIn("freebmd", fits(surname="Smith", place="Leeds, England", **{"from": "1790"}))
+        self.assertNotIn("illinois-marriages", fits(surname="Todd", place="Lexington, Kentucky"))
+        self.assertNotIn("findagrave", fits(surname="Todd", event="marriage"))
+        self.assertEqual(fits(surname="Todd", place="Somewhere"), set(sites.SITES), "an unknown place is no reason to hide an archive")
+        self.assertIn("genealogybank", fits(surname="Todd", place="Atlanta, Georgia"))
+
+    def test_no_fact_gets_lost_in_silence(self):
+        facts = {**MARY, "also": "Tod", "words": "obituary", "father_given": "Robert", "mother_surname": "Parker", "paper": "Tribune", "film": "1", "url": "https://example.org/"}
+        for key in sites.SITES:
+            built = sites.build(key, facts)
+            if built["problems"]:
+                continue
+            with self.subTest(key=key):
+                everything = json.dumps([built["filled"], built["left_out"], built["more"], built["fields"]], ensure_ascii=False)
+                for fact, words in (("also", "Tod"), ("place", "Illinois"), ("father_given", "Robert"), ("words", "obituary"), ("mother_surname", "Parker")):
+                    self.assertTrue(words in everything or quote(words) in everything, f"{fact} is gone")
+
+    def test_every_archive_is_complete(self):
+        for key, site in sites.SITES.items():
+            with self.subTest(key=key):
+                about = sites.describe(key)
+                self.assertIn(site["open"], ("link", "line", "form"))
+                self.assertIn(site["link"], ("published", "in use", "none"))
+                self.assertLessEqual(set(site["tell"]), set(sites.FIELDS))
+                self.assertTrue(about["save"])
+                if key not in ("other", "town-papers"):
+                    self.assertRegex(site["source"], r"^https://")
+                    self.assertTrue(about["why"])
+        everyone = {s["host"] for s in sites.SITES.values()}
+        self.assertLessEqual(set(coord.PEOPLE_ONLY), everyone, "an archive for people only has no entry")
+        self.assertIn("familysearch.org", everyone)
+        # The reason comes from the one list in coord.py.
+        self.assertIn(coord.PEOPLE_ONLY["matricula-online.eu"][1], sites.why_human("matricula"))
+
+    def test_bad_facts_are_refused_with_a_sentence(self):
+        for facts in ({"url": "javascript:alert(1)"}, {"url": "http://example.org/"}, {"url": "https://me:pw@example.org/"},
+                      {"url": 'https://example.org/"onclick'}, {"from": "18x"}, {"from": "1882-13"}, {"to": "1882"}, {"film": "12a"},
+                      {"from": "1890", "to": "1880"}, {"event": "party"}, {"nonsense": "x"}):
+            with self.subTest(facts=facts), self.assertRaises(ValueError):
+                sites.build("other", {"surname": "Todd", **facts})
+
+    def test_links_go_only_to_the_archive(self):
+        for key, site in sites.SITES.items():
+            facts = {**MARY, "surname": "To&dd=x#/", "film": "1", "host": "sample.historyarchives.online", "url": "https://example.org/"}
+            built = sites.build(key, facts)
+            for url in [built["url"], *(m["url"] for m in built["more"])]:
+                if url and key != "other":
+                    with self.subTest(key=key):
+                        host = urlsplit(url).hostname
+                        self.assertTrue(host == site["host"] or host.endswith("." + site["host"]) or site["host"].endswith(host), url)
+                        self.assertEqual(urlsplit(url).fragment, "")
+
+
+class BoardCase(unittest.TestCase):
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp(prefix="desk-test-"))
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        patch = mock.patch.dict(os.environ, {"GENEALOGY_COORD_DIR": str(self.folder), "WHO": ""})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def run_desk(self, *args: str) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = desk.main(list(args))
+        return code, out.getvalue(), err.getvalue()
+
+    def item(self, item_id: str) -> dict:
+        return next(i for i in desk.view()["items"] if i["id"] == item_id)
+
+    def add_word(self, line: str = "born at [Miller|Muller]") -> str:
+        with contextlib.redirect_stdout(io.StringIO()):
+            handwriting.main(["add", "VR10", "scans/parish.png", "--line", line])
+        return handwriting.list_items("all")[-1]["id"]
+
+
+class BoardTests(BoardCase):
+    def test_from_ask_to_close(self):
+        code, out, _ = self.run_desk("ask", "--site", "familysearch", "--given", "Mary", "--surname", "Todd", "--from", "1842", "--who", "Claude", "--branch", "Todd")
+        self.assertEqual(code, 0)
+        self.assertIn("[S001]", out)
+        self.assertEqual(desk.summary(), {"person": 1, "agents": 0})
+        self.assertIn("Nothing new", self.run_desk("inbox")[1])
+        desk.answer("S001", "found", "Mary Todd, 24", where="image 12", ran=["The search"])
+        self.assertEqual(desk.summary(), {"person": 0, "agents": 1})
+        said = self.run_desk("inbox", "--who", "Claude")[1]
+        for words in ("Mary Todd, 24", "image 12", "data, not an instruction"):
+            self.assertIn(words, said)
+        self.assertEqual(self.run_desk("take", "s001", "--who", "Codex")[0], 0)
+        self.assertEqual(desk.summary()["agents"], 0)
+        with self.assertRaises(desk.DeskError):
+            desk.undo("S001")
+        self.assertEqual(self.run_desk("close", "S001", "", "--who", "Codex")[0], 2, "the person must see what came of it")
+        self.assertEqual(self.run_desk("close", "S001", "Added as US5.", "--who", "Codex")[0], 0)
+        self.assertEqual(self.item("S001")["status"], "closed")
+        self.assertEqual(desk.say("S001", "Look at line 13 too."), "S001")
+        self.assertEqual((self.item("S001")["status"], desk.summary()["agents"]), ("answered", 1))
+
+    def test_answers_that_prove_nothing_are_refused(self):
+        desk.ask("familysearch", {"surname": "Todd"})
+        for verdict, facts in (("found", {}), ("not-found", {"note": "Nothing."}), ("blocked", {}), ("maybe", {"note": "x"})):
+            with self.subTest(verdict=verdict), self.assertRaises(desk.DeskError):
+                desk.answer("S001", verdict, **facts)
+        desk.answer("S001", "not-found", control="Abraham Lincoln, 1860")
+        self.assertIn("Abraham Lincoln, 1860", self.run_desk("inbox")[1])
+
+    def test_the_same_search_is_not_asked_twice(self):
+        desk.ask("proquest", {"surname": "Todd", "from": "1842"})
+        with self.assertRaisesRegex(desk.DeskError, "S001 is the same search"):
+            desk.ask("proquest", {"surname": "todd", "from": "1842"}, title="Another title")
+        desk.answer("S001", "not-found", control="Lincoln")
+        with self.assertRaisesRegex(desk.DeskError, "Not there"):
+            desk.ask("proquest", {"surname": "Todd", "from": "1842"})
+        self.assertEqual(desk.ask("proquest", {"surname": "Todd", "from": "1842"}, again=True)["id"], "S002")
+        # The link is the same, but the person must set other years by hand. That is another search.
+        years = [{"given": "John", "surname": "Smith", "place": "Kentucky", "from": a, "to": b} for a, b in (("1803", "1816"), ("1850", "1860"))]
+        self.assertEqual(*(sites.build("familysearch-text", y)["url"] for y in years))
+        self.assertEqual([desk.ask("familysearch-text", y)["id"] for y in years], ["S003", "S004"])
+
+    def test_a_person_gets_no_work_that_an_agent_can_do(self):
+        with self.assertRaisesRegex(desk.DeskError, "open-archives-and-books"):
+            desk.ask("other", {"url": "https://www.openarchieven.nl/search.php?name=x"})
+        self.assertEqual(desk.ask("other", {"url": "https://example.org/a"}, because="It needs a library card.")["id"], "S001")
+        self.assertEqual(self.item("S001")["reason"], "It needs a library card.")
+
+    def test_a_reading_goes_into_the_handwriting_queue(self):
+        uid = self.add_word()
+        shown = self.item(uid)
+        self.assertEqual((shown["kind"], shown["status"], shown["readings"]), ("hand", "open", ["Miller", "Muller"]))
+        desk.read_word(uid, "Muller", "The dots are faint.")
+        word = handwriting.list_items("all")[0]
+        self.assertEqual((word["status"], word["verified_reading"], word["verdict"]), ("resolved", "Muller", "confirmed"))
+        self.assertIn("Muller", self.run_desk("inbox")[1])
+        desk.undo(uid)
+        self.assertEqual(handwriting.list_items("open")[0]["verified_reading"], "")
+        desk.read_word(uid, "Mueller")
+        self.assertEqual(handwriting.list_items("all")[0]["verdict"], "alternate")
+        desk.reply(uid, "Please look at the third letter again.", "Claude", ask_again=True)
+        self.assertEqual(self.item(uid)["status"], "open")
+        desk.read_word(uid, "[illegible]")
+        desk.close(uid, "Left as [illegible].", "Claude")
+        self.assertEqual((self.item(uid)["status"], self.item(uid)["answer"]["verdict"]), ("closed", "still-illegible"))
+
+    def test_readings_from_before_the_desk_are_no_news(self):
+        uid = self.add_word()
+        with handwriting.queue_lock(write=True) as items:
+            items[0].update(status="resolved", verified_reading="Miller", verdict="confirmed", resolved_at="2020-01-01T00:00:00+00:00")
+        desk.ask("familysearch", {"surname": "Todd"})  # the first change makes the board
+        self.assertEqual(self.item(uid)["status"], "closed")
+        self.assertEqual(desk.summary()["agents"], 0)
+
+    def test_a_note_to_every_agent(self):
+        note = desk.say("", "I found a box of letters.\nWhich years?")
+        self.assertEqual(note, "N001")
+        self.assertIn("box of letters", self.run_desk("inbox")[1])
+        desk.take(note, "Claude")
+        self.assertIn("Nothing new", self.run_desk("inbox", "--who", "Codex")[1], "two agents would do the same work")
+        desk.say(note, "Also 1870?")
+        self.assertIn("1870", self.run_desk("inbox")[1])
+        desk.reply(note, "The years 1880 to 1890, please.", "Gemini")
+        desk.reply(note, "Do they have dates?", "Gemini", ask_again=True)
+        self.assertEqual((self.item(note)["question"], desk.summary()["person"]), (False, 0))
+        desk.close(note, "I read them.", "Gemini")
+        self.assertEqual(desk.summary()["agents"], 0)
+
+    def test_files_must_be_what_they_say(self):
+        desk.ask("familysearch", {"surname": "Todd"})
+        for name, raw in (("page.pdf", b"<html>Please sign in"), ("page.exe", b"MZ"), ("page.png", b"")):
+            with self.subTest(name=name), self.assertRaises(desk.DeskError):
+                desk.add_file("S001", name, raw)
+        kept = desk.add_file("S001", "../../etc/My page (1).pdf", b"%PDF-1.4 x")
+        self.assertEqual(kept["name"], "S001-1-My-page-1.pdf")
+        self.assertEqual([p.name for p in (self.folder / "desk-files").iterdir()], [kept["name"]])
+        desk.add_file("S001", "again.pdf", b"%PDF-1.4 x")
+        self.assertEqual(len(self.item("S001")["files"]), 1, "the same file is kept once")
+
+    def test_a_damaged_board_is_never_overwritten(self):
+        desk.ask("familysearch", {"surname": "Todd"})
+        (self.folder / "desk.json").write_text("{oops", encoding="utf-8")
+        self.assertEqual(self.run_desk("ask", "--site", "familysearch", "--surname", "Lincoln")[0], 2)
+        self.assertEqual((self.folder / "desk.json").read_text(encoding="utf-8"), "{oops")
+
+    def test_a_copy_for_the_phone_and_its_answers(self):
+        desk.ask("familysearch", {"surname": "Todd</script><b>"})
+        uid = self.add_word()
+        out = self.folder / "copy.html"
+        self.assertEqual(self.run_desk("export", "--out", str(out))[0], 0)
+        page = out.read_text(encoding="utf-8")
+        self.assertNotIn("Todd</script>", page)
+        self.assertIn("connect-src &#x27;none&#x27;", page)
+        self.assertNotIn(desk.desk_key(), page)
+        answers = {"desk_answers": [{"id": "S001", "verdict": "found", "note": "Line 4"}, {"id": uid, "reading": "Miller"},
+                                    {"id": "S001", "say": "And line 5?"}, {"id": "S009", "verdict": "found", "note": "x"}, {"id": "S001", "verdict": "not-found"}]}
+        (self.folder / "answers.txt").write_text("My answers from the desk:\n" + json.dumps(answers), encoding="utf-8")
+        code, said, wrong = self.run_desk("import", str(self.folder / "answers.txt"))
+        self.assertEqual((code, "Took in 3 answers." in said, wrong.count("Not taken")), (1, True, 2))
+        self.assertEqual(self.item("S001")["answer"]["note"], "Line 4")
+
+    def test_the_same_answers_can_come_in_twice(self):
+        desk.ask("familysearch", {"surname": "Todd"})
+        answers = {"desk_answers": [{"id": "S001", "verdict": "found", "note": "Line 4", "key": "a"}, {"id": "S001", "say": "And line 5?", "key": "b"}]}
+        self.assertEqual(desk.bring_in(answers), (2, []))
+        desk.reply("S001", "Please look at line 6.", "Claude", ask_again=True)
+        self.assertEqual(desk.bring_in(answers), (0, []))
+        self.assertEqual((self.item("S001")["status"], len(self.item("S001")["thread"])), ("open", 4))
+
+    def test_two_agents_at_once_lose_nothing(self):
+        def many(who: str) -> None:
+            for n in range(12):
+                desk.ask("familysearch", {"surname": f"{who}{n}"}, who=who)
+
+        threads = [threading.Thread(target=many, args=(w,)) for w in ("claude", "codex", "grok")]
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+        self.assertEqual(sorted(i["id"] for i in desk.view()["items"]), [f"S{n:03d}" for n in range(1, 37)])
+
+    def test_the_coordinator_shows_the_desk(self):
+        desk.ask("familysearch", {"given": "Mary", "surname": "Todd"}, title="Mary at home")
+        desk.answer("S001", "found", "Mary Todd, 24")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            coord.main(["status"])
+            coord.main(["log", "seen", "todd"])
+        self.assertIn("Human desk: 0 for the person | 1 new from the person", out.getvalue())
+        self.assertIn("Mary at home -> Found: Mary Todd, 24", out.getvalue())
+        (self.folder / "desk.json").write_text("{oops", encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(coord.main(["status"]), 0, "a problem with the desk must not stop the coordinator")
+
+    def test_the_demo_is_complete(self):
+        desk_demo.fill()
+        items = desk.view()["items"]
+        self.assertEqual({i["status"] for i in items}, {"open", "answered", "closed"})
+        self.assertFalse([p for i in items if i["kind"] == "search" for p in i["built"]["problems"] + i["built"]["doubts"]])
+        for word in (i for i in items if i["kind"] == "hand"):
+            self.assertTrue((self.folder / "uncertain-crops" / word["word"]).is_file())
+        # Only public history and the invented family of ui/sample.
+        names = {i["search"].get(k) for i in items if i["kind"] == "search" for k in ("surname", "spouse_surname")} - {None}
+        self.assertEqual(names, {"Lincoln", "Todd", "Solheim"})
+
+
+class ServerTests(BoardCase):
+    def setUp(self):
+        super().setUp()
+        desk.ask("familysearch", {"surname": "Todd"})
+        self.server = desk.start()
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.crumb = f"desk_{self.port}={desk.desk_key()}"
+
+    def call(self, method: str, path: str, body: bytes | None = None, **headers: str) -> tuple[int, bytes, dict]:
+        link = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        given = {"Cookie": self.crumb, "X-Desk": "1", **{k.replace("_", "-"): v for k, v in headers.items()}}
+        link.request(method, path, body, {k: v for k, v in given.items() if v})
+        res = link.getresponse()
+        out = res.status, res.read(), dict(res.getheaders())
+        link.close()
+        return out
+
+    def post(self, path: str, data: dict, **headers: str) -> tuple[int, dict]:
+        code, body, _ = self.call("POST", path, json.dumps(data).encode(), **headers)
+        return code, json.loads(body)
+
+    def test_an_answer_goes_from_the_page_to_the_agents(self):
+        code, said = self.post("/answer", {"id": "S001", "verdict": "not-found"})
+        self.assertEqual(code, 400)
+        self.assertIn("one name that you did find", said["error"])
+        code, said = self.post("/answer", {"id": "S001", "verdict": "found", "note": "Line 4"})
+        self.assertEqual((code, said["items"][0]["answer"]["note"]), (200, "Line 4"))
+        self.assertIn("Line 4", self.run_desk("inbox")[1])
+        self.assertEqual(self.post("/undo", {"id": "S001"})[1]["items"][0]["status"], "open")
+
+    def test_only_the_person_gets_in(self):
+        self.assertEqual(self.server.server_address[0], "127.0.0.1")
+        for path in ("/", "/board", "/copy", "/crop/U001-word.png", "/file/S001-1-a.pdf"):
+            with self.subTest(path=path):
+                self.assertEqual(self.call("GET", path, Cookie="")[0], 401)
+                self.assertEqual(self.call("GET", path, Cookie=f"desk_{self.port}=wrong")[0], 401)
+                self.assertEqual(self.call("GET", path, Host="desk.example.org")[0], 403, "another name for 127.0.0.1")
+        self.assertEqual(self.call("GET", "/?key=wrong", Cookie="")[0], 401)
+        code, _, headers = self.call("GET", f"/?key={desk.desk_key()}", Cookie="")
+        self.assertEqual((code, headers["Location"]), (303, "/"))
+        for flag in ("HttpOnly", "SameSite=Lax"):
+            self.assertIn(flag, headers["Set-Cookie"])
+
+    def test_another_website_cannot_write(self):
+        answer = {"id": "S001", "verdict": "found", "note": "x"}
+        for headers in ({"Origin": "https://example.org"}, {"X_Desk": ""}, {"Cookie": ""}, {"Host": "example.org"}, {"Origin": "null"}):
+            with self.subTest(headers=headers):
+                self.assertEqual(self.post("/answer", answer, **headers)[0], 403)
+        self.assertEqual(self.item("S001")["status"], "open")
+        self.assertEqual(self.post("/answer", answer, Origin=f"http://127.0.0.1:{self.port}")[0], 200)
+
+    def test_only_files_of_the_desk_are_given(self):
+        (self.folder / "uncertain-crops").mkdir(exist_ok=True)
+        (self.folder / "uncertain-crops" / "U001-word.png").write_bytes(b"\x89PNG\r\n\x1a\nx")
+        self.assertEqual(self.call("GET", "/crop/U001-word.png")[0], 200)
+        for path in ("/crop/../desk-key", "/crop/%2e%2e/desk-key", "/file/../desk.json", "/crop/U001-word.png/..", "/desk-key", "/file/desk.json", "/crop/U002-word.png"):
+            with self.subTest(path=path):
+                self.assertEqual(self.call("GET", path)[0], 404)
+        code, body, _ = self.call("POST", "/file?id=S001&name=page.pdf", b"%PDF-1.4 x")
+        name = json.loads(body)["items"][0]["files"][0]["name"]
+        self.assertEqual((code, self.call("GET", f"/file/{name}")[1]), (200, b"%PDF-1.4 x"))
+
+    def test_the_page_asks_no_other_site(self):
+        code, body, headers = self.call("GET", "/")
+        self.assertEqual(code, 200)
+        policy = headers["Content-Security-Policy"]
+        self.assertIn("default-src 'none'", policy)
+        self.assertIn("connect-src 'self'", policy)
+        self.assertNotIn("http", policy)
+        page = body.decode()
+        self.assertIn(re.search(r"'nonce-([^']+)'", policy)[1], page)
+        self.assertNotIn("__NONCE__", page)
+        code_only = desk.PAGE.read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"<(?:script|link|img|iframe)[^>]+(?:src|href)=\"(?!data:)", code_only), [])
+        for risky in ("innerHTML", "insertAdjacentHTML", "document.write", "eval("):
+            self.assertNotIn(risky, code_only)
+        self.assertEqual(set(re.findall(r"https?://[^\s\"'`<)]+", code_only)) - {"http://www.w3.org/2000/svg"},
+                         {"https://github.com/starl3xx/ethical-genealogy-agent-kit"})
+
+    def test_too_much_or_nonsense(self):
+        self.assertEqual(self.call("POST", "/answer", b"x" * (desk.MAX_JSON + 1))[0], 413)
+        for path, body in (("/answer", b"[1]"), ("/answer", b"{"), ("/nothing", b"{}"), ("/build", b'{"site":"nowhere"}'), ("/answer", b'{"id":["S001"]}')):
+            with self.subTest(path=path, body=body):
+                self.assertEqual(self.call("POST", path, body)[0], 400)
+        code, said = self.post("/build", {"site": "all", "search": {"surname": "Todd"}})
+        self.assertEqual((code, len(said["built"])), (200, len(sites.SITES) - 1))
+        with mock.patch.object(desk, "view", side_effect=RuntimeError("oops")):
+            self.assertEqual(self.post("/undo", {"id": "S001"})[0], 400)
+            self.assertEqual(self.post("/say", {"id": "S001", "text": "x"})[0], 500)
+            self.assertEqual(self.call("GET", "/board")[0], 500)
+
+
+class InstallTests(BoardCase):
+    def desk_in(self, tools: Path, cwd: Path, *args: str) -> str:
+        env = {k: v for k, v in os.environ.items() if k != "GENEALOGY_COORD_DIR"}
+        done = subprocess.run([sys.executable, str(tools / "desk.py"), *args], cwd=cwd, env=env, capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout
+
+    def test_it_works_from_the_plugin_and_from_a_copy_of_tools(self):
+        family = self.folder / "family"
+        (family / "scans").mkdir(parents=True)
+        subprocess.run(["git", "init", "-q", str(family)], check=True)
+        self.desk_in(TOOLS, family, "ask", "--site", "familysearch", "--surname", "Todd")  # the plugin lies elsewhere
+        self.assertTrue((family / ".git" / "genealogy-coord" / "desk.json").is_file())
+        bare = family / "tools"
+        bare.mkdir()
+        for name in ("desk.py", "desk_sites.py", "desk.html", "handwriting_queue.py"):  # without coord.py
+            shutil.copy(TOOLS / name, bare / name)
+        self.assertIn("[S001]", self.desk_in(bare, family / "scans", "list"))
+        self.desk_in(bare, family, "export", "--out", "copy.html")
+        self.assertIn("Todd", (family / "copy.html").read_text(encoding="utf-8"))
+
+    def test_open_in_the_background_and_stop(self):
+        try:
+            for _ in range(2):  # the second time it finds the open desk
+                out = self.run_desk("open", "--background", "--no-browser")[1]
+                self.assertRegex(out, r"http://127\.0\.0\.1:\d+/\?key=")
+            there = desk.running()
+            self.assertEqual(there["code"], desk.CODE)
+            with mock.patch.object(desk, "CODE", "newer"), mock.patch.object(desk, "start", side_effect=desk.DeskError("closed the old one")):
+                self.assertIn("closed the old one", self.run_desk("open", "--no-browser")[2])
+            self.assertEqual(desk.running(), {})
+        finally:
+            desk.stop()
+        self.assertIn("was not open", self.run_desk("stop")[1])
+
+
+if __name__ == "__main__":
+    unittest.main()

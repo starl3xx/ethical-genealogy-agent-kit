@@ -4,10 +4,12 @@ Usage:
   python3 docs/assets/make_screens.py guardrails            [--out DIR] [--png]
   python3 docs/assets/make_screens.py review-sheet SCAN.jpg [--out DIR] [--png]
   python3 docs/assets/make_screens.py ui                    [--out DIR] [--png]
+  python3 docs/assets/make_screens.py desk                  [--out DIR] [--png]
 
 `guardrails` runs tools/coord.py in a throwaway Git repository and draws what it
 printed. `review-sheet` does the same with tools/handwriting_queue.py. `ui` draws
-four pictures with the modules and the public examples of ui/. Nothing on the
+four pictures with the modules and the public examples of ui/. `desk` draws two
+pages of tools/desk.py with the made-up work of its demo. Nothing on the
 pictures is typed by hand, so run this again after a change to one of them.
 `--png` also writes PNG files, for places that do not take WebP.
 
@@ -158,6 +160,30 @@ def shoot(page: str, name: str, size: tuple[int, int], out: Path, png: bool) -> 
             picture(src.as_uri(), f"{name}-{theme}", size, out, png)
 
 
+def shoot_desk(root: Path, out: Path, png: bool) -> None:
+    os.environ["GENEALOGY_COORD_DIR"] = str(root)
+    sys.path.insert(0, str(TOOLS))
+    import desk
+    import desk_demo
+
+    desk_demo.fill()
+
+    class Themed(desk.Desk):
+        key, theme = desk.desk_key(), b"light"
+
+        def send(self, code: int, body: bytes, kind: str, **extra: str) -> None:
+            super().send(code, body.replace(b"color-scheme: light dark", b"color-scheme: " + Themed.theme), kind, **extra)
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Themed) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        for theme in ("light", "dark"):
+            Themed.theme = theme.encode()
+            for name, page, size in (("desk-searches", "searches/S002", (1080, 940)), ("desk-handwriting", "handwriting/U001", (1080, 900))):
+                picture(f"http://127.0.0.1:{server.server_port}/?key={Themed.key}#/{page}", f"{name}-{theme}", size, out, png,
+                        "--force-prefers-reduced-motion")
+        server.shutdown()
+
+
 def guardrails(root: Path) -> str:
     shutil.copytree(TOOLS, root / "tools", ignore=shutil.ignore_patterns("__pycache__"))
     subprocess.run(["git", "init", "-q", "-b", "research/dinkel", "."], cwd=root, check=True)
@@ -189,7 +215,7 @@ def review_sheet(root: Path, scan: str) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("picture", choices=["guardrails", "review-sheet", "ui"])
+    ap.add_argument("picture", choices=["guardrails", "review-sheet", "ui", "desk"])
     ap.add_argument("scan", nargs="?")
     ap.add_argument("--out", type=Path, default=HERE)
     ap.add_argument("--png", action="store_true")
@@ -201,6 +227,8 @@ def main() -> None:
             shoot_ui(name, args.out.resolve(), args.png)
         return
     with tempfile.TemporaryDirectory() as tmp:
+        if args.picture == "desk":
+            return shoot_desk(Path(tmp), args.out.resolve(), args.png)
         if args.picture == "guardrails":
             page, size = guardrails(Path(tmp)), (960, 640)
         elif args.scan:

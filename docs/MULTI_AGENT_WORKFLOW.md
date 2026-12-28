@@ -17,6 +17,8 @@ your-genealogy-repo/                  <-- primary checkout stays clean on `main`
 │       ├── blind.json                <-- cross-provider blind verification queue
 │       ├── dead-ends.json            <-- verified dead ends (positive control required)
 │       ├── tactics.json              <-- newly discovered archive tips
+│       ├── desk.json                 <-- the human desk: searches for a person, with the answers
+│       ├── uncertain-handwriting.json <-- words that a person must read
 │       └── research-log/
 │           ├── searches.jsonl        <-- every search run (deduped via `log seen`)
 │           ├── pages.jsonl           <-- every scan/page actually read (`log read`)
@@ -67,7 +69,26 @@ python3 tools/coord.py turn run archive.org --gap 5 -- curl -sSL "https://archiv
   ```
   After 2 refusals, the host automatically locks across all worktrees so no sibling agent wastes retries.
 
-### 5. Log every search, read page, and verified dead end
+### 5. Give a person what only a person may do
+FamilySearch and ten more archives do not permit programs, and other sites need a login. Those searches go on the **human desk**, one page that the person opens with `python3 tools/desk.py open`:
+```bash
+# The desk makes the link or the search line that this archive understands, and says what it cannot hold
+python3 tools/desk.py ask --site proquest --given John --surname Smith --also "Smyth" \
+  --event death --from 1885-03-02 --to 1885-03-09 --title "Death notice of John Smith" \
+  --why "It should name his parents." --branch "Smith" --who claude-worker
+
+python3 tools/desk.py inbox --who claude-worker     # what the person found, and what they ask
+python3 tools/desk.py take S001 --who claude-worker
+python3 tools/desk.py close S001 "Added as source IA15. His mother was a Miller." --who claude-worker
+```
+- `desk.py sites` lists the archives, and how each one reads `?`, `*`, spellings, dates and places. `desk.py build` takes the same facts and shows the search without putting it on the list.
+- The same search cannot go on the list twice. `coord.py log seen` also looks through the desk.
+- “Not there” needs a control from the person too: one name that the same search does find.
+- Hard-to-read words from `coord.py uncertain add` are on the same page. The person sees the word, the whole line and every reading with equal weight. The verdict goes back into the queue.
+- `coord.py status` shows how many answers wait. `desk.py wait S001` returns as soon as the person answers.
+- Everything stays in `<git-common-dir>/genealogy-coord/`. The page listens only on this computer (127.0.0.1), needs a key, and asks no other site for anything.
+
+### 6. Log every search, read page, and verified dead end
 ```bash
 # Positive result
 python3 tools/coord.py log search "1880 US Census" "Dubuque, IA" "Smith" --result found --note "ED 171 sheet 12A"
@@ -86,7 +107,7 @@ python3 tools/coord.py dead-end "Smith" "John Smith (b. 1835 Ohio, Dubuque Ward 
   --summary "Distinct household with different birthplace and spouse."
 ```
 
-### 6. Cross-Provider Blind Verification for Difficult Handwriting
+### 7. Cross-Provider Blind Verification for Difficult Handwriting
 When a load-bearing link rests on one faint, cursive, or early-modern scan:
 ```bash
 # 1. Queue the scan for independent review
@@ -103,7 +124,7 @@ python3 tools/coord.py blind-resolve B001 --reviewer gemini-reviewer --verdict a
   --notes "Independent reading matches surname and birthplace."
 ```
 
-### 7. Pre-merge verification & sequential Coordinator integration
+### 8. Pre-merge verification & sequential Coordinator integration
 Before pushing a research branch:
 ```bash
 python3 tools/coord.py check --strict-branch

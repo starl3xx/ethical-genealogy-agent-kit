@@ -31,7 +31,7 @@ Official marketplace updates are reviewed by hand. After Grok publishes a revisi
 
 ## Test task
 
-Ask Grok:
+Say “Open my human desk” to see the page for searches and handwriting that only a person may do. Or ask Grok:
 
 ```text
 Use the Ethical Genealogy Agent Kit. Show coordinator status if tools/coord.py is present, otherwise explain how to install the kit into a family repository. Do not query FamilySearch.
