@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Places</title>
+<link rel="stylesheet" href="../core/theme.css">
+<link rel="stylesheet" href="map.css">
+<link rel="stylesheet" href="../sample/demo.css">
+<style>
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; }
+  #map { height: 520px; border: 1px solid var(--kit-line); border-radius: 14px; }
+  .minis { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+  .minis figure { margin: 0; }
+  .minis .kit-map { height: 170px; border: 1px solid var(--kit-line); border-radius: 12px; }
+  .minis figcaption { margin-top: 6px; font-size: 14px; }
+  @media (max-width: 760px) { .split { grid-template-columns: minmax(0, 1fr); } #map { height: 380px; } }
+</style>
+<main>
+  <h1>Places</h1>
+  <p>Every place of one family, without a map service: no address leaves this page. Choose a pin to open the page of that place. This family is invented.</p>
+  <div class="controls" id="list" role="group" aria-label="Places"></div>
+  <div class="split"><div id="map"></div><div class="panel" id="page" aria-live="polite"></div></div>
+  <p class="soft" style="margin-top:12px">A solid pin is an exact place. A dashed pin marks a district. Drag to move. To zoom, click the map and turn the wheel, or pinch. Outlines: Natural Earth, public domain. The borders are today’s borders.</p>
+  <h2>Small maps for a profile</h2>
+  <div class="minis" id="minis"></div>
+</main>
+<script type="module" src="../sample/demo.js"></script>
+<script type="module">
+  import { esc, load } from '../core/dom.js';
+  import { PlaceMap } from './map.js';
+  import { placePage, placesOf } from './places.js';
+  const $ = id => document.getElementById(id);
+  const [world, index, { people }, { spots }] = await Promise.all(['world.json', 'counties/index.json', '../sample/family.json', '../sample/places.json'].map(load));
+  const { places } = placesOf(people, spots);
+  const show = place => {
+    map.select(place.id);
+    $('page').innerHTML = placePage(place);
+    document.querySelectorAll('#list button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === place.id));
+  };
+  const map = new PlaceMap($('map'), { world, counties: { index, load: code => load(`counties/${code}.json`) }, label: 'Map of the places', onPick: show });
+  map.setPlaces(places);
+  map.fitPlaces(places, { home: true, ms: 0 });
+  $('list').innerHTML = places.map(p => `<button type="button" data-id="${p.id}" aria-pressed="false">${esc(p.name)}</button>`).join('');
+  $('list').addEventListener('click', e => {
+    const place = places.find(p => p.id === e.target.dataset?.id);
+    if (place) { show(place); map.fit([place.lon - 4, place.lat - 2.4, place.lon + 4, place.lat + 2.4]); }
+  });
+  show(places[0]);
+  for (const n of [6, 14, 2]) {
+    const person = people.find(p => p.n === n), own = placesOf([person], spots).places, figure = document.createElement('figure');
+    figure.innerHTML = `<div></div><figcaption><strong>${esc(person.name)}</strong> ${esc(person.born.place)} → ${esc(person.died.place)}</figcaption>`;
+    $('minis').append(figure);
+    const mini = new PlaceMap(figure.firstChild, { world, still: true, label: `${person.name}: ${own.map(p => p.name).join(', ')}` });
+    mini.setPlaces(own.map(p => ({ ...p, count: 1 })));
+    mini.fitPlaces(own, { ms: 0, most: 60 });
+  }
+  document.documentElement.dataset.ready = '';
+</script>

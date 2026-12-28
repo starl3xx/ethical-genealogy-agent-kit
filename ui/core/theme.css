@@ -24,6 +24,11 @@
   --kit-star: light-dark(#8b5a14, #dcaa57);
   --kit-star-ink: light-dark(#fff8ea, #20180a);
 
+  --kit-sea: light-dark(#d9e4e6, #0c1417);
+  --kit-land: light-dark(#fbf9f1, #1d2926);
+  --kit-coast: light-dark(#8fa5a6, #4c625f);
+  --kit-border: light-dark(#b9b29d, #51605a);
+
   --kit-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   --kit-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
 }

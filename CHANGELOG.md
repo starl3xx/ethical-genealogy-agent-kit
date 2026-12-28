@@ -1,5 +1,10 @@
 # Changelog
 
+## UI engine, part 2 — 2026-12-28
+
+- `ui/maps/`: a map of all places of a family, a page for each place, and small maps for a profile. The outlines come from Natural Earth and are part of the kit, so the page needs no map service. County lines load only when the reader is close.
+- `ui/routes/`: journeys with dated stops and sources. Only `"trip": "recorded"` gets a solid line. The example is Abraham Lincoln: his moves from 1809 to 1837, and his train to Washington in 1861.
+
 ## UI engine, part 1 — 2026-12-28
 
 - New optional folder [`ui/`](ui/README.md) for showing a family on your own web page: medallions for birth country, crossing and war service, and a fan chart and a tree with six color modes. Only `confirmed` gets a solid ring. The code has no dependency, no build step and no network requests of its own, and the demo family is invented. The plugin and the command-line tools do not use this folder, so the plugin version stays the same.

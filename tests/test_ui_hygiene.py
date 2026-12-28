@@ -4,6 +4,8 @@ A list of forbidden family names would itself publish those names. So this test 
 round: it lists what is allowed. To add a sample person, place or file, add it here in the same change.
 """
 
+import hashlib
+import importlib.util
 import json
 import re
 import unittest
@@ -23,6 +25,20 @@ PLACES = {
     "Milwaukee, Wisconsin", "Voss, Norway", "Hardanger, Norway", "Freiburg, Germany", "Offenburg, Germany",
     "Kintail, Scotland", "Lochalsh, Scotland", "Pictou, Nova Scotia", "Bergen", "Bremen", "Greenock", "New York", "Pictou",
 }
+# Abraham Lincoln (1809–1865), from pages of the National Park Service. The addresses are in the file.
+LINCOLN_STOPS = {
+    "Sinking Spring Farm, Kentucky", "Knob Creek Farm, Kentucky", "Little Pigeon Creek, Indiana", "Macon County, Illinois",
+    "New Salem, Illinois", "Springfield, Illinois", "Indianapolis, Indiana", "Cincinnati, Ohio", "Columbus, Ohio",
+    "Pittsburgh, Pennsylvania", "Cleveland, Ohio", "Westfield, New York", "Buffalo, New York", "Albany, New York",
+    "New York City", "Trenton, New Jersey", "Philadelphia, Pennsylvania", "Harrisburg, Pennsylvania", "Baltimore, Maryland",
+    "Washington, D.C.",
+}
+# Every word with a capital letter that a note, a title or a description may use.
+LINCOLN_WORDS = set("""
+    A Abraham Albany At Baltimore Bedell Born Buffalo Chronology Cincinnati Cleveland Columbus Decatur Depot Gentryville Grace Great
+    Hall Harrisburg He Here Hodgenville Horses Hudson Inaugural Independence Indianapolis Journey Lincoln National New Ohio Park
+    Philadelphia Pittsburgh Plot Service Springfield Station Street The Trenton Two Washington Western Westfield York
+""".split())
 SERVICE = {
     "World War I", "Civil War", "Baden Revolution", "Napoleonic Wars", "Revolutionary War",
     "Army Nurse Corps", "an invented Wisconsin regiment", "Nordlys",
@@ -39,8 +55,19 @@ SHAPES = {
     "date": r"(about )?(\d{1,2} [A-Z][a-z]{2} )?1[5-9]\d\d", "when": r"(about )?1[5-9]\d\d(–1[5-9]\d\d)?",
     "evidence": r"record|reported|family|lead", "status": r"confirmed|inferred|tentative|probable",
 }
-DATA_FILES = {"package.json", "fan/schema.json", "medallions/schema.json", "sample/family.json"}
-CODE = {".js", ".css", ".html", ".md"}
+DATA_FILES = {
+    "package.json", "fan/schema.json", "medallions/schema.json", "maps/schema.json", "routes/schema.json",
+    "sample/family.json", "sample/places.json", "sample/lincoln.json",
+}
+# Made by ui/maps/build_geography.py from Natural Earth. After a rebuild, put the new hash here.
+GEOGRAPHY = {
+    "maps/world.json": "34fd1dba2b20cbf3ee614adc42f8b4108054b468558bc5321a037e85c6f11c98",
+    "maps/counties/IL.json": "73623d39cb58663ea98be5614e095d373c113db99dca8829863d1228433e0f50",
+    "maps/counties/IN.json": "0a3ce8c248717b8a5509852983233122c3f038aa29d0c31972ec71b9042378aa",
+    "maps/counties/KY.json": "794dbdb1b810231716330a42045d4d1cbad628c5499d0c00971887ef968d1df1",
+    "maps/counties/index.json": "9b7ac7f04d47b4a8b761f770e16f95298b2c0c154ff8e1fee98dee72e31e8e2b",
+}
+CODE = {".js", ".css", ".html", ".md", ".py", ".pyc"}
 
 
 def leaves(value, key=""):
@@ -53,6 +80,10 @@ def leaves(value, key=""):
             yield from leaves(child, key)
     else:
         yield key, value
+
+
+def read(name):
+    return json.loads((UI / name).read_text(encoding="utf-8"))
 
 
 def faults(value, schema, where="$", base=None):
@@ -74,6 +105,8 @@ def faults(value, schema, where="$", base=None):
         found.append(f"{where}: {value!r} has the wrong form")
     if "minimum" in schema and value < schema["minimum"]:
         found.append(f"{where}: {value} is too small")
+    if "maximum" in schema and value > schema["maximum"]:
+        found.append(f"{where}: {value} is too large")
     if isinstance(value, dict):
         found += [f"{where}: {name} is missing" for name in schema.get("required", []) if name not in value]
         for name, child in value.items():
@@ -87,11 +120,13 @@ def faults(value, schema, where="$", base=None):
 
 class UiHygieneTests(unittest.TestCase):
     def setUp(self):
-        self.family = json.loads((UI / "sample/family.json").read_text(encoding="utf-8"))
+        self.family = read("sample/family.json")
 
     def test_every_data_file_and_picture_is_on_the_list(self):
         found = {p.relative_to(UI).as_posix() for p in UI.rglob("*") if p.is_file() and p.suffix not in CODE and p.name != ".DS_Store"}
-        self.assertEqual(found, DATA_FILES)
+        self.assertEqual(found, DATA_FILES | GEOGRAPHY.keys())
+        for name, digest in GEOGRAPHY.items():
+            self.assertEqual(hashlib.sha256((UI / name).read_bytes()).hexdigest(), digest, name)
 
     def test_sample_family_holds_only_listed_names_and_places(self):
         for key, value in leaves(self.family):
@@ -108,11 +143,37 @@ class UiHygieneTests(unittest.TestCase):
             self.assertLess(int(person["born"]["date"][-4:]), 1900, person["name"])
 
     def test_sample_family_follows_the_schema(self):
-        schema = json.loads((UI / "fan/schema.json").read_text(encoding="utf-8"))
+        schema = read("fan/schema.json")
         self.assertEqual(faults(self.family, schema), [])
         self.family["people"][1]["crossing"]["status"] = "proved"
         self.family["people"][2]["nickname"] = "x"
         self.assertEqual(len(faults(self.family, schema)), 2, "the check itself must notice a fault")
+
+    def test_sample_places_and_journeys_are_public(self):
+        places, lincoln = read("sample/places.json"), read("sample/lincoln.json")
+        self.assertEqual(faults(places, read("maps/schema.json")), [])
+        self.assertEqual(faults(lincoln, read("routes/schema.json")), [])
+        self.assertLessEqual(set(places["spots"]), PLACES)
+        for source in lincoln["sources"].values():
+            self.assertRegex(source["url"], r"^https://www\.nps\.gov/")
+        for route in lincoln["routes"]:
+            for stop in route["stops"]:
+                self.assertIn(stop["name"], LINCOLN_STOPS)
+        for key, value in leaves(lincoln):
+            if key in {"note", "title", "about"}:
+                self.assertLessEqual(set(re.findall(r"\b[A-Z][A-Za-z]*", value)), LINCOLN_WORDS, value)
+
+    def test_geography_script_keeps_each_border_once(self):
+        spec = importlib.util.spec_from_file_location("build_geography", UI / "maps/build_geography.py")
+        geo = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(geo)
+        left, right = [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]], [[1, 0], [2, 0], [2, 1], [1, 1], [1, 0]]
+        lines = geo.shared_lines([left, right], 10)
+        steps = [frozenset(pair) for line in lines for pair in zip(line, line[1:])]
+        self.assertEqual((len(steps), len(set(steps))), (7, 7), "two squares have seven sides, not eight")
+        self.assertEqual(len(geo.shared_lines([left], 10)[0]), 5, "an island is a closed line")
+        self.assertEqual(geo.pack([[1, 2], [1.5, 2], [1.5, 2]], 10), [10, 20, 5, 0])
+        self.assertEqual(geo.simplify([[0, 0], [1, .001], [2, 0], [2, 2]], .01), [[0, 0], [2, 0], [2, 2]])
 
     def test_modules_make_no_request_of_their_own(self):
         for path in sorted(p for p in UI.rglob("*") if p.suffix in {".js", ".css", ".html"}):

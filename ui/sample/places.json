@@ -1,0 +1,13 @@
+{
+  "about": "Where the places of the sample family are. A place that is a whole district, not one spot, is approximate.",
+  "spots": {
+    "Milwaukee, Wisconsin": {"id": "milwaukee", "lon": -87.95, "lat": 43.05, "status": "confirmed"},
+    "Voss, Norway": {"id": "voss", "lon": 6.415, "lat": 60.629, "status": "confirmed"},
+    "Hardanger, Norway": {"id": "hardanger", "lon": 6.5, "lat": 60.333, "status": "approximate"},
+    "Freiburg, Germany": {"id": "freiburg", "lon": 7.85, "lat": 47.995, "status": "confirmed"},
+    "Offenburg, Germany": {"id": "offenburg", "lon": 7.933, "lat": 48.467, "status": "confirmed"},
+    "Kintail, Scotland": {"id": "kintail", "lon": -5.352, "lat": 57.206, "status": "approximate"},
+    "Lochalsh, Scotland": {"id": "lochalsh", "lon": -5.72, "lat": 57.28, "status": "approximate"},
+    "Pictou, Nova Scotia": {"id": "pictou", "lon": -62.712, "lat": 45.681, "status": "confirmed"}
+  }
+}

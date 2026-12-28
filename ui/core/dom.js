@@ -4,6 +4,9 @@ const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '
 /** Make text safe inside HTML and inside a quoted attribute. */
 export const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ENTITIES[c]);
 
+/** An address from a data file, only if it is a web page. Anything else, such as javascript:, gives ''. */
+export const webPage = url => ['http://', 'https://'].some(head => String(url ?? '').toLowerCase().startsWith(head)) ? String(url) : '';
+
 /** True when the reader asked the system for less motion. */
 export const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 

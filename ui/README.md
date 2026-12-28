@@ -6,8 +6,10 @@ Small pieces for showing a family on your own web page. Nothing else in this kit
 | --- | --- |
 | [`medallions/`](medallions/) | A flag for the birth country, a ship for a crossing, and a star for war service. Two or three share one capsule. |
 | [`fan/`](fan/) | A fan chart and a tree of the same family, with six ways to color them: family line, evidence, birth region, number of records, ocean crossing, and war service. |
-| [`core/`](core/) | The shared colors, and a small `Family` class for ancestor numbers. |
-| [`sample/`](sample/) | An invented family for the demo pages. |
+| [`maps/`](maps/) | A map of all places of a family, with a page for each place and small maps for a profile. It needs no map service. |
+| [`routes/`](routes/) | Journeys on that map, with dated stops and sources. A solid line is a recorded trip, and a dashed line is a reconstructed one. |
+| [`core/`](core/) | The shared colors, drag and zoom, and a small `Family` class for ancestor numbers. |
+| [`sample/`](sample/) | An invented family for the demo pages, and two journeys of Abraham Lincoln from pages of the National Park Service. |
 
 The code is plain JavaScript modules and CSS. There is no build step and no dependency, and the modules load only the files that you give them.
 
@@ -17,23 +19,25 @@ The code is plain JavaScript modules and CSS. There is no build step and no depe
 python3 -m http.server 8000 -d ui
 ```
 
-Then open <http://localhost:8000/medallions/demo.html> or <http://localhost:8000/fan/demo.html>. A page opened directly from the disk stays empty, because browsers do not load modules that way.
+Then open <http://localhost:8000/medallions/demo.html>. The menu at the top leads to the other pages. A page opened directly from the disk stays empty, because browsers do not load modules that way.
 
 ## Solid means proved
 
-This rule is the same in every piece. Only `"status": "confirmed"` gets a solid ring or a solid line. Every other status is dashed, and so is a status that is missing or misspelled. A guess can never look like proof by accident.
+This rule is the same in every piece. Only `"status": "confirmed"` gets a solid ring or pin, and only `"trip": "recorded"` gets a solid line. Every other status is dashed, and so is a status that is missing or misspelled. A guess can never look like proof by accident.
 
 | Field | Allowed status |
 | --- | --- |
 | `origin` | `confirmed`, `inferred` |
 | `crossing` | `confirmed`, `tentative` |
 | `service` | `confirmed`, `probable` |
+| a place | `confirmed`, `approximate` |
+| `trip` between two stops | `recorded`, `reconstructed` |
 
 For the link between a person and their child, use `evidence`: `record`, `reported`, `family`, or `lead`. A `lead` gets a dashed edge, and so does a person without a known grade.
 
 ## Use your own family
 
-Copy `core/` and the folders that you want. `fan/` also needs `medallions/`. Then make a file like [`sample/family.json`](sample/family.json):
+Copy `core/` and the folders that you want. `fan/` also needs `medallions/`, and `routes/` also needs `maps/`. Then make a file like [`sample/family.json`](sample/family.json):
 
 ```json
 {
@@ -67,6 +71,36 @@ Copy `core/` and the folders that you want. `fan/` also needs `medallions/`. The
 ```
 
 Every color is a `--kit-…` token in [`core/theme.css`](core/theme.css). Set a token again in your own CSS to change it. The theme follows the reader's system, and `data-theme="light"` or `data-theme="dark"` on `<html>` fixes it.
+
+## Places and journeys
+
+```html
+<link rel="stylesheet" href="core/theme.css">
+<link rel="stylesheet" href="maps/map.css">
+<div id="map" style="height: 480px"></div>
+<script type="module">
+  import { load } from './core/dom.js';
+  import { PlaceMap } from './maps/map.js';
+  import { Journey } from './routes/routes.js';
+
+  const world = await load('maps/world.json');
+  const map = new PlaceMap(document.getElementById('map'), { world });
+  new Journey(map, {
+    stops: [
+      { name: 'Bergen', lon: 5.33, lat: 60.39, when: 'May 1889' },
+      { name: 'New York', lon: -74.01, lat: 40.71, when: 'June 1889', trip: 'recorded' }
+    ]
+  }).go(null);
+</script>
+```
+
+`placesOf(people, spots)` in [`maps/places.js`](maps/places.js) turns a family file into pins. `spots` says where each place is, as in [`sample/places.json`](sample/places.json). A place without a spot comes back in `missing`, so that nobody disappears from the map unseen.
+
+- **No map service.** The outlines are files in this folder, so no company learns which villages your readers look at.
+- **Between two stops, the curve shows the order, not the road.** Add `via` points only when you know the path.
+- **The borders are today's borders.** A village can have belonged to another country when your family lived there.
+- **County lines** load when the reader comes close to a state. This folder has Illinois, Indiana and Kentucky. For more: `python3 ui/maps/build_geography.py --counties IA WI`, or `--counties all`.
+- **On a small map or a phone,** close pins merge into one pin with a number. A click on it zooms in.
 
 ## Keep living people out
 
