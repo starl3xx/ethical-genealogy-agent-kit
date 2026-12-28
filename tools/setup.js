@@ -111,7 +111,7 @@ function meBox() {
   return h("div.me", {}, h("div.pair", {}, input("first", "First name", { fill: "given-name" }), input("last", "Last name", { fill: "family-name" })),
     h("div.pair", {}, input("email", "Email", { fill: "email", mode: "email", hint: "you@example.com" }),
       h("label.field", {}, h("b", {}, "What do you use it for?"), h("select", { id: "me-use", onchange: (e) => { U.me.use = e.target.value; store.set("me", U.me); draw(); } }, USES.map((u) => h("option", { value: u, selected: (U.me.use || PLAIN) === u }, u))))),
-    h("p.small.soft", {}, "This fills in the forms below. It stays in this browser: your agents cannot see it, and nothing is sent before you press a button."));
+    h("p.small.soft", {}, "The emails and answers below use this. It stays in this browser: your agents cannot see it, and nothing is sent before you press a button."));
 }
 function askPart(k) {
   const url = k.how === "post" ? k.url + encodeURIComponent(U.me.email || "").replace(/'/g, "%27") : k.url, ready = goodMail();

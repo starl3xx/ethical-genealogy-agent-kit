@@ -71,7 +71,7 @@ To look around first, with made-up work: `python3 ethical-genealogy-agent-kit/to
 
 ### Free archive keys
 
-Much works without a key: Sanborn maps, the text of old American newspapers, the catalog of the Library of Congress, Open Archives, Delpher and more. With a key, an archive lets your agents search more. The setup page fills in the form or the email for each one, and you send it yourself.
+Much works without a key: Sanborn maps, the text of old American newspapers, the catalog of the Library of Congress, Open Archives, Delpher and more. With a key, an archive lets your agents search more. The setup page writes the email, or gives you each answer to copy into the form. You send it yourself.
 
 | Archive | What you get | Get the key |
 | --- | --- | --- |
