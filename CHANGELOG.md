@@ -1,5 +1,9 @@
 # Changelog
 
+## Archive playbook — 2026-12-28
+
+- Two tips for the National Archives catalog, both tried on the day: small page pictures and one-file PDFs of the census films of 1850 to 1870, and the Civil War draft lists.
+
 ## UI engine, part 4 — 2026-12-28
 
 - `ui/scans/`: any scan as a map. Pins and journeys work on a picture that has no straight degrees, such as a drawing of a town. A line compares two pictures of the same place. The examples show Springfield, Illinois: a view of 1867 with Lincoln's last days there, and a fire insurance map of 1890 beside an aerial picture of 2019.
