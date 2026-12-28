@@ -22,3 +22,5 @@ jobs:
         run: python3 -m unittest discover -s skills/library-of-congress-ethical-access/tests -v
       - name: Run coordinator integrity & leak check
         run: python3 tools/coord.py check
+      - name: Validate Grok plugin manifests
+        run: python3 tools/validate_plugin.py

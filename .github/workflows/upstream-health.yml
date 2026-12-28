@@ -17,6 +17,8 @@ jobs:
         run: python3 -m unittest discover -s tests -v
       - name: Run bundled skill tests
         run: python3 -m unittest discover -s skills/library-of-congress-ethical-access/tests -v
+      - name: Validate Grok plugin manifests
+        run: python3 tools/validate_plugin.py
       - name: Dry-run sync against all upstream open-source skill repositories
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

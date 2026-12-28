@@ -1,0 +1,38 @@
+{
+  "name": "ethical-genealogy",
+  "owner": {
+    "name": "starl3xx"
+  },
+  "metadata": {
+    "description": "Ethical genealogy research plugin for Grok Bot and Grok Build. Import this repository and enable Auto Refresh so Grok re-indexes pushes to main.",
+    "version": "1.0.0",
+    "pluginRoot": "."
+  },
+  "plugins": [
+    {
+      "name": "ethical-genealogy-agent-kit",
+      "source": ".",
+      "description": "Coordinate multi-agent family-history research with ethical archive access, handwriting review, and living-person privacy guards.",
+      "version": "1.0.0",
+      "author": {
+        "name": "starl3xx"
+      },
+      "homepage": "https://starl3xx.fun/genealogy",
+      "repository": "https://github.com/starl3xx/ethical-genealogy-agent-kit",
+      "license": "MIT",
+      "logo": "assets/logo.svg",
+      "keywords": [
+        "genealogy",
+        "family-history",
+        "archives",
+        "grok-bot"
+      ],
+      "category": "research",
+      "tags": [
+        "genealogy",
+        "archives",
+        "research"
+      ]
+    }
+  ]
+}

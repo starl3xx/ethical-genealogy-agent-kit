@@ -14,17 +14,19 @@
   <img alt="Python 3.10 or newer" src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&amp;logoColor=white">
   <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-none-2ea44f">
   <img alt="Works with Claude Code, Codex, Gemini and Grok Build" src="https://img.shields.io/badge/agents-Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20Gemini%20%C2%B7%20Grok%20Build-8250df">
+  <a href="docs/GROK_PLUGIN.md"><img alt="Grok Bot plugin" src="https://img.shields.io/badge/Grok%20Bot-plugin-111111"></a>
 </p>
 
 <p align="center">
   <a href="#5-minute-quick-start"><b>Quick start</b></a> ·
+  <a href="#grok-bot-plugin"><b>Grok Bot plugin</b></a> ·
   <a href="#use-one-piece-without-installing"><b>Use one piece</b></a> ·
   <a href="docs/ETHICAL_ARCHIVE_PLAYBOOK.md"><b>Archive playbook</b></a> ·
   <a href="CITATIONS.md"><b>Citations</b></a> ·
   <a href="https://starl3xx.fun/genealogy"><b>Lab page</b></a>
 </p>
 
-An open-source, zero-dependency starter kit, multi-agent coordination harness, ethical archive playbook, and skill bundle for running **Claude Code, Codex, Gemini, Grok Build, and other AI research agents** on family history without hallucinating ancestors, colliding across branches, leaking living relatives' data, or violating archive terms of service.
+An open-source, zero-dependency starter kit, multi-agent coordination harness, ethical archive playbook, skill bundle, and **Grok Bot plugin** for running **Claude Code, Codex, Gemini, Grok Bot, Grok Build, and other AI research agents** on family history without hallucinating ancestors, colliding across branches, leaking living relatives' data, or violating archive terms of service.
 
 Built from real-world multi-agent genealogical research and standing on the shoulders of the open-source AI genealogy community (see [`CITATIONS.md`](CITATIONS.md)). Overview page under Lab at [starl3xx.fun/genealogy](https://starl3xx.fun/genealogy).
 
@@ -39,7 +41,8 @@ Built from real-world multi-agent genealogical research and standing on the shou
 | **Library of Congress Ethical Bridge** | [`tools/loc_bridge.py`](tools/loc_bridge.py) & [`skills/library-of-congress-ethical-access/`](skills/library-of-congress-ethical-access/SKILL.md) | Zero-Cloudflare Library of Congress access across **Sanborn Maps AWS Open Data S3** (50,600 maps / 440k JPEGs), **LC Labs Open Data Packages** (90k books, 3.5k phone directory reels, city directory holdings, 39k stereographs, free-to-use sets), **LoC MARC21 SRU** (`lx2.loc.gov`), **LoC Linked Data** (`id.loc.gov`), **LoC IIIF Images** (`tile.loc.gov/image-services/iiif`), **DPLA API v2**, **Internet Archive LoC mirror** (166k+ items), **Harvard `AmericanStories`** (Chronicling America OCR 1770–1964), and **official User-Agent allowlisted `www.loc.gov` access** (`ask.loc.gov/dataservices`). |
 | **Upstream Skills Bootstrapper** | [`tools/bootstrap_skills.py`](tools/bootstrap_skills.py) | Installs this kit's bundled MIT skills into `.agents/skills/` (symlinked to `.claude/skills/` so Claude, Codex, Gemini, and Grok Build share one toolset; Grok Build reads `.claude/skills/` through its Claude Code compatibility) and cleanly syncs upstream open-source genealogy skills from `ItIsCuthNotCup/genealogy-agent-skills` (Apache-2.0), `nachoiacovino/skills` (`paper-trail`, MIT), `sliday/genealogy-research` (MIT), and `mattprusak/autoresearch-genealogy` (MIT) with full `LICENSE`/`NOTICE` preservation. |
 | **Bundled Original Skills** | [`skills/`](skills/) | 1. [`library-of-congress-ethical-access`](skills/library-of-congress-ethical-access/SKILL.md)<br>2. [`multi-agent-genealogy-coordinator`](skills/multi-agent-genealogy-coordinator/SKILL.md)<br>3. [`archival-document-restore`](skills/archival-document-restore/SKILL.md) (non-destructive local scan cleanup & searchable PDF OCR without generative AI on handwriting/text) |
-| **Playbooks & Templates** | [`docs/`](docs/) & [`AGENTS.template.md`](AGENTS.template.md) | • [`docs/ETHICAL_ARCHIVE_PLAYBOOK.md`](docs/ETHICAL_ARCHIVE_PLAYBOOK.md) — field-tested archive tactics (US, Netherlands, Ireland/Ulster, UK), open JSON APIs, OCR quirks, and evidence rigor.<br>• [`docs/MULTI_AGENT_WORKFLOW.md`](docs/MULTI_AGENT_WORKFLOW.md) — parallel worktree isolation, Coordinator sequential merges, and cross-provider blind verification.<br>• [`docs/PRIVACY_AND_ZERO_LEAKS.md`](docs/PRIVACY_AND_ZERO_LEAKS.md) — protecting living people, secrets, and private archives.<br>• [`AGENTS.template.md`](AGENTS.template.md) — drop-in rules file for your own genealogy repo (`CLAUDE.md` can import it). |
+| **Playbooks & Templates** | [`docs/`](docs/) & [`AGENTS.template.md`](AGENTS.template.md) | • [`docs/ETHICAL_ARCHIVE_PLAYBOOK.md`](docs/ETHICAL_ARCHIVE_PLAYBOOK.md) — field-tested archive tactics (US, Netherlands, Ireland/Ulster, UK), open JSON APIs, OCR quirks, and evidence rigor.<br>• [`docs/MULTI_AGENT_WORKFLOW.md`](docs/MULTI_AGENT_WORKFLOW.md) — parallel worktree isolation, Coordinator sequential merges, and cross-provider blind verification.<br>• [`docs/PRIVACY_AND_ZERO_LEAKS.md`](docs/PRIVACY_AND_ZERO_LEAKS.md) — protecting living people, secrets, and private archives.<br>• [`docs/GROK_PLUGIN.md`](docs/GROK_PLUGIN.md) — Grok Bot / Grok Build plugin install, local test, and update path.<br>• [`AGENTS.template.md`](AGENTS.template.md) — drop-in rules file for your own genealogy repo (`CLAUDE.md` can import it). |
+| **Grok Bot plugin** | [`.cursor-plugin/plugin.json`](.cursor-plugin/plugin.json) & [`plugin.json`](plugin.json) | Installable Grok Build / Agent Plugin with skills, rules, and coordinator commands. Import this GitHub repo as a team marketplace and enable Auto Refresh to keep Grok on `main`. |
 
 ---
 
@@ -87,6 +90,18 @@ python3 handwriting_queue.py resolve U001 --reading Kampen --verdict confirmed -
 ```
 
 The queue and review page live in `.git/genealogy-coord/`, so they never get committed. The `--box` crops of the word and its full line use Pillow or ImageMagick if either is installed. Without them, the item is still queued without crops.
+
+---
+
+## Grok Bot plugin
+
+This repository is the public Grok Bot plugin for the kit. The manifests are [`.cursor-plugin/plugin.json`](.cursor-plugin/plugin.json) for Grok Build and [`plugin.json`](plugin.json) for the Agent Plugins standard.
+
+1. **Local test:** copy the repo to `~/.cursor/plugins/local/ethical-genealogy-agent-kit`, reload Grok Build, and confirm the skills in Customize.
+2. **Stay current in Grok:** import `https://github.com/starl3xx/ethical-genealogy-agent-kit` as a team marketplace and turn on **Enable Auto Refresh**. Grok re-indexes `main` after pushes. Official marketplace listings still need a reviewed re-index; after Grok publishes that revision, clients update on restart or window focus.
+3. **Validate:** `python3 tools/validate_plugin.py`
+
+Full install, update, and review notes: [`docs/GROK_PLUGIN.md`](docs/GROK_PLUGIN.md). Submit or track the listing at [grok.com/marketplace/submit-a-plugin](https://grok.com/marketplace/submit-a-plugin).
 
 ---
 

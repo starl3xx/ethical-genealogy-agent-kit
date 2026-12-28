@@ -1,7 +1,7 @@
 ---
 name: multi-agent-genealogy-coordinator
 description: >-
-  Coordinate multiple AI agents (Claude, Codex, Gemini, Grok Build) researching a family
+  Coordinate multiple AI agents (Claude, Codex, Gemini, Grok Bot, Grok Build) researching a family
   history repository in parallel Git worktrees with zero file collisions,
   collision-free source/scan ID reservations, per-site rate-limit turn-taking,
   positive-control negative searches, cross-provider blind handwriting
@@ -11,6 +11,8 @@ description: >-
 # Multi-Agent Genealogy Coordinator Skill
 
 Use this skill whenever one or more AI agents research, transcribe, or edit a shared genealogy repository. All state lives in `<git-common-dir>/genealogy-coord/` so linked Git worktrees share live locks and search logs in real time with **zero Git merge conflicts**.
+
+If this skill is loaded from the Grok plugin and the current repository has no `tools/coord.py`, run the coordinator from the plugin install path, or install the kit into the repository first.
 
 ## Core Operating Loop
 
