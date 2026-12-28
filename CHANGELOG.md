@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.2 — 2026-12-28
+
+- `archive_apis.py`: treat a web page sent in place of data as a refusal. The National Archives catalog does this with HTTP 200, so the circuit breaker did not see it before.
+- Handwriting review sheet: show one command for each possible reading instead of filling in the first guess, use the right command when the file is used on its own, and show the word larger.
+- README: add a picture of the review sheet, made from a public-domain census page (`docs/assets/make_review_sheet.py`).
+
 ## 1.0.0 — 2026-12-28
 
 - Package the kit as a Grok Build plugin and an Agent Plugin.

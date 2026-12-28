@@ -188,6 +188,25 @@ class ArchiveApisTests(unittest.TestCase):
         self.assertNotIn("tok-euro-secret", err2)
         self.assertIn("wskey=REDACTED", err2)
 
+    def test_web_page_in_place_of_data_counts_as_a_refusal(self):
+        """NARA's CDN answers a refused call with its web page and HTTP 200."""
+        self.env_file.write_text("NARA_API_KEY=wrong-key-value\n", encoding="utf-8")
+        calls = []
+
+        def hidden_refusal(url, method="GET", headers=None, body=None, timeout=30):
+            calls.append(url)
+            return 200, {"Content-Type": "text/html", "X-Cache": "Error from cloudfront"}, b"<!doctype html><html></html>"
+
+        rc, _, err = self._run(["nara", "--query", "population schedules"], transport=hidden_refusal)
+        self.assertEqual(rc, 2)
+        self.assertIn("CircuitBreakerOpenError", err)
+        self.assertIn("Check your API key", err)
+        self.assertNotIn("wrong-key-value", err)
+
+        rc2, _, _ = self._run(["nara", "--query", "ship manifests"], transport=hidden_refusal)
+        self.assertEqual(rc2, 2)
+        self.assertEqual(len(calls), 1, "the second call must stop before it reaches the network")
+
 
 if __name__ == "__main__":
     unittest.main()

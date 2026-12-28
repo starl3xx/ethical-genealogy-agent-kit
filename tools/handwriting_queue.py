@@ -13,7 +13,7 @@ hard-to-read cursive scans:
   - Optionally auto-crops a tight word zoom (`U001-word.png`) plus a full-line
     scribe-comparison strip (`U001-line.png`) when `--box x,y,w,h` is given.
   - Builds a zero-server, self-contained HTML Human Verification Sheet with
-    embedded crops and one-click copy commands to record human verdicts.
+    embedded crops and one ready command per reading to record human verdicts.
 """
 from __future__ import annotations
 
@@ -365,6 +365,25 @@ def _inline_png(path: Path) -> str:
     return f"data:image/png;base64,{b64}"
 
 
+def resolve_commands(item: dict[str, Any]) -> list[str]:
+    """One ready command per competing reading, so the sheet never favors a guess."""
+    here = Path(__file__).resolve()
+    if (here.parent / "coord.py").is_file():
+        prefix = "python3 tools/coord.py uncertain"
+    else:
+        prefix = f"python3 {here.name}"  # this file used on its own
+
+    def command(reading: str, verdict: str) -> str:
+        quoted = re.sub(r'([\\"$`])', r"\\\1", reading)
+        return f'{prefix} resolve {item["id"]} --reading "{quoted}" --verdict {verdict} --by owner'
+
+    readings = [r for r in (item.get("readings") or []) if r.lower() != "illegible"]
+    return [command(r, "confirmed") for r in readings] + [
+        command("SOMETHING ELSE", "alternate"),
+        command("[illegible]", "still-illegible"),
+    ]
+
+
 def render_verification_html(items: list[dict[str, Any]], cdir: Path) -> str:
     cards: list[str] = []
     for it in items:
@@ -380,12 +399,11 @@ def render_verification_html(items: list[dict[str, Any]], cdir: Path) -> str:
         if w_uri or l_uri:
             imgs = '<div class="crops">'
             if w_uri:
-                imgs += f'<figure><figcaption>Zoomed uncertain word</figcaption><img src="{w_uri}" alt="Zoomed uncertain word for {src_id}"></figure>'
+                imgs += f'<figure class="word"><figcaption>Zoomed uncertain word</figcaption><img src="{w_uri}" alt="Zoomed uncertain word for {src_id}"></figure>'
             if l_uri:
                 imgs += f'<figure><figcaption>Full line context (compare scribe letterforms)</figcaption><img src="{l_uri}" alt="Line strip for {src_id}"></figure>'
             imgs += "</div>"
-        first_guess = (it.get("readings") or ["VERIFIED_WORD"])[0].replace('"', '\\"')
-        cmd = f'python3 tools/coord.py uncertain resolve {it["id"]} --reading "{first_guess}" --by owner'
+        cmds = "".join(f"<code>{html.escape(c)}</code>" for c in resolve_commands(it))
         cards.append(
             f'<article class="card">'
             f'<header><span class="uid">{uid}</span><strong>{src_id}</strong>'
@@ -393,7 +411,7 @@ def render_verification_html(items: list[dict[str, Any]], cdir: Path) -> str:
             f'<div class="line">{line_html}</div>'
             f'<div class="cands"><span class="lbl">Competing readings:</span>{cands}</div>'
             f"{note_html}{imgs}"
-            f'<div class="cmd"><code>{html.escape(cmd)}</code></div>'
+            f'<div class="cmd"><span class="lbl">Record what you read (click a line to select it):</span>{cmds}</div>'
             f"</article>"
         )
 
@@ -435,7 +453,10 @@ def render_verification_html(items: list[dict[str, Any]], cdir: Path) -> str:
   figure {{ margin: 0; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--bg); }}
   figcaption {{ font-size: 12px; color: var(--muted); margin-bottom: 6px; }}
   figure img {{ max-width: 100%; height: auto; display: block; border-radius: 4px; }}
-  .cmd {{ font: 12px/1.4 ui-monospace, monospace; background: var(--code); padding: 8px 10px; border-radius: 8px; overflow-x: auto; }}
+  figure.word img {{ width: min(100%, 420px); }}
+  .cmd {{ display: flex; flex-direction: column; gap: 5px; background: var(--code); padding: 9px 10px; border-radius: 8px; overflow-x: auto; }}
+  .cmd .lbl {{ font-size: 12px; color: var(--muted); }}
+  .cmd code {{ font: 12px/1.4 ui-monospace, monospace; white-space: nowrap; user-select: all; -webkit-user-select: all; cursor: pointer; }}
   .empty {{ padding: 28px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 12px; }}
 </style>
 </head>

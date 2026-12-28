@@ -2,6 +2,7 @@
 """Offline unit tests for tools/handwriting_queue.py (zero network, zero PII)."""
 from __future__ import annotations
 
+import importlib.util
 import io
 import json
 import os
@@ -86,6 +87,8 @@ class HandwritingQueueTests(unittest.TestCase):
         html_text = sheet.read_text(encoding="utf-8")
         self.assertIn('<mark class="tok">[?Kampen]</mark>', html_text)
         self.assertIn("uncertain resolve U001", html_text)
+        for reading in ("Kampen", "Kemp", "SOMETHING ELSE", "[illegible]"):
+            self.assertIn(f"--reading &quot;{reading}&quot;", html_text)
 
         rc_res, out_res, _ = self._run([
             "resolve", "U001",
@@ -100,6 +103,22 @@ class HandwritingQueueTests(unittest.TestCase):
         rc_open, out_open, _ = self._run(["list", "--status", "open", "--json"])
         self.assertEqual(rc_open, 0)
         self.assertEqual(json.loads(out_open), [])
+
+    def test_sheet_command_matches_how_the_file_is_used(self):
+        """Used without the kit, the sheet must not point at tools/coord.py."""
+        item = {"id": "U007", "readings": ['O"Dell', "Odell"]}
+        self.assertTrue(hq.resolve_commands(item)[0].startswith("python3 tools/coord.py uncertain resolve U007"))
+
+        alone = self.root / "alone"
+        alone.mkdir()
+        copy = alone / "handwriting_queue.py"
+        copy.write_bytes(Path(hq.__file__).read_bytes())
+        spec = importlib.util.spec_from_file_location("hq_alone", copy)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        first = mod.resolve_commands(item)[0]
+        self.assertTrue(first.startswith("python3 handwriting_queue.py resolve U007"))
+        self.assertIn('--reading "O\\"Dell"', first)
 
 
 if __name__ == "__main__":
