@@ -74,7 +74,8 @@ You do not need the whole kit to use its habits. Pick what you need.
 **The handwriting review queue alone.** [`tools/handwriting_queue.py`](tools/handwriting_queue.py) is one file that needs only Python 3.10+. Run it inside any Git repository:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/starl3xx/ethical-genealogy-agent-kit/main/tools/handwriting_queue.py
+curl -fsSLO \
+  https://raw.githubusercontent.com/starl3xx/ethical-genealogy-agent-kit/main/tools/handwriting_queue.py
 
 # Queue a word for a person to check. A line without [?word], [a|b], or [illegible] is refused.
 python3 handwriting_queue.py add VR10 scans/parish-1829.png \
