@@ -9,6 +9,7 @@ alwaysApply: false
 - Never query FamilySearch by script, MCP, or automated browser. Queue those lookups for a person.
 - Some archives are for people only: Matricula, FreeBMD, FreeCEN, FreeREG, ScotlandsPeople, Archion, Filae, Geneanet, Portale Antenati and the Ellis Island database. Never search them by script, MCP, or automated browser, also when a skill has a command for it. Give a person the search link.
 - Put each search that a person must run on the human desk, with `python3 tools/desk.py ask --site SITE ...`. Do not write search links into a chat or a second list. Read the answers with `python3 tools/desk.py inbox` when you start work, and close each one with what you did.
+- Never ask for an archive key in the chat, and never read `.env`. The person enters keys on the setup page: `python3 tools/setup.py open --background`. `python3 tools/setup.py status` shows which ones work.
 - Never bypass a CAPTCHA, Cloudflare challenge, login wall, or paywall. Stop and hand the lookup to a person.
 - Take turns on each archive host. Log every search. A "not found" needs a positive control from the same collection.
 - The original page beats the index. Cap unread snippets at lead status.

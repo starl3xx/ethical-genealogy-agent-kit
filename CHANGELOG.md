@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.8 — 2026-12-28
+
+- The setup page (`python3 tools/setup.py open`, `/setup`, or “Open my setup page”). Choose the places where your family lived and the subjects that you like, add the skills for them with one button, and get the free archive keys. The page fills in each form or email, and you send it yourself.
+- Keys never go into a chat. You paste a key on the page, which runs on your computer only. The kit saves it in `.env` with rights for you alone, makes sure that Git ignores the file, and asks the archive once if it accepts the key. Agents see only “works”, “asked for” or “no key”.
+- 37 places and peoples, and 13 subjects, lead to 62 skills of the open-source projects that the kit pins to one version.
+- Agents can do the same with `setup.py choose`, `skills`, `rules` and `status`. They cannot enter or read a key there.
+- The checklists by country (autoresearch-genealogy) now reach your agents. That project has no `SKILL.md`, and an agent loads only a folder that has one. The kit writes a short one that points to the guides.
+- `bootstrap_skills.py sync` now also warns about the Matricula commands of the Polish and Hungarian skills. Before, it warned only about the German one.
+
 ## 1.0.7 — 2026-12-28
 
 - The human desk (`python3 tools/desk.py open`): one local page with the searches that only a person may run and the words that a person must read. The person answers on the page, and every agent reads the answers with `desk.py inbox`. Try it with `desk.py demo`.

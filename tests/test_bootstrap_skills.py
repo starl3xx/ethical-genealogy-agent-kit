@@ -32,6 +32,23 @@ class BootstrapSkillsTests(unittest.TestCase):
                 self.assertTrue(sym.is_symlink())
                 self.assertEqual(os.readlink(sym), f"../../.agents/skills/{name}")
 
+    def test_a_folder_without_a_skill_file_gets_a_front_page(self):
+        files = {"LICENSE": b"MIT", "archives/README.md": b"# List\n"}
+
+        def sync(target: Path) -> tuple[bool, list[str]]:
+            return bs.sync_files_into_skill(target_root=target, repo="example/repo", ref="abc12345", blobs={k: bs.git_blob_sha(v) for k, v in files.items()},
+                                            src_prefix="", skill_name="archive-checklists", fetcher=lambda r, ref, rel: files[rel], front_page=bs.FRONT_PAGES["archive-checklists"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / ".agents" / "skills" / "archive-checklists" / "SKILL.md"
+            self.assertTrue(sync(Path(tmp))[0])
+            self.assertTrue(page.read_text(encoding="utf-8").startswith("---\nname: archive-checklists\ndescription: "))
+            self.assertEqual(sync(Path(tmp)), (False, []))
+            files["SKILL.md"] = b"---\nname: theirs\n---\n"
+            self.assertTrue(sync(Path(tmp))[0])
+            self.assertEqual(page.read_bytes(), files["SKILL.md"])
+            self.assertFalse((Path(tmp) / ".agents" / "skills-set-aside").exists())
+
     def test_sync_files_preserves_upstream_license_and_notice(self):
         fake_files = {
             "LICENSE": b"Apache License 2.0",

@@ -1,0 +1,14 @@
+---
+name: setup
+description: Set up the kit for this family. Choose places, add the skills for them, get free archive keys on a local page, and add the rules.
+---
+
+# Setup
+
+1. Prefer `tools/setup.py` in the current repository when it exists. Otherwise run the copy bundled with this plugin, from inside the family repository. In Claude Code that is `${CLAUDE_PLUGIN_ROOT}/tools/setup.py`.
+2. Run `python3 tools/setup.py status`. It says what works and what is missing.
+3. Run `python3 tools/setup.py open --background`. It opens the setup page in the person's browser. Give the person the address that it prints too. The person can do everything there.
+4. If the person wants you to do it, ask one question: where did the family live, and which subjects matter most? Then run `python3 tools/setup.py areas` to see the names, and `python3 tools/setup.py choose us nl news` with the ones that fit. Several are fine, but choose only what they work on now.
+5. When they agree, run `python3 tools/setup.py skills`, and `python3 tools/setup.py rules` if there is no AGENTS.md.
+6. Keys are for the person only. Never ask for a key in the chat, never read `.env`, and never send an email or a form for them. Open the page at the right place with `python3 tools/setup.py open --background --step keys`. If somebody pastes a key in the chat, do not repeat it. Say that it is now in the chat log, and that they should ask the archive for a new one and enter it on the page.
+7. Run `python3 tools/setup.py status` again, and say in two sentences what works now and what still waits for an answer.

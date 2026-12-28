@@ -20,6 +20,7 @@ For the person:
   python3 tools/desk.py open                           open the page in the browser (--background: and give the terminal back)
   python3 tools/desk.py stop                           close it
   python3 tools/desk.py demo                           try it with made-up work
+  python3 tools/setup.py open                          the setup page, which is a part of the same page
 
 The board is `desk.json` in the shared coordinator folder (`<git-common-dir>/genealogy-coord/`), so all
 worktrees and agents see the same one and Git never sees it. Nothing here opens an archive's website.
@@ -54,6 +55,7 @@ from urllib.parse import SplitResult, parse_qs, urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import desk_sites  # noqa: E402
 import handwriting_queue as handwriting  # noqa: E402
+import setup  # noqa: E402
 from handwriting_queue import coord_dir, now_iso  # noqa: E402
 
 try:
@@ -62,6 +64,7 @@ except ImportError:
     fcntl = None  # type: ignore[assignment]
 
 PAGE = Path(__file__).resolve().parent / "desk.html"
+SETUP = PAGE.with_name("setup.js")
 PORT = 8865
 SEARCH_VERDICTS = {"found": "Found", "not-found": "Not there", "blocked": "Could not get in", "skipped": "Not doing this one"}
 HAND_VERDICTS = ("confirmed", "alternate", "still-illegible")
@@ -432,19 +435,20 @@ def text_of(item: dict[str, Any]) -> str:
 # The page
 # ---------------------------------------------------------------------------
 CSP = ("default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; img-src 'self' data: blob:; "
-       "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+       "connect-src 'self'; base-uri 'none'; form-action https://api.dp.la; frame-ancestors 'none'")
 
 
 def page_data(live: bool) -> dict[str, Any]:
     # The browser keeps drafts and answers for this board, or for this copy, and mixes them with no other.
     board_id = hashlib.sha256(desk_key().encode()).hexdigest()[:10] if live else "copy-" + secrets.token_hex(5)
     return {**view(), "live": live, "board": board_id, "sites": [desk_sites.describe(k) for k in desk_sites.SITES],
-            "facts": desk_sites.FIELDS, "made": now_iso()}
+            "facts": desk_sites.FIELDS, "made": now_iso(), "setup": {"facts": setup.facts(), "now": setup.page_view()} if live else None}
 
 
 def render(data: dict[str, Any], nonce: str) -> str:
     packed = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
-    return PAGE.read_text(encoding="utf-8").replace("__NONCE__", nonce).replace("__DATA__", packed)
+    code = SETUP.read_text(encoding="utf-8") if data["live"] else ""
+    return PAGE.read_text(encoding="utf-8").replace("__SETUP__", code).replace("__NONCE__", nonce).replace("__DATA__", packed)
 
 
 def export(out: Path) -> int:
@@ -457,7 +461,7 @@ def export(out: Path) -> int:
             if path and CROP_RE.fullmatch(path.name) and path.is_file():
                 item[key] = "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode()
     nonce = secrets.token_urlsafe(12)
-    policy = CSP.format(nonce=nonce).replace("connect-src 'self'", "connect-src 'none'").replace("; frame-ancestors 'none'", "")
+    policy = CSP.format(nonce=nonce).replace("connect-src 'self'", "connect-src 'none'").replace("https://api.dp.la", "'none'").replace("; frame-ancestors 'none'", "")
     text = render(data, nonce).replace("<meta charset=\"utf-8\">", "<meta charset=\"utf-8\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"" + html.escape(policy) + "\">", 1)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text, encoding="utf-8")
@@ -514,7 +518,7 @@ def desk_key() -> str:
 
 class Desk(BaseHTTPRequestHandler):
     server_version, sys_version = "desk", ""
-    key = ""
+    key = folder = ""
 
     def log_message(self, *_: Any) -> None:
         pass
@@ -562,7 +566,7 @@ class Desk(BaseHTTPRequestHandler):
         if not self.our_host():
             return self.send(403, b"This address does not belong to the desk.", "text/plain; charset=utf-8")
         if url.path == "/ping":
-            return self.send_json({"desk": hashlib.sha256(self.key.encode()).hexdigest()[:16], "code": CODE, "pid": os.getpid()})
+            return self.send_json({"desk": hashlib.sha256(self.key.encode()).hexdigest()[:16], "code": CODE, "pid": os.getpid(), "folder": self.folder})
         given = parse_qs(url.query).get("key", [""])[0]
         if url.path == "/" and given and hmac.compare_digest(given.encode(), self.key.encode()):
             crumb = f"desk_{self.port}={self.key}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000"
@@ -575,6 +579,8 @@ class Desk(BaseHTTPRequestHandler):
                              Content_Security_Policy=CSP.format(nonce=nonce))
         if url.path == "/board":
             return self.send_json(view())
+        if url.path == "/setup":
+            return self.send_json({"setup": setup.page_view()})
         if url.path == "/copy":
             with tempfile.TemporaryDirectory() as tmp:
                 out = Path(tmp) / "desk.html"
@@ -641,6 +647,8 @@ class Desk(BaseHTTPRequestHandler):
         elif path == "/import":
             done, refused = bring_in(body)
             return {**view(), "done": done, "refused": refused}
+        elif path.startswith("/setup/"):
+            return setup.act(path, body)
         else:
             raise DeskError("This is not a request that the desk knows.")
         return view()
@@ -649,10 +657,15 @@ class Desk(BaseHTTPRequestHandler):
 def code_mark() -> str:
     """Changes when the desk's own files change, so that `open` can replace a desk that runs older code."""
     here = Path(__file__).resolve().parent
-    return hashlib.sha256(b"".join((here / f).read_bytes() for f in ("desk.py", "desk_sites.py", "desk.html"))).hexdigest()[:12]
+    return hashlib.sha256(b"".join((here / f).read_bytes() for f in ("desk.py", "desk_sites.py", "desk.html", "setup.py", "setup.js"))).hexdigest()[:12]
 
 
 CODE = code_mark()  # of the code that runs, also after an update on the disk
+
+
+def folder_mark() -> str:
+    """All worktrees share one desk, but the setup page writes skills and rules into the folder where it was opened."""
+    return hashlib.sha256(str(setup.root()).encode()).hexdigest()[:12]
 
 
 def running() -> dict[str, Any]:
@@ -686,7 +699,7 @@ def start(port: int = 0) -> ThreadingHTTPServer:
     last = 0
     with contextlib.suppress(Exception):
         last = int(json.loads(note.read_text(encoding="utf-8"))["port"])
-    handler = type("OneDesk", (Desk,), {"key": desk_key()})
+    handler = type("OneDesk", (Desk,), {"key": desk_key(), "folder": folder_mark()})
     for number in [port] if port else [*([last] if last else []), *range(PORT, PORT + 20), 0]:
         try:
             server = ThreadingHTTPServer(("127.0.0.1", number), handler)
@@ -697,9 +710,11 @@ def start(port: int = 0) -> ThreadingHTTPServer:
     raise DeskError(f"Port {port} is not free. Leave out --port to let the desk choose one.")
 
 
-def serve(port: int, browser: bool, background: bool = False) -> int:
+def serve(port: int, browser: bool, background: bool = False, page: str = "") -> int:
+    name, place = "Setup page" if page.startswith("setup") else "Human desk", f"#/{page}" if page else ""
     there = running()
-    if there and there.get("code") != CODE:  # it runs older code
+    elsewhere = page.startswith("setup") and there.get("folder") != folder_mark()
+    if there and (there.get("code") != CODE or elsewhere):  # it runs older code, or writes into another worktree
         stop()
         there = {}
     if not there and background:
@@ -714,14 +729,14 @@ def serve(port: int, browser: bool, background: bool = False) -> int:
         else:
             raise DeskError("The desk did not start. Run it without --background to see why.")
     if there:
-        address = f"{there['url']}?key={desk_key()}"
-        print(f"Human desk: {address}\nIt is open. Only this computer can see it. To close it: python3 tools/desk.py stop")
+        address = f"{there['url']}?key={desk_key()}{place}"
+        print(f"{name}: {address}\nIt is open. Only this computer can see it. To close it: python3 tools/desk.py stop")
         if browser:
             webbrowser.open(address)
         return 0
     server = start(port)
-    address = f"http://127.0.0.1:{server.server_address[1]}/?key={desk_key()}"
-    print(f"Human desk: {address}\nOnly this computer can open it. Press Ctrl+C to stop.", flush=True)
+    address = f"http://127.0.0.1:{server.server_address[1]}/?key={desk_key()}{place}"
+    print(f"{name}: {address}\nOnly this computer can open it. Press Ctrl+C to stop.", flush=True)
     if browser:
         threading.Timer(0.3, webbrowser.open, [address]).start()
     with contextlib.suppress(KeyboardInterrupt):
@@ -849,7 +864,7 @@ def cmd_demo(args: argparse.Namespace) -> int:
     import desk_demo
 
     folder = Path(tempfile.mkdtemp(prefix="desk-demo-"))
-    os.environ["GENEALOGY_COORD_DIR"] = str(folder)
+    os.environ["GENEALOGY_COORD_DIR"], os.environ["DESK_DEMO"] = str(folder), "1"
     try:
         desk_demo.fill()
         return serve(args.port, not args.no_browser)

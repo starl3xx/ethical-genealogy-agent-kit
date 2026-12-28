@@ -23,6 +23,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 tools/bootstrap_skills.py sync --preset all --target "$RUNNER_TEMP/pinned"
+      - name: Check that every skill of the setup page exists in its pinned commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 tools/setup.py skills --all --dry-run
       - name: Show which outside repositories moved past their pinned commit
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
