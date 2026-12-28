@@ -53,6 +53,7 @@ chmod 600 .env
 ```
 - **Free DPLA API key (10 seconds):** `curl -X POST https://api.dp.la/v2/api_key/you@example.com` → add `DPLA_API_KEY=...` to `.env`.
 - **Official Library of Congress `www.loc.gov` allowlist (2 minutes):** Email `compdataservices@ask.loc.gov` or submit at `https://ask.loc.gov/dataservices` (template below) → once LoC emails your issued `User-Agent`, add `LOC_USER_AGENT="..."` to `.env`.
+- **Optional archive-email label/folder:** If you want agents (or your own mail filter) to keep archive inquiries, replies, FOIA/order receipts, and API-access emails grouped together, set `GENEALOGY_EMAIL_LABEL="..."` in `.env` to whatever label or folder name you prefer (or leave it unset — see [`docs/ETHICAL_ARCHIVE_PLAYBOOK.md`](docs/ETHICAL_ARCHIVE_PLAYBOOK.md#2-ethical-archive-access--clean-human-escalation)).
 
 ### How to Request Direct Library of Congress API Access (Email or Web Form)
 
