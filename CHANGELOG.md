@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.6 — 2026-12-28
+
+- Claude Code can now install the kit as a plugin, with one line: `/plugin install ethical-genealogy-agent-kit --marketplace starl3xx/ethical-genealogy-agent-kit`. The version check and the version bump cover the new files in `.claude-plugin/`.
+
 ## 1.0.5 — 2026-12-28
 
 - Ten more archives are now for people only, like FamilySearch: Matricula, FreeBMD, FreeCEN, FreeREG, ScotlandsPeople, Archion, Filae, Geneanet, Portale Antenati, and the Ellis Island database. Their terms or their servers refuse programs. `coord.py` locks each whole domain and shows the reason and the terms. A lock now covers every subdomain, also for FamilySearch. If you opened FamilySearch with `--force` before, do it again after this update.

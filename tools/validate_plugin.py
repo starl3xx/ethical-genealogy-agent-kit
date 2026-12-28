@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate Grok Build, Agent Plugin, and marketplace manifests (stdlib only)."""
+"""Validate the plugin manifests for Claude Code, Grok Build and Agent Plugins (stdlib only)."""
 from __future__ import annotations
 
 import json
@@ -75,8 +75,10 @@ def main() -> int:
 
     grok_version = check_named_manifest(grok, ".cursor-plugin/plugin.json", errors)
     agent_version = check_named_manifest(agent, "plugin.json", errors)
-    require(grok.get("name") == agent.get("name"), "plugin names must match across manifests", errors)
-    require(grok_version == agent_version, "plugin versions must match across manifests", errors)
+    claude = load_json(ROOT / ".claude-plugin" / "plugin.json")
+    claude_version = check_named_manifest(claude, ".claude-plugin/plugin.json", errors)
+    require(grok.get("name") == agent.get("name") == claude.get("name"), "plugin names must match across manifests", errors)
+    require(grok_version == agent_version == claude_version, "plugin versions must match across manifests", errors)
     require(
         agent.get("$schema") == "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
         "plugin.json: missing Agent Plugins schema id",
@@ -112,28 +114,17 @@ def main() -> int:
         require(bool(meta.get("name")), f"{rel}: missing name frontmatter", errors)
         require(bool(meta.get("description")), f"{rel}: missing description frontmatter", errors)
 
-    plugins = market.get("plugins")
-    require(isinstance(plugins, list) and plugins, "marketplace.json: plugins must be a non-empty list", errors)
-    if isinstance(plugins, list) and plugins:
-        entry = plugins[0]
-        require(isinstance(entry, dict), "marketplace.json: plugin entry must be an object", errors)
-        if isinstance(entry, dict):
-            require(entry.get("name") == grok.get("name"), "marketplace.json: plugin name mismatch", errors)
-            require(entry.get("version") == grok_version, "marketplace.json: plugin version mismatch", errors)
-            source = str(entry.get("source", ""))
-            if source not in {".", "./"}:
-                check_rel_path(source, errors, "marketplace source")
-            else:
-                require(
-                    (ROOT / ".cursor-plugin" / "plugin.json").is_file(),
-                    "marketplace source '.' requires .cursor-plugin/plugin.json",
-                    errors,
-                )
-    require(
-        str(market.get("metadata", {}).get("version", grok_version)) == grok_version,
-        "marketplace.json: metadata.version mismatch",
-        errors,
-    )
+    for folder, listing in ((".cursor-plugin", market), (".claude-plugin", load_json(ROOT / ".claude-plugin" / "marketplace.json"))):
+        label = f"{folder}/marketplace.json"
+        plugins = listing.get("plugins")
+        entry = plugins[0] if isinstance(plugins, list) and plugins else None
+        if not isinstance(entry, dict):
+            errors.append(f"{label}: plugins must be a non-empty list of objects")
+            continue
+        require(entry.get("name") == grok.get("name"), f"{label}: plugin name mismatch", errors)
+        require(entry.get("version") == grok_version, f"{label}: plugin version mismatch", errors)
+        require(entry.get("source") in {".", "./"}, f"{label}: the source must be this repository", errors)
+        require(listing.get("metadata", {}).get("version") == grok_version, f"{label}: metadata.version mismatch", errors)
 
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     require("Grok Bot plugin" in readme, "README.md must identify the Grok Bot plugin", errors)

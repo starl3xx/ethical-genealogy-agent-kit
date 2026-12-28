@@ -12,7 +12,7 @@ description: >-
 
 Use this skill whenever one or more AI agents research, transcribe, or edit a shared genealogy repository. All state lives in `<git-common-dir>/genealogy-coord/` so linked Git worktrees share live locks and search logs in real time with **zero Git merge conflicts**.
 
-If this skill is loaded from the Grok plugin and the current repository has no `tools/coord.py`, run the coordinator from the plugin install path, or install the kit into the repository first.
+If this skill is loaded from the Claude Code or Grok plugin and the current repository has no `tools/coord.py`, run the coordinator from the plugin install path, or install the kit into the repository first.
 
 ## Core Operating Loop
 
