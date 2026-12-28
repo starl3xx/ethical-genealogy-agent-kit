@@ -1,5 +1,5 @@
 // The fan chart: one person in the middle, their ancestors in rings around them.
-import { calm, esc, isConfirmed } from '../core/dom.js';
+import { calm, esc, isConfirmed, isLead } from '../core/dom.js';
 import { describe, glyph, traitsOf } from '../medallions/medallions.js';
 import { arc, bounds, fit, layout, point, sector, xy } from './layout.js';
 
@@ -10,18 +10,19 @@ let serial = 0;
 export class Fan {
   /** svg: an empty <svg>. onPick(n) runs on a click, Enter or Space. */
   constructor(svg, family, { onPick = () => {}, onTrace = () => {} } = {}) {
-    Object.assign(this, { svg, family, onPick, onTrace, id: `kit-fan-${++serial}`, nodes: new Map(), cells: new Map(), fill: () => '' });
+    Object.assign(this, { svg, family, onPick, onTrace, id: `kit-fan-${++serial}`, nodes: new Map(), cells: new Map(), fill: () => 'var(--kit-line)' });
     svg.classList.add('kit-fan');
     svg.setAttribute('role', 'group');
     this.pen = document.createElement('canvas').getContext('2d');
     this.widths = new Map();
+    this.rim = document.createElementNS(NS, 'path'); // the outline of one cell, above its neighbors
     const at = e => +(e.target.closest?.('[data-n]')?.dataset.n ?? 0);
     svg.addEventListener('click', e => { if (at(e)) onPick(at(e)); });
     svg.addEventListener('keydown', e => this.key(e, at(e)));
     svg.addEventListener('pointerover', e => { if (e.pointerType !== 'touch') this.trace(at(e)); });
     svg.addEventListener('pointerleave', () => this.trace(0));
-    svg.addEventListener('focusin', e => this.trace(at(e)));
-    svg.addEventListener('focusout', () => this.trace(0));
+    svg.addEventListener('focusin', e => { this.trace(at(e)); this.outline(e.target.matches(':focus-visible') ? at(e) : this.picked); });
+    svg.addEventListener('focusout', () => { this.trace(0); this.outline(this.picked); });
   }
 
   /** Draw the ancestors of `focus`. Cells that stay glide to their new place. */
@@ -32,6 +33,8 @@ export class Fan {
     Object.assign(this, { focus, cells });
     for (const [n, node] of this.nodes) if (!cells.has(n)) { node.remove(); this.nodes.delete(n); }
     for (const cell of [...cells.values()].sort((a, b) => a.g - b.g || a.a0 - b.a0)) this.dress(cell);
+    this.svg.append(this.rim);
+    this.outline(this.picked);
     this.trace(0);
     if (typing) this.nodes.get(focus).focus({ preventScroll: true }); // a cell that moves in the page loses the focus
     const from = new Map([...cells.values()].map(c => [c.n, before.get(c.n) ?? this.seed(c, before)]));
@@ -62,7 +65,12 @@ export class Fan {
   }
   select(n) {
     this.picked = n;
-    for (const [k, node] of this.nodes) node.classList.toggle('kit-picked', k === n);
+    this.outline(n);
+  }
+  outline(n) {
+    const cell = this.cells.get(n);
+    this.rim.setAttribute('class', `kit-rim${cell?.g && isLead(this.family.get(n)) ? ' kit-lead' : ''}`);
+    this.rim.setAttribute('d', cell ? sector(cell) : '');
   }
   /** Light up the line from one ancestor down to the person in the middle. */
   trace(n) {
@@ -75,7 +83,7 @@ export class Fan {
   }
 
   dress(cell) {
-    const { n, g } = cell, person = this.family.get(n);
+    const { n, g } = cell, person = this.family.get(n), lead = g > 0 && isLead(person);
     let node = this.nodes.get(n);
     if (!node) {
       node = document.createElementNS(NS, 'g');
@@ -85,9 +93,9 @@ export class Fan {
       this.nodes.set(n, node);
     }
     this.svg.append(node); // the order on the page is the order of the Tab key and of the drawing
-    node.setAttribute('class', `kit-cell${g ? '' : ' kit-center'}${person.evidence === 'lead' ? ' kit-lead' : ''}${n === this.picked ? ' kit-picked' : ''}`);
+    node.setAttribute('class', `kit-cell${g ? '' : ' kit-center'}${lead ? ' kit-lead' : ''}`);
     node.setAttribute('tabindex', g ? '-1' : '0');
-    node.setAttribute('aria-label', [person.name, this.family.years(n), ...traitsOf(person).map(t => describe(...t)), person.evidence === 'lead' && 'possible link'].filter(Boolean).join(', '));
+    node.setAttribute('aria-label', [person.name, this.family.years(n), ...traitsOf(person).map(t => describe(...t)), lead && 'possible link'].filter(Boolean).join(', '));
     node.firstChild.style.fill = g ? this.fill(n) : '';
     node.lastChild.innerHTML = g ? this.letters(cell, person) + this.marks(cell, person) : `<text class="kit-initials" y="9">${esc(this.family.initials(n))}</text>`;
   }
@@ -133,7 +141,7 @@ export class Fan {
 
   /** Up goes to a parent, down to the child, left and right along the ring. */
   key(e, n) {
-    if (!n) return;
+    if (!n || e.altKey || e.ctrlKey || e.metaKey) return; // leave the shortcuts of the browser alone
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.onPick(n); return; }
     const cell = this.cells.get(n), ring = [...this.cells.values()].filter(c => c.g === cell.g).sort((a, b) => a.a0 - b.a0).map(c => c.n), i = ring.indexOf(n);
     const next = { ArrowUp: this.family.parentsOf(n).find(p => this.cells.has(p)), ArrowDown: n === this.focus ? 0 : this.family.childOf(n), ArrowLeft: ring[i - 1], ArrowRight: ring[i + 1], Home: this.focus };

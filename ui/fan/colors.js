@@ -30,11 +30,14 @@ const MODES = {
       key: list => [4, 5, 6, 7].filter(n => family.has(n) && list.some(p => p > 3 && root(p) === n)).map(n => [tone(n, 2), family.data.lines?.[n]?.name ?? family.get(n).name])
     };
   },
-  evidence: family => ({
-    name: 'Evidence',
-    fill: n => EVIDENCE[family.get(n).evidence]?.fill ?? NONE,
-    key: list => Object.entries(EVIDENCE).filter(([id]) => list.some(n => family.get(n).evidence === id)).map(([, e]) => [e.fill, e.name])
-  }),
+  evidence(family) {
+    const grade = n => Object.hasOwn(EVIDENCE, family.get(n).evidence ?? '') ? EVIDENCE[family.get(n).evidence] : null;
+    return {
+      name: 'Evidence',
+      fill: n => grade(n)?.fill ?? NONE,
+      key: list => [...Object.values(EVIDENCE).filter(e => list.some(n => grade(n) === e)).map(e => [e.fill, e.name]), ...(list.every(grade) ? [] : [[NONE, 'Not graded']])]
+    };
+  },
   region(family) {
     const regions = family.data.regions ?? [], fill = r => shade(`.82 .075 ${r.hue}`, `.41 .075 ${r.hue}`);
     const of = n => regions.find(r => r.id === family.get(n).born?.region);

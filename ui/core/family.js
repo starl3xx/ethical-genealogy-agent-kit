@@ -1,7 +1,8 @@
 // A family as Ahnentafel numbers: person 1 is the start, the father of n is 2n, the mother is 2n + 1.
 
-// Also reads the short forms of GEDCOM files: ABT, EST, CAL, BET, BEF, AFT.
-const DOUBT = [['before', /\bbef/i], ['after', /\baft/i], ['about', /\b(abt|about|est|cal|bet|circa|ca?\.)|\?/i]];
+// Also reads the short forms of GEDCOM files (ABT, EST, CAL, BET, BEF, AFT) and a range, such as 1700–1710.
+// A double year, such as 1731/1732, is one exact year in two calendars.
+const DOUBT = [['before', /\bbef/i], ['after', /\baft/i], ['about', /\b(abt|about|est|cal|bet|circa|from|ca?\.?\s*(?=\d))|[?~]|\d{4}\s*[^\d\s/].*\d{4}/i]];
 
 export class Family {
   /** data: see ui/fan/schema.json */

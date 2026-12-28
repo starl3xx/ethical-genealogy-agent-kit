@@ -15,6 +15,7 @@ test('the sentence says how sure we are', () => {
   assert.equal(describe('origin', flag('confirmed')), 'Born in Voss');
   assert.equal(describe('origin', flag('inferred')), 'Inferred birthplace: Voss');
   assert.equal(describe('origin', flag()), 'Unconfirmed birthplace: Voss');
+  for (const status of ['Confirmed', 'proved', 'constructor']) assert.equal(describe('origin', flag(status)), 'Unconfirmed birthplace: Voss', status);
   assert.equal(describe('crossing', { from: 'Bergen', to: 'New York', ship: 'Nordlys', when: '1889', status: 'confirmed' }), 'Crossed from Bergen to New York on the Nordlys, 1889');
   assert.equal(describe('crossing', { status: 'tentative' }), 'Tentative crossing');
   assert.equal(describe('service', { war: 'Civil War', when: '1862', status: 'probable' }), 'Probable service: Civil War, 1862');
@@ -31,6 +32,10 @@ test('text from the data cannot become markup', () => {
   const bad = '"><img src=x onerror=alert(1)>';
   const person = { origin: { code: bad, place: bad, status: bad }, crossing: { from: bad, status: bad }, service: { war: bad, unit: bad, status: bad } };
   for (const html of [capsule(person), pills(person), medallion('origin', person.origin)]) assert.doesNotMatch(html, /<img/);
+});
+test('no two flags look the same', () => {
+  const art = code => glyph('origin', { code, status: 'confirmed' }).replace(/kit-flag-\d+/g, '');
+  assert.equal(new Set(flagCodes.map(art)).size, flagCodes.length);
 });
 test('every flag draws, and an unknown country shows its letters', () => {
   for (const code of flagCodes) {

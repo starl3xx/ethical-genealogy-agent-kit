@@ -4,6 +4,7 @@ import { esc, isConfirmed } from '../core/dom.js';
 
 const RED = 'var(--kit-red)', BLUE = 'var(--kit-blue)', NAVY = 'var(--kit-navy)', GREEN = 'var(--kit-green)';
 const GOLD = 'var(--kit-gold)', ORANGE = 'var(--kit-orange)', BLACK = 'var(--kit-black)', WHITE = 'var(--kit-white)';
+const SKY = `color-mix(in oklab, ${BLUE}, ${WHITE} 38%)`, MAROON = `color-mix(in oklab, ${RED}, ${BLACK} 38%)`;
 
 /* Every flag is drawn on a 24 × 16 field, with only the shapes that stay readable at 14 pixels. */
 const box = (x, y, w, h, fill) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`;
@@ -26,10 +27,13 @@ const FLAGS = {
   GR: rows(BLUE, WHITE, BLUE, WHITE, BLUE), HU: rows(RED, WHITE, GREEN), IE: columns(GREEN, WHITE, ORANGE),
   IN: rows(ORANGE, WHITE, GREEN) + disc(NAVY, 1.9), IS: nordic(BLUE, WHITE, RED), IT: columns(GREEN, WHITE, RED),
   JM: saltire(GREEN, GOLD, 3) + `<path d="M0 2.400 8.400 8 0 13.600ZM24 2.400 15.600 8 24 13.600Z" fill="${BLACK}"/>`,
-  JP: box(0, 0, 24, 16, WHITE) + disc(RED, 4.4), LT: rows(GOLD, GREEN, RED), LU: rows(RED, WHITE, BLUE), LV: rows(RED, WHITE, RED),
+  JP: box(0, 0, 24, 16, WHITE) + disc(RED, 4.4), LT: rows(GOLD, GREEN, RED), LU: rows(RED, WHITE, SKY),
+  LV: box(0, 0, 24, 16, MAROON) + box(0, 6.4, 24, 3.2, WHITE),
   MX: columns(GREEN, WHITE, RED) + disc(ORANGE, 2), NG: columns(GREEN, WHITE, GREEN), NL: rows(RED, WHITE, BLUE),
   NO: nordic(RED, WHITE, NAVY), PL: rows(WHITE, RED), PT: columns(GREEN, RED, RED), RO: columns(BLUE, GOLD, RED),
-  RU: rows(WHITE, BLUE, RED), SE: nordic(BLUE, GOLD), SK: rows(WHITE, BLUE, RED), UA: rows(BLUE, GOLD),
+  RU: rows(WHITE, BLUE, RED), SE: nordic(BLUE, GOLD),
+  SK: rows(WHITE, BLUE, RED) + `<path d="M 5.800 3.800h6.400v4.600q0 2.600-3.200 4-3.200-1.400-3.200-4z" fill="${RED}" stroke="${WHITE}" stroke-width=".9"/>` + box(8.5, 5, 1, 5.8, WHITE) + box(7.2, 6.8, 3.6, 1, WHITE),
+  UA: rows(BLUE, GOLD),
   US: rows(RED, WHITE, RED, WHITE, RED, WHITE, RED) + box(0, 0, 11, 9, NAVY)
 };
 /** Countries with a drawing. Any other code gets a medallion with its letters. */
@@ -63,7 +67,9 @@ const KINDS = ['origin', 'crossing', 'service'];
 /** The traits that a person has, always in the same order: origin, crossing, service. */
 export const traitsOf = person => KINDS.filter(kind => person?.[kind]).map(kind => [kind, person[kind]]);
 
-const unsure = trait => { const s = trait.status || 'unconfirmed'; return s[0].toUpperCase() + s.slice(1); };
+// A status that the kit does not know, such as "Confirmed" or "proved", must not be read aloud as proof.
+const UNSURE = new Map([['inferred', 'Inferred'], ['tentative', 'Tentative'], ['probable', 'Probable']]);
+const unsure = trait => UNSURE.get(trait.status) ?? 'Unconfirmed';
 /** One plain sentence for a trait. Screen readers and tooltips use it. */
 export function describe(kind, trait) {
   const sure = isConfirmed(trait);

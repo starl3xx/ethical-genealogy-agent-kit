@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { isLead } from '../core/dom.js';
 import { Family } from '../core/family.js';
 import { colorMode, colorModes } from '../fan/colors.js';
 import { bounds, fit, layout, sector } from '../fan/layout.js';
@@ -32,6 +33,8 @@ test('years and initials', () => {
   assert.equal(year('c. 1701', 'AFT 1760'), 'about 1701–after 1760');
   assert.equal(year('BET 1700 AND 1705', '1760?'), 'about 1700–about 1760');
   assert.equal(year('unknown', '1760'), 'died 1760');
+  for (const rough of ['ca 1812', 'c 1812', 'c1812', 'ca. 1812', '~1812', 'circa 1812', 'FROM 1812 TO 1815', '1812-1815', '1812 or 1815', 'EST 1812']) assert.equal(year(rough, '1870'), 'about 1812–1870', rough);
+  for (const exact of ['1812', '4 Dec 1812', 'DEC 1812', '1812-12-04', '4 Feb 1812/1813', '4 Feb 1812/13', 'Oct 1812']) assert.equal(year(exact, '1870'), '1812–1870', exact);
   assert.equal(odd.initials(3), 'nÖ');
 });
 test('cells of one ring never overlap, and parents sit above their child', () => {
@@ -75,6 +78,13 @@ test('every color mode colors every person, and its key names each color', () =>
     for (const n of list) assert.ok(colors.has(mode.fill(n)), `${id}: the color of ${n} is not in the key`);
   }
   assert.throws(() => colorMode('constructor', family), /Unknown color mode/);
+});
+test('a link without a known grade is never shown as proved', () => {
+  for (const evidence of ['record', 'reported', 'family']) assert.equal(isLead({ evidence }), false);
+  for (const evidence of ['lead', 'Record', 'proved', '', undefined]) assert.equal(isLead({ evidence }), true, String(evidence));
+  const mode = colorMode('evidence', small(1, { n: 2, name: 'B', evidence: 'Record' }, { n: 3, name: 'C', evidence: 'constructor' }));
+  assert.deepEqual(mode.key([1, 2, 3]).map(([, label]) => label), ['In the records', 'Not graded']);
+  assert.equal(mode.fill(2), mode.fill(3));
 });
 test('the key shows only the lines on the chart', () => {
   const key = n => colorMode('line', family).key([n, ...family.ancestors(n)]).map(([, label]) => label);

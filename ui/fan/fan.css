@@ -1,16 +1,17 @@
 .kit-fan { display: block; width: 100%; height: auto; font-family: var(--kit-serif); user-select: none; -webkit-user-select: none; }
 .kit-cell { cursor: pointer; outline: none; }
-.kit-cell > path { stroke: var(--kit-paper); stroke-width: 1.6; transition: fill .25s; }
+.kit-cell > path { fill: var(--kit-line); stroke: var(--kit-paper); stroke-width: 1.6; transition: fill .25s; }
 .kit-cell { transition: opacity .2s; }
 .kit-cell > g { transition: opacity .2s; }
 .kit-center > path { fill: var(--kit-ink); }
 .kit-cell text { fill: var(--kit-ink); font-weight: 500; text-anchor: middle; }
 .kit-cell .kit-years { font-weight: 400; opacity: .78; }
 .kit-cell .kit-initials { fill: var(--kit-paper); font-size: 30px; }
-.kit-lead > path { stroke: var(--kit-faint); stroke-dasharray: 4 3; }
-.kit-moving .kit-cell > g { opacity: 0; }
+.kit-lead > path { stroke: var(--kit-faint); }
+.kit-lead > path, .kit-rim.kit-lead { stroke-dasharray: 4 3; }
+.kit-moving :is(.kit-cell > g, .kit-rim) { opacity: 0; }
 .kit-tracing .kit-cell:not(.kit-lit) { opacity: .42; }
-.kit-cell:focus-visible > path, .kit-picked > path { stroke: var(--kit-accent); stroke-width: 3; stroke-dasharray: none; }
+.kit-rim { fill: none; stroke: var(--kit-accent); stroke-width: 3; pointer-events: none; }
 .kit-more { fill: none; stroke: var(--kit-faint); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .kit-band { fill: var(--kit-card); stroke: var(--kit-line); stroke-width: .8; }
 .kit-edge { fill: none; stroke: var(--kit-ship); stroke-width: 2.2; }

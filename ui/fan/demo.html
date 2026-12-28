@@ -50,7 +50,8 @@
     $('key').innerHTML = mode.key(list).map(([color, label]) => `<li>${color ? `<i style="background:${color}"></i>` : ''}${esc(label)}</li>`).join('');
   };
   $('mode').innerHTML = colorModes(family).map(([id, name]) => `<option value="${id}">${name}</option>`).join('');
-  $('mode').value = new URLSearchParams(location.search).get('color') ?? 'line';
+  const asked = new URLSearchParams(location.search).get('color');
+  $('mode').value = colorModes(family).some(([id]) => id === asked) ? asked : 'line';
   $('mode').addEventListener('change', paint);
   $('back').addEventListener('click', () => { focus = 0; pick(1); });
   const view = name => {

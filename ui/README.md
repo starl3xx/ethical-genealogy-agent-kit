@@ -1,6 +1,6 @@
 # UI engine (optional)
 
-Small pieces for showing a family on your own web page. Nothing else in this kit needs them, and each piece works alone.
+Small pieces for showing a family on your own web page. Nothing else in this kit needs them.
 
 | Folder | What it draws |
 | --- | --- |
@@ -29,11 +29,11 @@ This rule is the same in every piece. Only `"status": "confirmed"` gets a solid 
 | `crossing` | `confirmed`, `tentative` |
 | `service` | `confirmed`, `probable` |
 
-For the link between a person and their child, use `evidence`: `record`, `reported`, `family`, or `lead`. A `lead` gets a dashed edge.
+For the link between a person and their child, use `evidence`: `record`, `reported`, `family`, or `lead`. A `lead` gets a dashed edge, and so does a person without a known grade.
 
 ## Use your own family
 
-Copy the folders that you want, together with `core/`. Then make a file like [`sample/family.json`](sample/family.json):
+Copy `core/` and the folders that you want. `fan/` also needs `medallions/`. Then make a file like [`sample/family.json`](sample/family.json):
 
 ```json
 {
@@ -50,6 +50,7 @@ Copy the folders that you want, together with `core/`. Then make a file like [`s
 
 ```html
 <link rel="stylesheet" href="core/theme.css">
+<link rel="stylesheet" href="medallions/medallions.css">
 <link rel="stylesheet" href="fan/fan.css">
 <svg id="fan" aria-label="Fan chart"></svg>
 <script type="module">

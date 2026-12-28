@@ -10,6 +10,9 @@ export const calm = () => typeof matchMedia === 'function' && matchMedia('(prefe
 /** Only `confirmed` counts as proved. A missing or unknown status is never shown as proof. */
 export const isConfirmed = trait => trait?.status === 'confirmed';
 
+/** True when the link to the child is only a lead. A missing or unknown grade counts as a lead too. */
+export const isLead = person => !['record', 'reported', 'family'].includes(person?.evidence);
+
 /** Read JSON that sits beside the page. */
 export async function load(url) {
   const answer = await fetch(url);

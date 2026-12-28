@@ -45,8 +45,8 @@ export function sector({ a0, a1, r0, r1 }) {
   return `M${xy(a0, r0)}L${xy(a0, r1)}A${r1} ${r1} 0 ${big} 1 ${xy(a1, r1)}L${xy(a1, r0)}A${r0} ${r0} 0 ${big} 0 ${xy(a0, r0)}Z`;
 }
 
-/** The box around all cells: [left, top, width, height]. */
-export function bounds(cells, pad = 8) {
+/** The box around all cells, with room for the arrow outside a cell: [left, top, width, height]. */
+export function bounds(cells, pad = 13) {
   let [l, t, r, b] = [-CENTER, -CENTER, CENTER, CENTER];
   for (const c of cells.values()) if (c.g) for (let i = 0; i <= 12; i++) for (const radius of [c.r0, c.r1]) {
     const [x, y] = point(c.a0 + (c.a1 - c.a0) * i / 12, radius);
