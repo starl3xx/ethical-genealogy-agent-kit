@@ -1,4 +1,27 @@
-# Ethical Genealogy Agent Kit
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
+    <img alt="Ethical Genealogy Agent Kit: a pedigree chart with one dashed, unproven link, and the uncertainty marks [?Kampen], [Miller|Muller] and [illegible]" src="docs/assets/banner-light.svg" width="100%">
+  </picture>
+</p>
+
+<p align="center">
+  <a href="https://github.com/starl3xx/ethical-genealogy-agent-kit/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/starl3xx/ethical-genealogy-agent-kit?style=social"></a>
+  <a href="https://github.com/starl3xx/ethical-genealogy-agent-kit/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/starl3xx/ethical-genealogy-agent-kit/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/github/license/starl3xx/ethical-genealogy-agent-kit?color=blue"></a>
+  <img alt="Python 3.10 or newer" src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&amp;logoColor=white">
+  <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-none-2ea44f">
+  <img alt="Works with Claude Code, Codex and Gemini" src="https://img.shields.io/badge/agents-Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20Gemini-8250df">
+  <a href="https://github.com/starl3xx/ethical-genealogy-agent-kit/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/starl3xx/ethical-genealogy-agent-kit?color=informational"></a>
+</p>
+
+<p align="center">
+  <a href="#5-minute-quick-start"><b>Quick start</b></a> ·
+  <a href="#use-one-piece-without-installing"><b>Use one piece</b></a> ·
+  <a href="docs/ETHICAL_ARCHIVE_PLAYBOOK.md"><b>Archive playbook</b></a> ·
+  <a href="CITATIONS.md"><b>Citations</b></a> ·
+  <a href="https://starl3xx.fun/genealogy"><b>Lab page</b></a>
+</p>
 
 An open-source, zero-dependency starter kit, multi-agent coordination harness, ethical archive playbook, and skill bundle for running **Claude Code, Codex, Gemini, and other AI research agents** on family history without hallucinating ancestors, colliding across branches, leaking living relatives' data, or violating archive terms of service.
 
@@ -29,6 +52,42 @@ Built from real-world multi-agent genealogical research and standing on the shou
 
 ---
 
+## Use One Piece Without Installing
+
+You do not need the whole kit to use its habits. Pick what you need.
+
+**The rules alone.** Paste this block into your `CLAUDE.md`, `AGENTS.md`, or `GEMINI.md`. It needs no tools.
+
+```markdown
+## Transcription and archive habits
+- Never guess a hard-to-read word. Mark it inline: `[?Kampen]` for one uncertain reading,
+  `[Miller|Muller]` for competing readings, `[illegible]` when the ink cannot be read.
+  Keep the mark until a person has checked the scan.
+- FamilySearch is human-only. Never query it by script, browser automation, or MCP tool.
+  Add the lookup to a "Searches to run" list, with a pre-filled search link, for a person to run.
+- Log every search, including searches a person ran by hand: archive, collection, exact terms,
+  date, and result. A "not found" counts only with a control: a known name found in the same
+  collection with the same filters.
+- The original page beats the index. Record what the page says, not what the index says.
+```
+
+**The handwriting review queue alone.** [`tools/handwriting_queue.py`](tools/handwriting_queue.py) is one file that needs only Python 3.10+. Run it inside any Git repository:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/starl3xx/ethical-genealogy-agent-kit/main/tools/handwriting_queue.py
+
+# Queue a word for a person to check. A line without [?word], [a|b], or [illegible] is refused.
+python3 handwriting_queue.py add VR10 scans/parish-1829.png \
+  --line "born at [?Kampen] on 13 Sept" --readings "Kampen|Kemp" --box 0.2,0.3,0.3,0.08
+
+python3 handwriting_queue.py sheet    # one self-contained HTML review page
+python3 handwriting_queue.py resolve U001 --reading Kampen --verdict confirmed --by human
+```
+
+The queue and review page live in `.git/genealogy-coord/`, so they never get committed. The `--box` crops of the word and its full line use Pillow or ImageMagick if either is installed. Without them, the item is still queued without crops.
+
+---
+
 ## 5-Minute Quick Start
 
 Requires **Python 3.10+** and Git. Zero `pip install` required for the core toolkit.
@@ -56,7 +115,7 @@ chmod 600 .env
 - **Official Library of Congress `www.loc.gov` allowlist (2 minutes):** Email `compdataservices@ask.loc.gov` or submit at `https://ask.loc.gov/dataservices` (template below) → once LoC emails your issued `User-Agent`, add `LOC_USER_AGENT="..."` to `.env`.
 - **Other free official archive API keys (avoids anonymous limits & bot blocks):**
   - **GovInfo / `api.data.gov` (instant):** Sign up at [`https://api.data.gov/signup/`](https://api.data.gov/signup/) → set `GOVINFO_API_KEY` (or `DATA_GOV_API_KEY`) for Private Relief Laws (`PLAW`) and Congressional Serial Set (`SERIALSET`) back to 1817.
-  - **National Archives Catalog API v2:** Email **`Catalog_API@nara.gov`** requesting a free read key (10,000 queries/month) → set `NARA_API_KEY`.
+  - **National Archives Catalog API v2:** Email **`Catalog_API@nara.gov`** requesting a free read key (10,000 queries/month) → set `NARA_API_KEY`. A large project, such as a whole set of enrollment rolls or a county's census years, can ask the same address for the **Higher** tier (**150,000 queries/month**): send your use case and why the default is not enough. NARA decides based on Catalog API performance. A key that goes over its limit is blocked until the 1st of the next month. For bulk work, use NARA's full catalog copy on the [AWS Registry of Open Data](https://registry.opendata.aws/nara-national-archives-catalog/) instead of the API ([NARA API terms and limits](https://www.archives.gov/research/catalog/help/api)).
   - **NYPL Digital Collections:** Register free at [`https://api.repo.nypl.org/sign_up`](https://api.repo.nypl.org/sign_up) (asks for a username, password, email, optional application name & short description such as *"Personal non-commercial genealogical research"*, and accepting the NYPL Repository API Terms & Conditions; default limit is 10,000 requests) → set `NYPL_API_TOKEN` for NYC/Brooklyn directories, maps, and historic photos.
   - **Europeana (2 steps):** First create a free account at [`https://www.europeana.eu/`](https://www.europeana.eu/), then separately register for an API key at [`https://www.europeana.eu/en/account/api-keys`](https://www.europeana.eu/en/account/api-keys) → set `EUROPEANA_API_KEY`.
   - Audit all six credentials cleanly (redacted) anytime with `python3 tools/archive_apis.py doctor`.
@@ -148,6 +207,27 @@ python3 tools/coord.py check
 
 ## Credits, Citations & Licenses
 
-This kit is licensed under the **MIT License** ([`LICENSE`](LICENSE)). Upstream skills fetched by `tools/bootstrap_skills.py` retain their original licenses (**Apache-2.0** or **MIT**) and `NOTICE` files verbatim.
+This kit is licensed under the **MIT License** ([`LICENSE`](LICENSE)). Upstream skills fetched by `tools/bootstrap_skills.py` keep their original licenses (**Apache-2.0** or **MIT**) and `NOTICE` files verbatim. They are synced on request, not bundled.
+
+| Project | Author | License | How this kit uses it |
+| --- | --- | --- | --- |
+| [**Ethical Genealogy Agent Kit**](https://github.com/starl3xx/ethical-genealogy-agent-kit) | starl3xx | [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) | This repository |
+| [`genealogy-agent-skills`](https://github.com/ItIsCuthNotCup/genealogy-agent-skills) | ItIsCuthNotCup | [![Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-D22128)](https://github.com/ItIsCuthNotCup/genealogy-agent-skills/blob/main/LICENSE) | Optional sync: regional and forensic genealogy skills |
+| [`paper-trail`](https://github.com/nachoiacovino/skills/tree/main/skills/paper-trail) | Nacho Iacovino | [![MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/nachoiacovino/skills) | Optional sync: shared research log, site turns, blind review |
+| [`genealogy-research`](https://github.com/sliday/genealogy-research) | Stas Kulesh | [![MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/sliday/genealogy-research) | Optional sync: GPS discipline, paleography rules, scan montages |
+| [`autoresearch-genealogy`](https://github.com/mattprusak/autoresearch-genealogy) | Matt Prusak | [![MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/mattprusak/autoresearch-genealogy) | Optional sync: regional archive and verification checklists |
 
 See [`CITATIONS.md`](CITATIONS.md) for full academic, community, open-source, and archival citations.
+
+---
+
+## Star History
+
+If this kit saves you from one guessed ancestor, a star helps other researchers find it.
+
+<a href="https://star-history.com/#starl3xx/ethical-genealogy-agent-kit&amp;Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=starl3xx/ethical-genealogy-agent-kit&amp;type=Date&amp;theme=dark">
+    <img alt="Star history chart for starl3xx/ethical-genealogy-agent-kit" src="https://api.star-history.com/svg?repos=starl3xx/ethical-genealogy-agent-kit&amp;type=Date" width="100%">
+  </picture>
+</a>
