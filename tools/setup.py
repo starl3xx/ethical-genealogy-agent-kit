@@ -256,8 +256,8 @@ KEYS: dict[str, dict[str, Any]] = {
         "env": "EUROPEANA_API_KEY", "name": "Europeana", "short": "Europeana", "areas": _EUROPE + ["news", "photos", "war"],
         "gives": "Photos, letters, newspapers and maps from archives and museums all over Europe.", "time": "3 minutes", "how": "form",
         "url": "https://www.europeana.eu/en/account/api-keys", "button": "Open the key page",
-        "fields": [["Email", "{email}"]],
-        "after": "First make a free account, or sign in. Then ask for a key on the same page.",
+        "fields": [["Email", "{email}"]], "other": ["Make a free account first", "https://www.europeana.eu/"],
+        "after": "Sign in with your account. Then ask for a key on the key page.",
         "looks": "", "shape": "", "home": "https://apis.europeana.eu/",
     },
     "hf": {
