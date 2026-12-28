@@ -23,6 +23,7 @@
   <a href="#claude-code-plugin"><b>Claude Code plugin</b></a> ·
   <a href="#grok-bot-plugin"><b>Grok Bot plugin</b></a> ·
   <a href="#use-one-piece-without-installing"><b>Use one piece</b></a> ·
+  <a href="#show-the-family-you-found"><b>UI engine</b></a> ·
   <a href="docs/ETHICAL_ARCHIVE_PLAYBOOK.md"><b>Archive playbook</b></a> ·
   <a href="CITATIONS.md"><b>Citations</b></a> ·
   <a href="https://starl3xx.fun/genealogy"><b>Lab page</b></a>
@@ -105,6 +106,25 @@ python3 handwriting_queue.py resolve U001 --reading Kampen --verdict confirmed -
 </p>
 
 The queue and review page live in `.git/genealogy-coord/`, so they never get committed. The `--box` crops of the word and its full line use Pillow or ImageMagick if either is installed. Without them, the item is still queued without crops.
+
+---
+
+## Show the Family You Found
+
+The optional [UI engine](ui/README.md) is a set of small pieces for your own web page. Copy the folders you need. They are plain JavaScript modules, with no build step and no request to other sites. What is not proved always looks different: a dashed ring, a dashed pin, or a dashed line.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/ui-fan-dark.webp"><img alt="A fan chart of an invented family. Each family line has its color, and small round flags, ships and stars mark the birth country, an ocean crossing and war service" src="docs/assets/ui-fan-light.webp" width="100%"></picture><br><sub><b><a href="ui/README.md#use-your-own-family">Fan and tree</a></b>, with medallions for birth country, crossing and war service. This family is invented.</sub></td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/ui-old-map-dark.webp"><img alt="Abraham Lincoln’s train journey of 1861 with 16 numbered stops. Left of a movable line lies a railroad map of 1860, and right of it the map of today" src="docs/assets/ui-old-map-light.webp" width="100%"></picture><br><sub><b><a href="ui/README.md#places-and-journeys">Journeys</a></b> on <b><a href="ui/README.md#old-maps">old maps</a></b>: Lincoln’s train of 1861 on a map of 1860. Drag the line to compare it with today.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/ui-scan-dark.webp"><img alt="A drawing of Springfield, Illinois, in 1867 with three numbered pins: the Lincoln home, the Chenery House hotel and the Great Western Depot" src="docs/assets/ui-scan-light.webp" width="100%"></picture><br><sub><b><a href="ui/README.md#scans">Pins on any scan</a></b>: Lincoln’s last days in Springfield, on a drawing of the town from 1867.</sub></td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/ui-then-now-dark.webp"><img alt="The street block of the Lincoln home in Springfield. Left of a movable line is a fire insurance map of 1890, and right of it an aerial picture of 2019" src="docs/assets/ui-then-now-light.webp" width="100%"></picture><br><sub><b><a href="ui/README.md#scans">Then and now</a></b>: the blocks around the Lincoln home in 1890 and in 2019.</sub></td>
+  </tr>
+</table>
+
+<sub>Old maps: Library of Congress. Aerial picture: U.S. Department of Agriculture, through the U.S. Geological Survey. Outlines: Natural Earth. All are in the public domain.</sub>
 
 ---
 
