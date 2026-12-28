@@ -5,7 +5,7 @@
   },
   "metadata": {
     "description": "Ethical genealogy research plugin for Grok Bot and Grok Build. Import this repository and enable Auto Refresh so Grok re-indexes pushes to main.",
-    "version": "1.0.20",
+    "version": "1.0.21",
     "pluginRoot": "."
   },
   "plugins": [
@@ -13,7 +13,7 @@
       "name": "ethical-genealogy-agent-kit",
       "source": ".",
       "description": "Coordinate multi-agent family-history research with ethical archive access, handwriting review, and living-person privacy guards.",
-      "version": "1.0.20",
+      "version": "1.0.21",
       "author": {
         "name": "starl3xx"
       },
