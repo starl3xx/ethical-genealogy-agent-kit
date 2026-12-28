@@ -8,8 +8,8 @@ Usage:
 
 `guardrails` runs tools/coord.py in a throwaway Git repository and draws what it
 printed. `review-sheet` does the same with tools/handwriting_queue.py. `ui` draws
-four pictures with the modules and the public examples of ui/. `desk` draws two
-pages of tools/desk.py with the made-up work of its demo. Nothing on the
+four pictures with the modules and the public examples of ui/. `desk` draws the
+desk and the setup page with the made-up work of the demo. Nothing on the
 pictures is typed by hand, so run this again after a change to one of them.
 `--png` also writes PNG files, for places that do not take WebP.
 
@@ -161,7 +161,7 @@ def shoot(page: str, name: str, size: tuple[int, int], out: Path, png: bool) -> 
 
 
 def shoot_desk(root: Path, out: Path, png: bool) -> None:
-    os.environ["GENEALOGY_COORD_DIR"] = str(root)
+    os.environ["GENEALOGY_COORD_DIR"], os.environ["DESK_DEMO"] = str(root), "1"
     sys.path.insert(0, str(TOOLS))
     import desk
     import desk_demo
@@ -169,16 +169,21 @@ def shoot_desk(root: Path, out: Path, png: bool) -> None:
     desk_demo.fill()
 
     class Themed(desk.Desk):
-        key, theme = desk.desk_key(), b"light"
+        key, theme, extra_css = desk.desk_key(), b"light", b""
 
         def send(self, code: int, body: bytes, kind: str, **extra: str) -> None:
-            super().send(code, body.replace(b"color-scheme: light dark", b"color-scheme: " + Themed.theme), kind, **extra)
+            body = body.replace(b"color-scheme: light dark", b"color-scheme: " + Themed.theme).replace(b"</style>", Themed.extra_css + b"</style>", 1)
+            super().send(code, body, kind, **extra)
 
     with ThreadingHTTPServer(("127.0.0.1", 0), Themed) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         for theme in ("light", "dark"):
             Themed.theme = theme.encode()
-            for name, page, size in (("desk-searches", "searches/S002", (1080, 940)), ("desk-handwriting", "handwriting/U001", (1080, 900))):
+            # Chrome draws nothing on a page that has scrolled, so the picture of the keys leaves out the steps above them.
+            no_note, keys_only = "#main .cards > .doubt { display: none }", "#s-places, #s-skills, #s-open { display: none }"
+            for name, page, size, css in (("desk-searches", "searches/S002", (1080, 940), ""), ("desk-handwriting", "handwriting/U001", (1080, 900), ""),
+                                          ("setup-places", "setup", (1080, 900), no_note), ("setup-keys", "setup", (1080, 900), no_note + keys_only)):
+                Themed.extra_css = css.encode()
                 picture(f"http://127.0.0.1:{server.server_port}/?key={Themed.key}#/{page}", f"{name}-{theme}", size, out, png,
                         "--force-prefers-reduced-motion")
         server.shutdown()

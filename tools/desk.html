@@ -206,6 +206,52 @@ mark { background: var(--rose); color: inherit; border-radius: 5px; padding: 1px
 .panel h2 { font-size: 21px; margin-bottom: 6px; }
 .panel > * + * { margin-top: 10px; }
 
+/* setup */
+.split.setup { grid-template-columns: 216px minmax(0, 1fr); }
+.setup > aside { position: sticky; top: 80px; padding: 14px; }
+.steps a { display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: 10px; color: inherit; text-decoration: none; }
+.steps a span { margin-left: auto; white-space: nowrap; }
+.steps i, .skills i { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--rose-line); display: grid; place-items: center; font: 700 12px/1 var(--sans); color: var(--ok); transition: background-color .2s, border-color .2s; }
+.steps i.any { border-color: transparent; color: var(--rose-line); }
+.steps .ok i, .skills i.ok { background: var(--ok-back); border-color: transparent; }
+.meter { height: 6px; border-radius: 99px; background: var(--rose); overflow: hidden; }
+.meter i { display: block; height: 100%; border-radius: 99px; background: var(--accent); transition: width .4s var(--out); }
+.setup .said .meter { margin-top: 8px; background: var(--card); }
+.step { padding: 22px 24px; scroll-margin-top: 80px; }
+.step h2 { font-size: 25px; display: flex; gap: 12px; align-items: baseline; }
+.step h3 { font: 600 15px/1.35 var(--sans); }
+.step > * + * { margin-top: 14px; } .step > h2 + p { margin-top: 0; }
+.no { font-size: 17px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.group > * + * { margin-top: 8px; } details > .group { margin-top: 14px; }
+.chip { min-height: 38px; padding: 6px 14px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); cursor: pointer; transition: transform .12s var(--out), background-color .15s, border-color .15s; }
+.chip:active { transform: scale(.97); }
+.chip[aria-pressed=true] { background: var(--rose); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+@media (hover: hover) { .chip:hover { border-color: var(--accent); } .steps a:hover { background: var(--rose); } }
+.skills { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px 22px; }
+.skills li { display: flex; gap: 10px; }
+.skills b, .step .more b { font-weight: 600; }
+.skills small { display: block; font-size: 13px; color: var(--soft); }
+.skills small.warn { color: var(--warn); }
+.step .more .quote { margin-top: 3px; }
+.me { padding: 16px; border-radius: 14px; background: var(--rose); display: grid; gap: 10px; }
+.me input, .me select { width: 100%; }
+.key { border: 1px solid var(--line); border-radius: 14px; padding: 0 16px; }
+.key[open] { padding-bottom: 14px; }
+.key > summary { color: inherit; padding: 13px 0; display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; list-style: none; }
+.key > summary::-webkit-details-marker { display: none; }
+.key > summary b { font-weight: 600; }
+.gives { grid-column: 1 / -1; color: var(--soft); font-size: 15px; }
+.gives u { color: var(--accent); text-underline-offset: 3px; margin-left: 8px; white-space: nowrap; }
+.key[open] .gives u { display: none; }
+.key > * + * { margin-top: 10px; } .key > h3:not(:first-of-type) { margin-top: 18px; }
+.key details, .step > details:not(.key) { padding-top: 8px; } .key details > * + * { margin-top: 8px; }
+.pill { font-size: 13px; font-weight: 550; padding: 2px 10px; border-radius: 99px; align-self: center; background: var(--rose); }
+.pill.ok { background: var(--ok-back); color: var(--ok); } .pill.warn { color: var(--warn); }
+.secret { display: flex; gap: 8px; } .secret input { flex: 1; min-width: 0; font-family: var(--mono); font-size: 14px; }
+input[type=password] { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 11px; min-height: 40px; }
+.letter { padding: 12px 14px; border-radius: 10px; background: var(--rose); font-size: 15px; }
+pre.query { margin: 8px 0 0; white-space: pre-wrap; font-size: 13px; }
+
 .empty { padding: 44px 24px; text-align: center; border: 1px dashed var(--rose-line); border-radius: 18px; color: var(--soft); }
 .empty h2 { color: var(--ink); font-size: 25px; margin-bottom: 6px; }
 .empty > * + * { margin-top: 10px; }
@@ -232,13 +278,19 @@ kbd { font: 600 13px/1 var(--mono); padding: 4px 7px; border-radius: 6px; border
   .lanes button { padding: 6px 10px; }
   .help { display: none; }
   main { padding: 16px 16px 96px; }
-  .split, .split.feedpage { grid-template-columns: minmax(0, 1fr); }
+  .split, .split.feedpage, .split.setup { grid-template-columns: minmax(0, 1fr); }
   .tools { display: grid; grid-template-columns: 1fr auto; }
   .bar select { max-width: none; width: 100%; grid-column: 1 / -1; }
   .bar #sort { order: 3; }
   .bar:not(.open) select { display: none; }
   .tools .sift { display: inline-flex; }
   .long { display: none; }
+  .setup > aside { position: static; }
+  .steps { display: grid; grid-template-columns: 1fr 1fr; }
+  .step { padding: 18px 16px; }
+  .me .pair { grid-template-columns: minmax(0, 1fr); }
+  .secret { flex-wrap: wrap; } .secret input { flex: 1 1 100%; }
+  input[type=password] { font-size: 16px; }
   .picks:not(.reads) { display: grid; grid-template-columns: 1fr 1fr; }
   .picks:not(.reads) span { width: 100%; justify-content: center; text-align: center; }
   .split.one .list, .split.one ~ *, .split:not(.one) .work { display: none; }
@@ -288,6 +340,10 @@ kbd { font: 600 13px/1 var(--mono); padding: 4px 7px; border-radius: 6px; border
 <script nonce="__NONCE__">
 "use strict";
 const data = JSON.parse(document.getElementById("data").textContent);
+__SETUP__
+</script>
+<script nonce="__NONCE__">
+"use strict";
 const LIVE = data.live;
 const SITE = Object.fromEntries(data.sites.map((s) => [s.key, s]));
 const VERDICTS = { "found": "Found", "not-found": "Not there", "blocked": "Could not get in", "skipped": "Not doing this one" };
@@ -343,7 +399,7 @@ const KIND = { searches: "search", handwriting: "hand" };
 const PAGE = { search: "searches", hand: "handwriting" };
 function route() {
   const [page = "searches", id = ""] = location.hash.replace(/^#\/?/, "").split("/");
-  return { page: ["searches", "handwriting", "build", "activity"].includes(page) && (LIVE || page !== "build") ? page : "searches", id };
+  return { page: ["searches", "handwriting", "build", "activity", "setup"].includes(page) && (LIVE || !["build", "setup"].includes(page)) ? page : "searches", id };
 }
 const agentTalk = (i) => (i.thread || []).filter((m) => m.role === "agent" && (m.kind === "said" || m.kind === "closed")).length;
 const isNew = (i) => agentTalk(i) > (S.seen[i.id] ?? 0);
@@ -354,6 +410,7 @@ async function post(path, body, raw) {
   const out = await res.json().catch(() => ({ error: "The desk did not answer." }));
   if (!res.ok) throw new Error(out.error || "The desk did not answer.");
   if (out.items) take(out);
+  if (out.setup) accept(out.setup);
   return out;
 }
 function take(next) { S.items = next.items; S.rev = next.rev ?? S.rev; }
@@ -365,6 +422,9 @@ async function refresh() {
     const next = await res.json();
     const was = S.down; S.down = false;
     if (next.rev !== S.rev || was) { take(next); draw(); }
+    if (route().page !== "setup") return;
+    const { setup } = await (await fetch("/setup")).json();
+    if (setup.rev !== U.now.rev && clicksAreSaved()) { U.now = setup; draw(); }
   } catch { if (!S.down) { S.down = true; draw(); } }
 }
 /* In an exported copy the answers wait in this browser until the person sends them back. */
@@ -411,6 +471,7 @@ function drawTop(page) {
   const links = [["searches", "Searches", open("search")], ["handwriting", "Handwriting", open("hand")]];
   if (LIVE) links.push(["build", ["Build", h("span.long", {}, " a search")], 0]);
   links.push(["activity", "Activity", S.items.filter((i) => i.kind === "note" && isNew(i)).length]);
+  if (LIVE) links.push(["setup", "Setup", 0]);
   const nav = $("nav");
   if (!nav.firstChild) nav.append(h("i"), ...links.map(([key]) => h("a", { href: "#/" + key, "data-page": key })));
   for (const [key, label, count] of links) {
@@ -700,7 +761,8 @@ function empty(kind) {
   if (filtered) return h("div.empty", {}, h("h2", {}, "Nothing fits"), h("p", {}, "No job here has all of that."), h("button.ghost", { type: "button", onclick: () => { S.find[kind] = ""; S.only[kind] = {}; store.set("only", S.only); draw(); } }, "Clear the filters"));
   if (lane !== "open") return h("div.empty", {}, h("h2", {}, lane === "answered" ? "No answers wait" : "Nothing is closed yet"), h("p", {}, lane === "answered" ? "Your agents have picked up everything that you sent." : "A job closes when an agent tells you what came of it."));
   const ask = kind === "hand" ? "When you cannot read a word in a scan, do not guess. Put it on my human desk." : "Put every search that I must run myself on my human desk.";
-  return h("div.empty", {}, h("h2", {}, "Nothing needs you"), h("p", {}, "Your agents put work here when only a person may do it. Tell them:"), h("p", {}, h("b", {}, `“${ask}”`)), copyButton(ask, "Copy this sentence", "ghost"));
+  return h("div.empty", {}, h("h2", {}, "Nothing needs you"), h("p", {}, "Your agents put work here when only a person may do it. Tell them:"), h("p", {}, h("b", {}, `“${ask}”`)), copyButton(ask, "Copy this sentence", "ghost"),
+    LIVE && !S.items.length ? h("p", {}, "New here? ", h("a", { href: "#/setup" }, "Set up the kit"), " for the places where your family lived.") : null);
 }
 function drawList(kind, id) {
   const items = chosen(kind), wide = matchMedia("(min-width: 861px)").matches;
@@ -802,7 +864,7 @@ function draw(force) {
   S.send = S.addFiles = null; // of the job that was open; work() sets them for the next one
   const focus = at && main.contains(at) && at.id ? { id: at.id, a: at.selectionStart, b: at.selectionEnd } : null;
   const strip = main.querySelector(".ink.strip")?.scrollLeft, same = main.dataset.at === page + id;
-  const body = page === "build" ? drawBuild() : page === "activity" ? drawActivity() : drawList(KIND[page], id);
+  const body = page === "build" ? drawBuild() : page === "activity" ? drawActivity() : page === "setup" ? drawSetup() : drawList(KIND[page], id);
   main.replaceChildren(...[banner(), body].filter(Boolean));
   main.dataset.at = page + id;
   const ink = main.querySelector(".ink.strip"); if (ink && strip && same) ink.scrollLeft = strip;
@@ -811,7 +873,11 @@ function draw(force) {
 function askStar() { if (LIVE && !store.get("star", false) && store.get("sent", 0) >= 2) $("star").hidden = false; }
 $("star").addEventListener("click", (e) => { if (e.target.closest("a, button")) { store.set("star", true); $("star").hidden = true; } });
 $("help").addEventListener("click", () => $("keys").showModal());
-addEventListener("hashchange", () => { draw(true); scrollTo(0, 0); });
+addEventListener("hashchange", () => {
+  const was = $("main").dataset.at || "", { page, id } = route();
+  draw(true);
+  if (page !== "setup" || !id) scrollTo(0, 0); else if (!was.startsWith("setup")) showStep(id);
+});
 let width = innerWidth;
 addEventListener("resize", () => { if ((width > 860) !== (innerWidth > 860)) draw(); else drawTop(route().page); width = innerWidth; });
 addEventListener("paste", (e) => { const files = [...(e.clipboardData?.files || [])]; if (files.length && S.addFiles) { e.preventDefault(); S.addFiles(files); } });
@@ -835,6 +901,7 @@ addEventListener("keydown", (e) => {
 });
 if (!LIVE) S.queued.forEach(showQueued);
 draw();
+if (route().page === "setup" && route().id) showStep(route().id);
 if (LIVE) setInterval(refresh, 2500);
 </script>
 </body>

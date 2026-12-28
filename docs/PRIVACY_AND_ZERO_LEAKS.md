@@ -14,6 +14,7 @@ Family history repositories routinely combine **public historical records** (170
 
 ## 2. Secrets, Credentials & Local Environment Hygiene
 
+- **Enter keys on the setup page (`python3 tools/setup.py open`), never in a chat.** The page writes them to `.env` for you, so that only you can read the file. It also makes sure that Git ignores it. Agents see only whether a key works.
 - **Store every key and contact email in `.env` (`chmod 600 .env`):**
   - `LOC_USER_AGENT` (contains your contact email for LoC's allowlist)
   - `DPLA_API_KEY`

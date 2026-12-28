@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <a href="#5-minute-quick-start"><b>Quick start</b></a> ·
+  <a href="#start-here"><b>Start here</b></a> ·
   <a href="#the-human-desk"><b>Human desk</b></a> ·
   <a href="#claude-code-plugin"><b>Claude Code plugin</b></a> ·
   <a href="#grok-bot-plugin"><b>Grok Bot plugin</b></a> ·
@@ -36,19 +36,77 @@ Built from real-world multi-agent genealogical research and standing on the shou
 
 ---
 
+## Start here
+
+**1. Get the kit.** In Claude Code, this line is enough. ([Grok Build](#grok-bot-plugin) · [older Claude Code](#claude-code-plugin))
+
+```text
+/plugin install ethical-genealogy-agent-kit --marketplace starl3xx/ethical-genealogy-agent-kit
+```
+
+For every other agent, get the files:
+
+```bash
+git clone https://github.com/starl3xx/ethical-genealogy-agent-kit.git
+```
+
+**2. Open the setup page.** Start in the folder of your own family research, and choose one way:
+
+| Where you are | What to do |
+| --- | --- |
+| In the chat with your agent | Say: **Open my setup page.** |
+| In Claude Code or Grok Build | Type **`/setup`** |
+| In a terminal | `python3 ../ethical-genealogy-agent-kit/tools/setup.py open` |
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/setup-places-dark.webp">
+    <img alt="The setup page: six steps on the left, and the question “Where did your family live?” with places and subjects to choose. United States, Netherlands and Belgium, and old newspapers are chosen" src="docs/assets/setup-places-light.webp" width="100%">
+  </picture>
+</p>
+
+**3. Choose where your family lived.** The page adds the skills for those places, shows what works at once, and helps you to get [free keys](#free-archive-keys) for more archives. Then it gives you a first sentence for the chat.
+
+To look around first, with made-up work: `python3 ethical-genealogy-agent-kit/tools/desk.py demo`. Or take the [tour with pictures](https://starl3xx.fun/genealogy).
+
+### Free archive keys
+
+Much works without a key: Sanborn maps, the text of old American newspapers, the catalog of the Library of Congress, Open Archives, Delpher and more. With a key, an archive lets your agents search more. The setup page fills in the form or the email for each one, and you send it yourself.
+
+| Archive | What you get | Get the key |
+| --- | --- | --- |
+| Digital Public Library of America | Libraries and archives in every U.S. state | One button on the setup page ([about the API](https://pro.dp.la/developers)) |
+| U.S. National Archives | Pensions, immigration files, censuses | [Email Catalog_API@nara.gov](mailto:Catalog_API@nara.gov?subject=Request%20for%20a%20Catalog%20API%20key%20(read-only)) ([terms](https://www.archives.gov/research/catalog/help/api)) |
+| Library of Congress website | Newspaper pages and photos on www.loc.gov | [Email compdataservices@ask.loc.gov](mailto:compdataservices@ask.loc.gov?subject=Request%20for%20a%20loc.gov%20JSON%20API%20User-Agent%20exception) or [use the form](https://ask.loc.gov/dataservices) |
+| Laws and papers of Congress | Private pension and land laws, reports since 1817 | [api.data.gov/signup](https://api.data.gov/signup/) |
+| New York Public Library | Directories, maps and photos of New York | [api.repo.nypl.org/sign_up](https://api.repo.nypl.org/sign_up) |
+| Europeana | Archives and museums all over Europe | [europeana.eu/en/account/api-keys](https://www.europeana.eu/en/account/api-keys) |
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/setup-keys-dark.webp">
+    <img alt="The keys on the setup page: the key of the Digital Public Library of America works, the National Archives have not answered for 3 days, and the email to the Library of Congress is ready to open" src="docs/assets/setup-keys-light.webp" width="760">
+  </picture>
+  <br>
+  <sub>A key never goes into a chat. You paste it on this page, which runs on your computer only. The kit keeps it in <code>.env</code>, where only you can read it, and makes sure that Git ignores the file. Your agents see “works” or “no key”, and nothing else.</sub>
+</p>
+
+---
+
 ## What Is Inside
 
 | Component | Path | Purpose |
 | --- | --- | --- |
 | **Multi-Agent Coordinator CLI** | [`tools/coord.py`](tools/coord.py) & [`tools/handwriting_queue.py`](tools/handwriting_queue.py) | Zero-dependency Python 3.10+ coordinator shared across all Git worktrees via `<git-common-dir>/genealogy-coord/`: line claims, atomic source/scan ID reservations, per-site turn-taking & circuit breakers (with `familysearch.org` human-only lock out of the box), positive-control search/page logs, verified dead ends, cross-provider blind review (`blind-prep` strips PNG/JPEG metadata), **word-level uncertain-handwriting human verification queue** (`coord.py uncertain add\|list\|sheet\|resolve` with cropped word + line HTML review sheets), and pre-merge magic-byte & secret/PII leak checks. |
 | **Human desk** | [`tools/desk.py`](tools/desk.py) & [`tools/desk_sites.py`](tools/desk_sites.py) | One local page for the work that only a person may do: searches on 20 archives such as FamilySearch, each in the form that the archive understands, and words that no agent could read. The person answers on the page, and every agent reads the same answers (`desk.py inbox`). See [The Human Desk](#the-human-desk). |
+| **Setup page** | [`tools/setup.py`](tools/setup.py) | One local page to begin with: choose from 37 places and 13 subjects, add the matching skills, get the free archive keys, and add the rules for your agents. Agents can do the same with `choose`, `skills`, `rules` and `status`, but only a person can enter a key. See [Start here](#start-here). |
 | **Official Archive APIs CLI** | [`tools/archive_apis.py`](tools/archive_apis.py) | Unified zero-dependency CLI & `.env` key auditor (`doctor`) for official free archive API keys that avoid anonymous throttling: **National Archives Catalog API v2** (`NARA_API_KEY`, 10k req/mo), **GovInfo / `api.data.gov`** (`GOVINFO_API_KEY` for Private Relief Laws `PLAW` & Congressional Serial Set `SERIALSET`), **NYPL Digital Collections** (`NYPL_API_TOKEN`), and **Europeana** (`EUROPEANA_API_KEY`). |
 | **Library of Congress Ethical Bridge** | [`tools/loc_bridge.py`](tools/loc_bridge.py) & [`skills/library-of-congress-ethical-access/`](skills/library-of-congress-ethical-access/SKILL.md) | Zero-Cloudflare Library of Congress access across **Sanborn Maps AWS Open Data S3** (50,600 maps / 440k JPEGs), **LC Labs Open Data Packages** (90k books, 3.5k phone directory reels, city directory holdings, 39k stereographs, free-to-use sets), **LoC MARC21 SRU** (`lx2.loc.gov`), **LoC Linked Data** (`id.loc.gov`), **LoC IIIF Images** (`tile.loc.gov/image-services/iiif`), **DPLA API v2**, **Internet Archive LoC mirror** (166k+ items), **Harvard `AmericanStories`** (Chronicling America OCR 1770–1964), and **official User-Agent allowlisted `www.loc.gov` access** (`ask.loc.gov/dataservices`). |
 | **Upstream Skills Bootstrapper** | [`tools/bootstrap_skills.py`](tools/bootstrap_skills.py) | Installs this kit's bundled MIT skills into `.agents/skills/` (symlinked to `.claude/skills/` so Claude, Codex, Gemini, and Grok Build share one toolset; Grok Build reads `.claude/skills/` through its Claude Code compatibility) and cleanly syncs upstream open-source genealogy skills from `ItIsCuthNotCup/genealogy-agent-skills` (Apache-2.0), `nachoiacovino/skills` (`paper-trail`, MIT), `sliday/genealogy-research` (MIT), and `mattprusak/autoresearch-genealogy` (MIT) with full `LICENSE`/`NOTICE` preservation. |
 | **Bundled Original Skills** | [`skills/`](skills/) | 1. [`library-of-congress-ethical-access`](skills/library-of-congress-ethical-access/SKILL.md)<br>2. [`multi-agent-genealogy-coordinator`](skills/multi-agent-genealogy-coordinator/SKILL.md)<br>3. [`archival-document-restore`](skills/archival-document-restore/SKILL.md) (non-destructive local scan cleanup & searchable PDF OCR without generative AI on handwriting/text) |
 | **Playbooks & Templates** | [`docs/`](docs/) & [`AGENTS.template.md`](AGENTS.template.md) | • [`docs/ETHICAL_ARCHIVE_PLAYBOOK.md`](docs/ETHICAL_ARCHIVE_PLAYBOOK.md) — field-tested archive tactics (US, Netherlands, Ireland/Ulster, UK), open JSON APIs, OCR quirks, and evidence rigor.<br>• [`docs/MULTI_AGENT_WORKFLOW.md`](docs/MULTI_AGENT_WORKFLOW.md) — parallel worktree isolation, Coordinator sequential merges, and cross-provider blind verification.<br>• [`docs/PRIVACY_AND_ZERO_LEAKS.md`](docs/PRIVACY_AND_ZERO_LEAKS.md) — protecting living people, secrets, and private archives.<br>• [`docs/GROK_PLUGIN.md`](docs/GROK_PLUGIN.md) — Grok Bot / Grok Build plugin install, local test, and update path.<br>• [`AGENTS.template.md`](AGENTS.template.md) — drop-in rules file for your own genealogy repo (`CLAUDE.md` can import it). |
 | **UI engine (optional)** | [`ui/`](ui/README.md) | Small pieces for showing a family on your own web page: medallions for birth country, ocean crossing, and war service (solid ring = confirmed, dashed = not proved), a fan chart and tree with six color modes, a map of the family's places that needs no map service, journeys with dated stops, old maps to blend with the map of today, and any scan with pins or a then/now line. Plain JavaScript modules, no build step, and demo pages with an invented family and Abraham Lincoln. |
-| **Claude Code plugin** | [`.claude-plugin/`](.claude-plugin/) | Installs the four skills and the three commands with one line in Claude Code. |
+| **Claude Code plugin** | [`.claude-plugin/`](.claude-plugin/) | Installs the four skills and the four commands with one line in Claude Code. |
 | **Grok Bot plugin** | [`.cursor-plugin/plugin.json`](.cursor-plugin/plugin.json) & [`plugin.json`](plugin.json) | Installable Grok Build / Agent Plugin with skills, rules, and coordinator commands. Import this GitHub repo as a team marketplace and enable Auto Refresh to keep Grok on `main`. |
 
 ---
@@ -176,7 +234,7 @@ The optional [UI engine](ui/README.md) is a set of small pieces for your own web
 
 ## Claude Code plugin
 
-In Claude Code 2.1.275 or later, this one line installs the four skills and the commands `desk`, `coord-status` and `coord-check`:
+In Claude Code 2.1.275 or later, this one line installs the four skills and the commands `setup`, `desk`, `coord-status` and `coord-check`:
 
 ```text
 /plugin install ethical-genealogy-agent-kit --marketplace starl3xx/ethical-genealogy-agent-kit
@@ -189,7 +247,7 @@ With an older version, use two lines:
 /plugin install ethical-genealogy-agent-kit@ethical-genealogy
 ```
 
-The plugin gives Claude the skills and the tools. For the shared rules, the locks and the board in your own family repository, also follow the quick start below.
+The plugin gives Claude the skills and the tools. Then type `/setup` in your own family repository. It adds the skills for your places and the shared rules.
 
 ---
 
@@ -218,6 +276,8 @@ We read the code of version 0.1.1 and ran its tests in a closed sandbox. It is a
 ---
 
 ## 5-Minute Quick Start
+
+The [setup page](#start-here) does steps 1 and 2 for you. This is the same by hand.
 
 Requires **Python 3.10+** and Git. Zero `pip install` required for the core toolkit.
 
@@ -344,6 +404,8 @@ python3 tools/coord.py check
 ---
 
 ## Using This Kit Inside Your Own Family Archive Repo
+
+The [setup page](#start-here) does all of this from the kit’s own folder or from the plugin, without a copy of `tools/`. By hand:
 
 1. Copy [`AGENTS.template.md`](AGENTS.template.md) into your family repository as `AGENTS.md` (and import it from `CLAUDE.md` via `@AGENTS.md` so Claude, Codex, Gemini, and Grok Build share one set of rules; Codex and Grok Build read `AGENTS.md` directly).
 2. Copy the `tools/` and `skills/` folders into your repository (or keep this repo cloned alongside it).

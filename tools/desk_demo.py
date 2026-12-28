@@ -6,11 +6,14 @@ from the 1860 census page with Abraham Lincoln's household, published by the U.S
 """
 from __future__ import annotations
 
+import json
 import shutil
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import desk
 import handwriting_queue as handwriting
+import setup
 
 PICTURES = Path(__file__).resolve().parents[1] / "docs" / "assets" / "desk-demo"
 
@@ -75,3 +78,16 @@ def fill() -> None:
             })
     for uid, *_, branch, priority, _ in WORDS:
         desk.label(uid, branch, priority)
+    prepare_setup()
+
+
+def prepare_setup() -> None:
+    """A setup that is half done: some skills are there, one key works, and one archive has not answered yet."""
+    folder, now = desk.coord_dir(), desk.now_iso()
+    asked = (datetime.now(timezone.utc) - timedelta(days=3)).isoformat(timespec="seconds")
+    (folder / "setup.json").write_text(json.dumps({"areas": ["us", "nl", "news"], "asked": {"nara": asked},
+                                                   "tried": {"dpla": {"works": True, "at": now}}}), encoding="utf-8")
+    (folder / ".env").write_text("DPLA_API_KEY=made-up-for-the-demo\n", encoding="utf-8")
+    for name in setup.ALWAYS:
+        (folder / ".agents" / "skills" / name).mkdir(parents=True, exist_ok=True)
+        (folder / ".agents" / "skills" / name / "SKILL.md").touch()

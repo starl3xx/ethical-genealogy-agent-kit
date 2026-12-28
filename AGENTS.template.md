@@ -43,9 +43,12 @@ Copy this file to `AGENTS.md` in your own genealogy repository (and reference it
 
 ## 5. Shared Skills Registry
 
-Install this kit's bundled skills and optional upstream open-source skills into `.agents/skills/` (symlinked to `.claude/skills/`):
+Choose the places where this family lived. The kit then puts its own skills and the matching upstream open-source skills into `.agents/skills/` (symlinked to `.claude/skills/`):
 
 ```bash
-python3 tools/bootstrap_skills.py install-local
-python3 tools/bootstrap_skills.py sync --preset starter
+python3 tools/setup.py areas
+python3 tools/setup.py choose us nl news
+python3 tools/setup.py skills
 ```
+
+If a tool needs an archive key that is missing, never ask for the key in the chat and never read `.env`. Open the setup page for the person (`python3 tools/setup.py open --background --step keys`). `python3 tools/setup.py status` shows which keys work.

@@ -443,16 +443,16 @@ class ServerTests(BoardCase):
         policy = headers["Content-Security-Policy"]
         self.assertIn("default-src 'none'", policy)
         self.assertIn("connect-src 'self'", policy)
-        self.assertNotIn("http", policy)
+        self.assertEqual(re.findall(r"https?://\S+", policy), ["https://api.dp.la;"], "one form of the setup page goes to one archive, when the person presses its button")
         page = body.decode()
         self.assertIn(re.search(r"'nonce-([^']+)'", policy)[1], page)
         self.assertNotIn("__NONCE__", page)
-        code_only = desk.PAGE.read_text(encoding="utf-8")
+        code_only = desk.PAGE.read_text(encoding="utf-8") + desk.SETUP.read_text(encoding="utf-8")
         self.assertEqual(re.findall(r"<(?:script|link|img|iframe)[^>]+(?:src|href)=\"(?!data:)", code_only), [])
         for risky in ("innerHTML", "insertAdjacentHTML", "document.write", "eval("):
             self.assertNotIn(risky, code_only)
-        self.assertEqual(set(re.findall(r"https?://[^\s\"'`<)]+", code_only)) - {"http://www.w3.org/2000/svg"},
-                         {"https://github.com/starl3xx/ethical-genealogy-agent-kit"})
+        self.assertEqual(set(re.findall(r"https?://[^\s\"'`<)$]+", code_only)) - {"http://www.w3.org/2000/svg"},  # links that a person can click
+                         {"https://github.com/starl3xx/ethical-genealogy-agent-kit", "https://github.com/", "https://starl3xx.fun/genealogy"})
 
     def test_too_much_or_nonsense(self):
         self.assertEqual(self.call("POST", "/answer", b"x" * (desk.MAX_JSON + 1))[0], 413)
@@ -482,7 +482,7 @@ class InstallTests(BoardCase):
         self.assertTrue((family / ".git" / "genealogy-coord" / "desk.json").is_file())
         bare = family / "tools"
         bare.mkdir()
-        for name in ("desk.py", "desk_sites.py", "desk.html", "handwriting_queue.py"):  # without coord.py
+        for name in ("desk.py", "desk_sites.py", "desk.html", "handwriting_queue.py", "setup.py", "setup.js", "archive_apis.py", "bootstrap_skills.py"):  # without coord.py
             shutil.copy(TOOLS / name, bare / name)
         self.assertIn("[S001]", self.desk_in(bare, family / "scans", "list"))
         self.desk_in(bare, family, "export", "--out", "copy.html")

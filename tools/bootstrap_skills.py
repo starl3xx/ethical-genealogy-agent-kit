@@ -83,11 +83,38 @@ UPSTREAM_SOURCES: dict[str, dict[str, Any]] = {
 
 # Parts of an outside skill that an agent must not run. The files stay as their author wrote them.
 SKILL_NOTES: dict[str, str] = {
-    "german-austrian-swiss-dach-genealogy": (
-        "Do not run its `matricula` command. The terms of Matricula prohibit retrieval by scripts and AI agents "
+    name: (
+        f"Do not run its `{command}` command. The terms of Matricula prohibit retrieval by scripts and AI agents "
         "(https://data.matricula-online.eu/en/nutzungsbedingungen/). Give a person this link instead: "
         "https://data.matricula-online.eu/en/"
-    ),
+    )
+    for name, command in {
+        "german-austrian-swiss-dach-genealogy": "matricula",
+        "polish-ukrainian-czech-central-european-genealogy": "matricula",
+        "hungarian-romanian-moldovan-and-carpathian-genealogy": "matricula-danube",
+    }.items()
+}
+
+# An outside project that is a folder of guides and has no SKILL.md. An agent loads only a folder with that file,
+# so the kit writes one. If the project gets its own SKILL.md, that one is used.
+FRONT_PAGES: dict[str, str] = {
+    "archive-checklists": """---
+name: archive-checklists
+description: Checklists for family history research by country (which records exist, where they are, free or paid, for a program or only for a person), and how to check an AI finding, judge a source and share a tree safely. Use before you plan searches in a new country, add an ancestor, or trust an AI finding.
+---
+
+# Archive checklists
+
+The guides in this folder are from [autoresearch-genealogy](https://github.com/mattprusak/autoresearch-genealogy) by Matt Prusak (MIT, see `LICENSE`). The Ethical Genealogy Agent Kit wrote only this page. Read only what fits your question:
+
+- **A country or a kind of record:** `archives/README.md` has the list. Then read one file, such as `archives/netherlands.md` or `archives/usa-immigration.md`.
+- **Before you add an ancestor:** `checklists/before-you-add-an-ancestor.md`, and `checklists/verify-an-ai-finding.md`.
+- **How good is this source?** `reference/source-hierarchy.md` and `reference/confidence-tiers.md`.
+- **Manners and mistakes:** `reference/archive-manners.md` and `reference/common-pitfalls.md`.
+- **A relative, or a tree to share:** `checklists/interview-a-relative.md` and `checklists/share-safely.md`.
+
+The rules of this folder's own AGENTS.md come first. Where a guide or a file in `prompts/` sends you to FamilySearch, Matricula, FreeBMD, ScotlandsPeople, Archion, Filae, Geneanet, Antenati or another archive that is for people only, do not search there. Put the search on the human desk (`python3 tools/desk.py ask`).
+""",
 }
 
 STARTER_CUTH_SKILLS = [
@@ -231,6 +258,7 @@ def sync_files_into_skill(
     dry_run: bool = False,
     fetcher=fetch_raw_file,
     links: Iterable[str] = (),
+    front_page: str = "",
 ) -> tuple[bool, list[str]]:
     agents_dir = target_root / ".agents"
     skill_dir = agents_dir / "skills" / check_skill_name(skill_name)
@@ -250,6 +278,8 @@ def sync_files_into_skill(
     for legal in ("LICENSE", "NOTICE"):
         if legal in blobs:
             wanted.setdefault(legal, (legal, blobs[legal]))
+    ours = {"SKILL.md": front_page.encode("utf-8")} if front_page and "SKILL.md" not in wanted else {}
+    wanted.update({rel: (rel, git_blob_sha(data)) for rel, data in ours.items()})
 
     present = installed_files(skill_dir)
     extra = sorted(set(present) - set(wanted))
@@ -263,7 +293,7 @@ def sync_files_into_skill(
         return bool(changed), changed
     if changed:
         with ThreadPoolExecutor(4) as pool:
-            downloads = pool.map(lambda rel: fetcher(repo, ref, wanted[rel][0]), stale)
+            downloads = pool.map(lambda rel: ours[rel] if rel in ours else fetcher(repo, ref, wanted[rel][0]), stale)
             for rel, data in zip(stale, downloads):
                 source, sha = wanted[rel]
                 if git_blob_sha(data) != sha:
@@ -391,6 +421,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
                     ref=sha,
                     blobs=blobs,
                     links=tree["links"],
+                    front_page=FRONT_PAGES.get(name, ""),
                     src_prefix=prefix,
                     skill_name=name,
                     dry_run=args.dry_run,
