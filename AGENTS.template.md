@@ -1,6 +1,6 @@
 # Multi-Agent Genealogy Repository Rules (Template)
 
-Copy this file to `AGENTS.md` in your own genealogy repository (and reference it from `CLAUDE.md` via `@AGENTS.md`) so Claude, Codex, Gemini, and other coding/research agents follow one consistent ethical and technical workflow.
+Copy this file to `AGENTS.md` in your own genealogy repository (and reference it from `CLAUDE.md` via `@AGENTS.md`) so Claude, Codex, Gemini, Grok Build, and other coding/research agents follow one consistent ethical and technical workflow.
 
 ---
 

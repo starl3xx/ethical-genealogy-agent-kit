@@ -1,6 +1,6 @@
 # Multi-Agent Genealogy Workflow
 
-Running several AI agents concurrently (across **Claude, Codex, and Gemini**) accelerates archival research dramatically — **if** they never overwrite each other's files, never mint duplicate source IDs, never hammer the same archive website simultaneously, and never grade their own questionable handwriting transcriptions.
+Running several AI agents concurrently (across **Claude, Codex, Gemini, and Grok Build**) accelerates archival research dramatically — **if** they never overwrite each other's files, never mint duplicate source IDs, never hammer the same archive website simultaneously, and never grade their own questionable handwriting transcriptions.
 
 This kit solves all four problems with zero external dependencies using [`tools/coord.py`](../tools/coord.py).
 

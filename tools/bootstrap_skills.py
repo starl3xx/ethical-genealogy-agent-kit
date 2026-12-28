@@ -2,7 +2,7 @@
 """Install bundled skills and sync upstream open-source genealogy skills (stdlib only).
 
 Installs skills into `.agents/skills/<name>/` and creates matching relative
-symlinks in `.claude/skills/<name>` so Claude Code, Codex, Gemini/Antigravity,
+symlinks in `.claude/skills/<name>` so Claude Code, Codex, Gemini/Antigravity, Grok Build,
 and other agents share one unified skill registry.
 
 Supported upstream repositories (preserving original LICENSE & NOTICE files):

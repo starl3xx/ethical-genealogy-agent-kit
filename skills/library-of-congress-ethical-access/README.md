@@ -1,6 +1,6 @@
 # Library of Congress Ethical Access — Agent Skill
 
-An ethical, zero-dependency Agent Skill and Python 3.10+ CLI that lets AI research agents (Claude Code, Codex, Gemini/Antigravity, or standalone scripts) search and retrieve **Library of Congress** archives autonomously **without ever bypassing Cloudflare, CAPTCHAs, or rate limits**.
+An ethical, zero-dependency Agent Skill and Python 3.10+ CLI that lets AI research agents (Claude Code, Codex, Gemini/Antigravity, Grok Build, or standalone scripts) search and retrieve **Library of Congress** archives autonomously **without ever bypassing Cloudflare, CAPTCHAs, or rate limits**.
 
 ## Why This Exists
 
