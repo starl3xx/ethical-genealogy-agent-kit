@@ -17,24 +17,44 @@ As documented in [`LibraryOfCongress/data-exploration#88`](https://github.com/Li
 
 ## 2. How to Request an Official LoC `User-Agent` Allowlist Exception
 
-In `LibraryOfCongress/data-exploration#88`, researchers confirmed that the Library of Congress **Computational Data Services** team issues official `User-Agent` allowlist exceptions for legitimate non-commercial and research clients:
+The Library of Congress **Computational Data Services** team issues official `User-Agent` allowlist exceptions for legitimate non-commercial and scholarly research (confirmed on `LibraryOfCongress/data-exploration#88` and in live responses from the team):
 
+### Option A: Email Computational Data Services directly (fastest)
+Send an email to **`compdataservices@ask.loc.gov`** from your real email address:
+
+- **Subject:** `Request for loc.gov JSON API User-Agent allowlist exception (non-commercial research)`
+- **Body:**
+  > Hello Computational Data Services team,
+  >
+  > I am conducting private, non-commercial historical research using the documented `www.loc.gov` JSON API (`?fo=json`, including Chronicling America). Cold requests currently receive HTTP 403 (`cf-mitigated: challenge`).
+  >
+  > Could you please issue an allowlisted User-Agent value for my research script? My client enforces <= 1 request per 5 seconds (well within LoC's documented rate limits) and trips a 1-hour circuit breaker on any HTTP 403 or 429 response.
+  >
+  > Thank you!
+
+### Option B: Submit via the Ask a Librarian web form
 1. Open **`https://ask.loc.gov/dataservices`** and start a new question.
 2. Under **"I have a question about"**, select **`loc.gov JSON/YAML API`**.
-3. Choose a unique, descriptive `User-Agent` string that identifies your research project and includes your contact email (avoid putting sensitive personal or family data in the product name):
-   ```text
-   YourResearchTool/1.0 (non-commercial historical research; contact: you@example.com)
-   ```
-4. Submit a concise request (the form enforces a character limit):
-   > Hello — I am conducting private, non-commercial historical research using the documented `www.loc.gov` JSON API (`?fo=json`, including Chronicling America) and `tile.loc.gov/storage-services/`. Cold requests from my residential connection immediately receive HTTP 403 (`cf-mitigated: challenge`). Could you please grant a User-Agent allowlist exception for `YourResearchTool/1.0 (non-commercial historical research; contact: you@example.com)`? My client enforces <=1 request per 5 seconds and a 1-hour circuit breaker on 403/429 responses. Thank you!
-5. Wait for LoC's confirmation email. LoC's Computational Data Services team typically issues a custom per-user `User-Agent` value (often formatted as `<your-email> <issued-token>`). Treat the issued string as a **secret credential**: save it only in your local, git-ignored `.env` file (`chmod 600 .env`) and never commit it or echo it in logs:
+3. Paste a concise version of the request above (the web form enforces a character limit) and include your email address.
+
+### After LoC Replies
+1. LoC's Computational Data Services team replies with a **custom per-user `User-Agent` value** (typically formatted as `you@example.com <issued-token>`), sample `curl`/Python snippets, and a link to LoC's rate limits ([`https://www.loc.gov/apis/json-and-yaml/working-within-limits/`](https://www.loc.gov/apis/json-and-yaml/working-within-limits/)).
+2. **Treat the issued string as a secret credential.** Save it only in your local, git-ignored `.env` file (`chmod 600 .env`) and never commit it or echo it in logs:
    ```bash
    LOC_USER_AGENT="you@example.com <issued-token-from-loc>"
    ```
-6. Verify with a single probe (`doctor` always redacts `LOC_USER_AGENT` completely):
+3. If your local `coord.py` previously locked `www.loc.gov` after an earlier challenge, clear the lock first:
+   ```bash
+   python3 tools/coord.py turn clear www.loc.gov
+   python3 tools/coord.py turn clear loc.gov
+   ```
+4. Verify live access (`doctor` always redacts `LOC_USER_AGENT` completely):
    ```bash
    python3 scripts/loc_archive_cli.py doctor --probe --probe-loc-api
+   python3 scripts/loc_archive_cli.py loc-api --item-id sanborn08131_011
+   python3 scripts/loc_archive_cli.py chronam --query "Dubuque" --state Iowa --date-from 1880 --date-to 1885 --limit 3
    ```
+5. **Tip on heavy traffic:** `www.loc.gov` may occasionally return a transient, non-Cloudflare `HTTP 503` under heavy load. `loc_archive_cli.py` sends `Accept: application/json`, uses a 45-second timeout, and performs one polite 6-second retry on non-Cloudflare `503` responses while still tripping the 1-hour breaker immediately on any Cloudflare challenge or `429`.
 
 ---
 

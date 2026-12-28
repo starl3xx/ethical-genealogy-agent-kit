@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-ALLOWED_EMAIL_DOMAINS = {"example.com", "example.org", "loc.gov", "users.noreply.github.com"}
+ALLOWED_EMAIL_DOMAINS = {"example.com", "example.org", "loc.gov", "ask.loc.gov", "users.noreply.github.com"}
 EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b")
 LINK_RE = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 

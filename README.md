@@ -52,7 +52,46 @@ cp .env.example .env
 chmod 600 .env
 ```
 - **Free DPLA API key (10 seconds):** `curl -X POST https://api.dp.la/v2/api_key/you@example.com` → add `DPLA_API_KEY=...` to `.env`.
-- **Official Library of Congress `www.loc.gov` allowlist (2 minutes):** Follow [`skills/library-of-congress-ethical-access/references/ethical-access-guide.md`](skills/library-of-congress-ethical-access/references/ethical-access-guide.md) to submit a request at `https://ask.loc.gov/dataservices` → once approved, add `LOC_USER_AGENT="..."` to `.env`.
+- **Official Library of Congress `www.loc.gov` allowlist (2 minutes):** Email `compdataservices@ask.loc.gov` or submit at `https://ask.loc.gov/dataservices` (template below) → once LoC emails your issued `User-Agent`, add `LOC_USER_AGENT="..."` to `.env`.
+
+### How to Request Direct Library of Congress API Access (Email or Web Form)
+
+Cold automated requests to `www.loc.gov/?fo=json` (including *Chronicling America*) currently hit an `HTTP 403` Cloudflare challenge (`cf-mitigated: challenge`) due to high site traffic. The Library of Congress **Computational Data Services** team issues free, official `User-Agent` allowlist exceptions for legitimate non-commercial research.
+
+**Option A — Email directly:** Send a short note to **`compdataservices@ask.loc.gov`**  
+**Option B — Web form:** Open [`https://ask.loc.gov/dataservices`](https://ask.loc.gov/dataservices) and choose **`loc.gov JSON/YAML API`** under *"I have a question about"*.
+
+**Copy-paste template (replace `you@example.com` and your tool name):**
+
+```text
+Subject: Request for loc.gov JSON API User-Agent allowlist exception (non-commercial research)
+
+Hello Computational Data Services team,
+
+I am conducting private, non-commercial historical and genealogical research using
+the www.loc.gov JSON API (?fo=json, including Chronicling America). Cold requests
+currently receive HTTP 403 (cf-mitigated: challenge).
+
+Could you please issue an allowlisted User-Agent value for my research script?
+My client enforces <= 1 request per 5 seconds (well within LoC's documented rate
+limits) and trips a 1-hour circuit breaker on any HTTP 403 or 429 response.
+
+Thank you!
+```
+
+**What happens next:**
+1. LoC Computational Data Services replies with a **custom per-user `User-Agent` value** (typically formatted as `you@example.com <issued-token>`) and a link to LoC's rate limits ([`working-within-limits`](https://www.loc.gov/apis/json-and-yaml/working-within-limits/)).
+2. **Treat the issued string like a secret API key.** Save it only inside your local, git-ignored `.env` (`chmod 600 .env`) and never commit it or paste it in public logs:
+   ```bash
+   LOC_USER_AGENT="you@example.com <issued-token-from-loc>"
+   ```
+3. Verify live access (`doctor` redacts `LOC_USER_AGENT` automatically):
+   ```bash
+   python3 tools/loc_bridge.py doctor --probe --probe-loc-api
+   python3 tools/loc_bridge.py chronam --query "Dubuque" --state Iowa --date-from 1880 --date-to 1885 --limit 3
+   ```
+
+For all nine sanctioned channels (including seven zero-Cloudflare channels that work immediately with no email or key), see [`skills/library-of-congress-ethical-access/references/ethical-access-guide.md`](skills/library-of-congress-ethical-access/references/ethical-access-guide.md).
 
 ### 3. Verify everything works
 ```bash

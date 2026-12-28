@@ -18,7 +18,7 @@ Instead of fighting bot defenses or scraping around gates, this skill gives huma
    - **Harvard `AmericanStories`** on Hugging Face (`dell-research-harvard/AmericanStories`, ~20M Chronicling America pages 1770–1964, CC-BY-4.0)
 2. **Sanctioned authenticated/allowlisted channels** loaded safely from a git-ignored `.env`:
    - **Digital Public Library of America (`api.dp.la`)** via a free 10-second `DPLA_API_KEY`
-   - **Direct `www.loc.gov` JSON API & Chronicling America** via an official Library of Congress **`LOC_USER_AGENT`** allowlist exception requested through [`https://ask.loc.gov/dataservices`](https://ask.loc.gov/dataservices) (strictly gated off until configured, paced at `>= 5s/request`, with an automatic 1-hour circuit breaker on `403`/`429`).
+   - **Direct `www.loc.gov` JSON API & Chronicling America** via an official Library of Congress **`LOC_USER_AGENT`** allowlist exception requested by emailing `compdataservices@ask.loc.gov` or submitting at [`https://ask.loc.gov/dataservices`](https://ask.loc.gov/dataservices) (strictly gated off until configured, paced at `>= 5s/request`, with an automatic 1-hour circuit breaker on `403`/`429`).
 
 ---
 
@@ -49,7 +49,7 @@ No `pip install`, virtual environment, or external packages are required — `sc
    ```
    Paste the emailed 32-character key into `.env` as `DPLA_API_KEY=...`.
 3. **Optional — Official LoC `User-Agent` Allowlist (unlocks `www.loc.gov` & Chronicling America):**
-   Follow the 2-minute form template in [`references/ethical-access-guide.md`](references/ethical-access-guide.md) at `https://ask.loc.gov/dataservices`. Once LoC approves your `User-Agent`, add `LOC_USER_AGENT="..."` to `.env`.
+   Email `compdataservices@ask.loc.gov` or use the web form at `https://ask.loc.gov/dataservices` with the template in [`references/ethical-access-guide.md`](references/ethical-access-guide.md). Once LoC emails your issued `User-Agent` (`you@example.com <token>`), treat it like a secret and add `LOC_USER_AGENT="..."` to `.env`.
 4. **Verify your setup:**
    ```bash
    python3 scripts/loc_archive_cli.py doctor --probe
@@ -105,7 +105,7 @@ All tests run 100% offline with mocked HTTP responses.
 - **No anti-bot bypasses:** Never uses browser evasion, TLS fingerprinting workarounds, CAPTCHA solvers, or cookie replay.
 - **Hard `www.loc.gov` gate:** Refuses direct `www.loc.gov` calls unless `LOC_USER_AGENT` is explicitly configured.
 - **Per-host pacing & 1-hour circuit breaker:** Persists request timestamps and breaker cooldowns in `.cache/loc-archive/rate_state.json` (shared across Git worktrees).
-- **Secret redaction & image validation:** Masks API keys and contact emails in diagnostic output, and validates image magic bytes before saving downloads.
+- **Secret redaction & image validation:** Redacts `LOC_USER_AGENT` tokens and API keys completely in diagnostic output, and validates image magic bytes before saving downloads.
 
 ## License
 
