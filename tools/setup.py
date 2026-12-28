@@ -26,6 +26,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -312,6 +313,25 @@ def top_of(here: Path) -> Path:
     return Path(top) if code == 0 and top else here
 
 
+def tools(base: Path | None = None) -> str:
+    """How to call the kit from the top of the family's folder, or from another folder: `python3 tools/`, the way to
+    a kit beside it, or the way to the plugin. A name of a tool comes directly after it, also after a quotation mark."""
+    here, top = KIT / "tools", root()
+    base = base or top
+    if demo() or here == base / "tools":
+        return "python3 tools/"
+    way = ""
+    with contextlib.suppress(ValueError):  # Windows: another drive has no relative way
+        way = Path(os.path.relpath(here, base)).as_posix()
+    if not (top in here.parents or re.fullmatch(r"\.\./[^/]+/tools", way)):  # not in the folder and not beside it
+        way = here.as_posix()
+        with contextlib.suppress(ValueError):
+            way = "~/" + here.relative_to(Path.home()).as_posix()
+    if re.fullmatch(r"[\w./~:+-]+", way):
+        return f"python3 {way}/"
+    return "python3 PATH-TO-THE-KIT/tools/" if os.name == "nt" else f"python3 {shlex.quote(here.as_posix() + '/')}"
+
+
 @contextlib.contextmanager
 def choices(write: bool = False) -> Iterator[dict[str, Any]]:
     folder = coord_dir()
@@ -367,10 +387,20 @@ def wanted(areas: list[str]) -> list[str]:
     return list(dict.fromkeys(ALWAYS + [s for a in areas for s in AREAS[a][2]])) if areas else []
 
 
+def outdated() -> set[str]:
+    """Skills from an older version of the kit, which pinned another commit. A person can also choose the newest
+    version (`sync --latest`), and that one stays."""
+    try:
+        record = json.loads((root() / ".agents" / "skills" / ".upstream-manifest.json").read_text(encoding="utf-8"))["skills"]
+        return {n for n, r in record.items() if n in SKILLS and r.get("pinned", True) and r.get("commit") != bootstrap.UPSTREAM_SOURCES[NOT_CUTH.get(n, "cuth")]["commit"]}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return set()
+
+
 def installed(names: list[str]) -> set[str]:
     here = root()
     homes = [here / ".agents" / "skills", here / ".claude" / "skills"] + ([] if demo() else [Path.home() / ".claude" / "skills"])
-    return {name for name in names if any((home / name / "SKILL.md").is_file() for home in homes)}
+    return {name for name in names if any((home / name / "SKILL.md").is_file() for home in homes)} - outdated()
 
 
 def skill_link(name: str) -> str:
@@ -647,8 +677,10 @@ def write_rules() -> str:
     if not template:  # a copy of only the tools
         raise SetupError(f"The file with the rules is not here. Get {TEMPLATE} from https://github.com/starl3xx/ethical-genealogy-agent-kit, put it in this folder, and try again.")
     text = template.read_text(encoding="utf-8").split("\n---\n", 1)[-1].strip()
+    where = tools().removeprefix("python3 ")
+    lookup = f"use `{where}...`" if where.startswith("../") else "use the tools of the kit’s plugin (in Claude Code: `${CLAUDE_PLUGIN_ROOT}/tools/...`)"
     intro = ("# Rules for this family archive\n\nThey come from the [Ethical Genealogy Agent Kit](https://github.com/starl3xx/ethical-genealogy-agent-kit). "
-             "Change what you want.\n\nWhere a rule names `tools/...` and this folder has no `tools/`, use the tools of the kit’s plugin.\n\n")
+             f"Change what you want.\n\nWhere a rule names `tools/...` and this folder has no `tools/`, {lookup}.\n\n")
     (root() / "AGENTS.md").write_text(intro + text + "\n", encoding="utf-8")
     if claude.exists():
         return "Wrote AGENTS.md." + ("" if rules_state() == "kit" else " Claude reads CLAUDE.md, and yours does not name AGENTS.md. Run this command again to add the line.")
@@ -657,7 +689,7 @@ def write_rules() -> str:
 
 
 # ---------------------------------------------------------------------------
-# What the page and the agents see. No key, no email address, no path.
+# What the page and the agents see. No key, no email address, and no path but the one to the kit's own tools.
 # ---------------------------------------------------------------------------
 def key_state(key: str, data: dict[str, Any], value: str) -> dict[str, Any]:
     if value:
@@ -710,13 +742,13 @@ def page_view() -> dict[str, Any]:
     return {**now, "rev": hashlib.sha256(json.dumps(now, sort_keys=True).encode()).hexdigest()[:12]}
 
 
-def status_text(now: dict[str, Any]) -> str:
+def status_text(now: dict[str, Any], base: Path | None = None) -> str:
     """The same words for the terminal, the agent and the page."""
     missing = [n for n, there in now["skills"] if not there]
     words = {"works": "works", "saved": "saved, not tried yet", "refused": "saved, but the archive refused it", "none": "no key"}
     lines = ["Places and subjects: " + (", ".join(AREAS[a][0] for a in now["areas"]) or "not chosen yet (python3 tools/setup.py areas)")]
     if now["skills"]:
-        lines.append(f"Skills: {len(now['skills']) - len(missing)} of {len(now['skills'])} in place." + (f" To add the other {len(missing)}: python3 tools/setup.py skills" if missing else ""))
+        lines.append(f"Skills: {len(now['skills']) - len(missing)} of {len(now['skills'])} in place." + (f" To add or update the other {len(missing)}: python3 tools/setup.py skills" if missing else ""))
     lines.append("Rules: " + {"kit": "AGENTS.md has the rules of the kit.", "own": "AGENTS.md is there, without the rules of the kit.",
                               "unread": "AGENTS.md has them, but CLAUDE.md does not name it, so Claude does not read them (python3 tools/setup.py rules).",
                               "none": "no AGENTS.md yet (python3 tools/setup.py rules)."}[now["rules"]])
@@ -725,7 +757,7 @@ def status_text(now: dict[str, Any]) -> str:
               for k, v in now["keys"].items() if v["state"] != "none" or not now["areas"] or set(KEYS[k]["areas"]) & set(now["areas"])]
     lines.append("For people only: FamilySearch and ten more archives. Put those searches on the human desk (python3 tools/desk.py ask).")
     lines.append("Never ask for a key in the chat. The person enters it on the setup page (python3 tools/setup.py open --step keys).")
-    return "\n".join(lines)
+    return "\n".join(lines).replace("python3 tools/", tools(base))
 
 
 def doors_for(areas: list[str]) -> list[tuple[str, str, list[str], str]]:
@@ -779,7 +811,7 @@ def cmd_areas() -> int:
             print(f"{'' if not last else chr(10)}{group}")
             last = group
         print(f"  {key:<11}{label}")
-    print("\nChoose with: python3 tools/setup.py choose us nl news")
+    print(f"\nChoose with: {tools(Path.cwd())}setup.py choose us nl news")
     return 0
 
 
@@ -841,14 +873,14 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_areas()
         if args.cmd == "choose":
             choose([a for word in args.areas for a in word.split(",") if a.strip()])
-            print(view()["agents"])
+            print(status_text(view(), Path.cwd()))
         elif args.cmd == "skills":
             return cmd_skills(args)
         elif args.cmd == "rules":
             print(write_rules())
         elif args.cmd == "status":
             now = view()
-            print(json.dumps({k: now[k] for k in ("areas", "skills", "keys", "rules")}, indent=2) if args.json else now["agents"])
+            print(json.dumps({k: now[k] for k in ("areas", "skills", "keys", "rules")}, indent=2) if args.json else status_text(now, Path.cwd()))
         elif args.cmd == "check":
             works, words = check(args.name)
             print(words)
@@ -857,7 +889,7 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_key(args)
         return 0
     except (ValueError, OSError) as err:
-        print(f"ERROR: {err}", file=sys.stderr)
+        print(f"ERROR: {err}".replace("python3 tools/", tools(Path.cwd())), file=sys.stderr)
         return 2
 
 

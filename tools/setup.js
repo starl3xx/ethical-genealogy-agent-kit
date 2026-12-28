@@ -90,7 +90,7 @@ function skillsStep() {
   if (!now.areas.length) return step("skills", 2, "Skills for those places", lead, h("p", {}, "Choose a place first."));
   return step("skills", 2, "Skills for those places", lead,
     job.running ? h("div.said.wait", { role: "status" }, h("p", {}, h("b", {}, `Adding ${Math.min(job.done + 1, job.of)} of ${job.of}`), job.now ? h("span.soft", {}, ` · ${job.now} is in place`) : null), h("div.meter", {}, h("i", { style: `width:${Math.max(4, job.done / job.of * 100)}%` })))
-      : left.length ? h("div.acts", {}, h("button.btn", { type: "button", id: "get-skills", disabled: U.busy.skills, onclick: () => ask("skills", {}, "skills") }, `Add ${words(left.length, "skill", "skills")}${U.now.folder ? ` to “${U.now.folder}”` : ""}`), copyButton("Run “python3 tools/setup.py skills” and tell me when the skills are in place.", "Or let your agent do it"))
+      : left.length ? h("div.acts", {}, h("button.btn", { type: "button", id: "get-skills", disabled: U.busy.skills, onclick: () => ask("skills", {}, "skills") }, `Add or update ${words(left.length, "skill", "skills")}${U.now.folder ? ` to “${U.now.folder}”` : ""}`), copyButton("Run “python3 tools/setup.py skills” and tell me when the skills are in place.", "Or let your agent do it"))
         : h("p.said", {}, h("b", {}, "All skills are in place."), " An agent that is open now may need a new chat to see them."),
     job.problems.length ? h("div.doubt", {}, h("p", {}, "This did not work:"), job.problems.map((p) => h("p.small", {}, p))) : null,
     now.skills.length > 16 ? h("p.doubt.small", {}, "This is a lot to read for an agent. It works better with only the places that you work on now.") : null,

@@ -184,7 +184,7 @@ def shoot_desk(root: Path, out: Path, png: bool) -> None:
             for name, page, size, css in (("desk-searches", "searches/S002", (1080, 940), ""), ("desk-handwriting", "handwriting/U001", (1080, 900), ""),
                                           ("setup-places", "setup", (1080, 900), no_note), ("setup-keys", "setup", (1080, 900), no_note + keys_only)):
                 Themed.extra_css = css.encode()
-                picture(f"http://127.0.0.1:{server.server_port}/?key={Themed.key}#/{page}", f"{name}-{theme}", size, out, png,
+                picture(f"http://127.0.0.1:{server.server_port}/?open={desk.ticket()}#/{page}", f"{name}-{theme}", size, out, png,
                         "--force-prefers-reduced-motion")
         server.shutdown()
 

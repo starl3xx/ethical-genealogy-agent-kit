@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.19 — 2026-12-28
+
+- The desk and the setup page open the browser through the system itself. In the shell of some agents, `$BROWSER` is a program that only catches links, so nothing opened and nothing said so. If the browser still does not open, the command says it.
+- The address that `open` prints has a code that works for 15 minutes, in place of the permanent key. So an agent can give it to the person in the chat. Bookmarks still work. An old address with `?key=` in it no longer opens the desk.
+- A browser that does not know the desk gets a page that says how to open it: in the chat, with `/desk`, or in a terminal.
+- The commands on the page and in `setup.py status` fit your folder: a copy of `tools/`, the kit beside your folder, or the plugin.
+- After an update of the kit, the setup page shows which skills have a newer pinned version.
+- README: three ways to open the desk, how to bookmark and stop it, and how to update the kit.
+
 ## 1.0.18 — 2026-12-28
 
 - `coord.py disk` shows what takes space: worktrees, their `dist/` and `.cache/` folders, and with `--scratch` a folder of downloads, with pictures apart from transcripts. For each one it says what to keep and why. If something may go, it prints a command to look first and a command to run. The tool itself deletes nothing.

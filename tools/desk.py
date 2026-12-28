@@ -37,6 +37,7 @@ import hmac
 import html
 import json
 import os
+import platform
 import re
 import secrets
 import shutil
@@ -554,10 +555,18 @@ def page_data(live: bool) -> dict[str, Any]:
             "facts": desk_sites.FIELDS, "made": now_iso(), "setup": {"facts": setup.facts(), "now": setup.page_view()} if live else None}
 
 
+def in_script(text: str) -> str:
+    """The text for the inside of a string in the page's code, with any kind of quotation marks around it."""
+    return json.dumps(text)[1:-1].translate({ord(c): f"\\u{ord(c):04x}" for c in "<>&`$'"})
+
+
 def render(data: dict[str, Any], nonce: str) -> str:
     packed = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
     code = SETUP.read_text(encoding="utf-8") if data["live"] else ""
-    return PAGE.read_text(encoding="utf-8").replace("__SETUP__", code).replace("__NONCE__", nonce).replace("__DATA__", packed)
+    page = PAGE.read_text(encoding="utf-8").replace("__SETUP__", code)
+    if data["live"]:  # the commands on the page must work in this person's folder
+        page = page.replace("python3 tools/", in_script(setup.tools()))
+    return page.replace("__NONCE__", nonce).replace("__DATA__", packed)
 
 
 def export(out: Path) -> int:
@@ -619,6 +628,19 @@ SCAN_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", 
 FILE_RE = re.compile(r"[SUN]\d{3,}-\d+-[A-Za-z0-9._-]{1,70}")
 
 
+def ticket(now: float | None = None) -> str:
+    """A code for the address: it opens the desk for 15 minutes. So the key itself never stands in a chat or a log."""
+    until = int((time.time() if now is None else now) + 15 * 60)
+    return f"{until}-{hmac.new(desk_key().encode(), f'open {until}'.encode(), hashlib.sha256).hexdigest()[:32]}"
+
+
+def good_ticket(given: str) -> bool:
+    if not re.fullmatch(r"[0-9]{1,12}-[0-9a-f]{32}", given):
+        return False
+    until = given.partition("-")[0]
+    return int(until) >= time.time() and hmac.compare_digest(given.encode(), ticket(int(until) - 15 * 60).encode())
+
+
 def desk_key() -> str:
     """The key of this desk. It stays the same, so a bookmark keeps working."""
     path = coord_dir() / "desk-key"
@@ -629,6 +651,15 @@ def desk_key() -> str:
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         fh.write(key + "\n")
     return key
+
+
+# For a browser without the cookie. It says nothing about this desk.
+CLOSED = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Human desk</title>
+<style>:root{color-scheme:light dark}body{max-width:34rem;margin:12vh auto;padding:0 20px;font:17px/1.55 system-ui,sans-serif;background:light-dark(#f9f5f9,#171118);color:light-dark(#21161f,#f4ebf3)}
+h1{font:500 30px/1.2 "Iowan Old Style",Palatino,Georgia,serif}dt{margin-top:16px;color:light-dark(#665b68,#bcaebe)}dd{margin:2px 0 0}code{font-size:15px;overflow-wrap:anywhere}</style>
+<h1>This browser does not know your desk yet</h1><p>An address with a code opens it, and the code works for 15 minutes. Once the desk is open, this browser remembers it. To get a new address, choose one of these ways:</p>
+<dl><dt>In the chat with your agent</dt><dd>Say: <b>Open my human desk.</b></dd><dt>In Claude Code or Grok Build</dt><dd><code>/desk</code></dd>
+<dt>In a terminal, from the folder of your family research</dt><dd><code>python3 ../ethical-genealogy-agent-kit/tools/desk.py open</code></dd><dd>or, if the tools are in that folder: <code>python3 tools/desk.py open</code></dd></dl></html>"""
 
 
 class Desk(BaseHTTPRequestHandler):
@@ -682,12 +713,16 @@ class Desk(BaseHTTPRequestHandler):
             return self.send(403, b"This address does not belong to the desk.", "text/plain; charset=utf-8")
         if url.path == "/ping":
             return self.send_json({"desk": hashlib.sha256(self.key.encode()).hexdigest()[:16], "code": CODE, "pid": os.getpid(), "folder": self.folder})
-        given = parse_qs(url.query).get("key", [""])[0]
-        if url.path == "/" and given and hmac.compare_digest(given.encode(), self.key.encode()):
+        asked = {k: v[0] for k, v in parse_qs(url.query).items()}
+        if url.path == "/" and good_ticket(asked.get("open", "")):
             crumb = f"desk_{self.port}={self.key}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000"
             return self.send(303, b"", "text/plain", Location="/", Set_Cookie=crumb)
         if not self.has_key():
-            return self.send(401, b"To open the desk, run: python3 tools/desk.py open", "text/plain; charset=utf-8")
+            if url.path == "/":
+                return self.send(401, CLOSED.encode(), "text/html; charset=utf-8", Content_Security_Policy="default-src 'none'; style-src 'unsafe-inline'")
+            return self.send(401, b"This browser does not know the desk. Open it again.", "text/plain; charset=utf-8")
+        if url.path == "/" and asked:  # an old code, in a browser that knows the desk
+            return self.send(303, b"", "text/plain", Location="/")
         if url.path == "/":
             nonce = secrets.token_urlsafe(12)
             return self.send(200, render(page_data(live=True), nonce).encode(), "text/html; charset=utf-8",
@@ -727,7 +762,7 @@ class Desk(BaseHTTPRequestHandler):
         ours = origin in ("", f"http://127.0.0.1:{self.port}", f"http://localhost:{self.port}") and self.headers.get("X-Desk") == "1"
         if not (self.our_host() and ours and self.has_key()):
             self.close_connection = True
-            return self.send_json({"error": "This page has no key for the desk. Run: python3 tools/desk.py open"}, 403)
+            return self.send_json({"error": "This browser does not know the desk any more. Say “Open my human desk” to your agent."}, 403)
         if not 0 <= size <= (MAX_FILE if url.path == "/file" else MAX_JSON):
             self.close_connection = True
             while 0 < size <= 8 * MAX_FILE and (part := self.rfile.read(min(size, 1 << 16))):
@@ -778,10 +813,14 @@ class Desk(BaseHTTPRequestHandler):
         return view()
 
 
+CODE_FILES = ("desk.py", "desk_sites.py", "desk.html", "setup.py", "setup.js", "disk_hygiene.py", "bootstrap_skills.py", "archive_apis.py",
+              "handwriting_queue.py", "coord.py")
+
+
 def code_mark() -> str:
     """Changes when the desk's own files change, so that `open` can replace a desk that runs older code."""
     here = Path(__file__).resolve().parent
-    return hashlib.sha256(b"".join((here / f).read_bytes() if (here / f).is_file() else b"" for f in ("desk.py", "desk_sites.py", "desk.html", "setup.py", "setup.js", "disk_hygiene.py"))).hexdigest()[:12]
+    return hashlib.sha256(b"".join((here / f).read_bytes() if (here / f).is_file() else b"" for f in CODE_FILES)).hexdigest()[:12]
 
 
 CODE = code_mark()  # of the code that runs, also after an update on the disk
@@ -834,6 +873,38 @@ def start(port: int = 0) -> ThreadingHTTPServer:
     raise DeskError(f"Port {port} is not free. Leave out --port to let the desk choose one.")
 
 
+def open_page(address: str) -> bool:
+    """Open the browser of the person. `webbrowser` follows $BROWSER, and the shell of an agent can set that to a
+    program that only catches links: then nothing opens, and nothing says so. So this asks the system itself."""
+    env = {k: v for k, v in os.environ.items() if k != "BROWSER"}
+    command: list[str] = []
+    try:
+        if os.name == "nt":
+            os.startfile(address)  # type: ignore[attr-defined]
+            return True
+        if sys.platform == "darwin":
+            command = ["/usr/bin/open", address]
+        elif "microsoft" in platform.release().lower() and shutil.which("wslview"):
+            command = ["wslview", address]
+        elif shutil.which("xdg-open") and (env.get("DISPLAY") or env.get("WAYLAND_DISPLAY")):
+            command = ["xdg-open", address]
+        if command:
+            job = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            try:
+                return job.wait(4) == 0
+            except subprocess.TimeoutExpired:  # xdg-open can be the browser itself, and that runs on
+                return True
+        # The last way, such as the helper of a remote editor. Nobody knows if the person sees the page.
+        return webbrowser.open(address) and "BROWSER" not in os.environ
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def show_page(address: str) -> None:
+    if not open_page(address):
+        print("The browser may not have opened. If you see no page, open the address above in a browser on this computer.", file=sys.stderr, flush=True)
+
+
 def serve(port: int, browser: bool, background: bool = False, page: str = "") -> int:
     name, place = "Setup page" if page.startswith("setup") else "Human desk", f"#/{page}" if page else ""
     there = running()
@@ -853,16 +924,17 @@ def serve(port: int, browser: bool, background: bool = False, page: str = "") ->
         else:
             raise DeskError("The desk did not start. Run it without --background to see why.")
     if there:
-        address = f"{there['url']}?key={desk_key()}{place}"
-        print(f"{name}: {address}\nIt is open. Only this computer can see it. To close it: python3 tools/desk.py stop")
+        address = f"{there['url']}?open={ticket()}{place}"
+        print(f"{name}: {address}\nThis address works for 15 minutes, and only on this computer, so an agent may put it in the chat. "
+              f"The browser then remembers the desk, and {there['url']} is enough.\nTo close it: {setup.tools(Path.cwd())}desk.py stop", flush=True)
         if browser:
-            webbrowser.open(address)
+            show_page(address)
         return 0
     server = start(port)
-    address = f"http://127.0.0.1:{server.server_address[1]}/?key={desk_key()}{place}"
-    print(f"{name}: {address}\nOnly this computer can open it. Press Ctrl+C to stop.", flush=True)
+    address = f"http://127.0.0.1:{server.server_address[1]}/?open={ticket()}{place}"
+    print(f"{name}: {address}\nThis address works for 15 minutes, and only on this computer. Press Ctrl+C to stop.", flush=True)
     if browser:
-        threading.Timer(0.3, webbrowser.open, [address]).start()
+        threading.Timer(0.3, show_page, [address]).start()
     with contextlib.suppress(KeyboardInterrupt):
         server.serve_forever()
     server.server_close()
