@@ -5,6 +5,8 @@ description: Set up the kit for this family. Choose places, add the skills for t
 
 # Setup
 
+The person may say “Set up the Ethical Genealogy Agent Kit and open the setup page.” or “Open my setup page.”
+
 1. Prefer `tools/setup.py` in the current repository when it exists. Otherwise run the copy bundled with this plugin, from inside the family repository. In Claude Code that is `${CLAUDE_PLUGIN_ROOT}/tools/setup.py`.
 2. Run `python3 tools/setup.py status`. It says what works and what is missing.
 3. Run `python3 tools/setup.py open --background`. It opens the setup page in the person's browser. Give the person the address that it prints too. The person can do everything there.

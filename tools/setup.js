@@ -129,9 +129,11 @@ function askPart(k) {
       h("p.small.soft", {}, "It opens in your mail program, and you send it yourself. ", k.after),
       h("details", { open: U.open["mail-" + k.id], ontoggle: (e) => { U.open["mail-" + k.id] = e.target.open; } }, h("summary", {}, "See or copy the email"), formFields([["To", k.to], ["Subject", k.subject]]), h("p.quote.letter", {}, body), copyButton(body, "Copy the text"))];
   }
+  const all = k.fields.map(([name, text]) => [name, fill(text)]).filter(([, value]) => value);
   return [
-    h("div.acts", {}, web(k.url, k.button, ".btn"), did),
+    h("div.acts", {}, web(k.url, k.button, ".btn"), k.other ? web(k.other[1], k.other[0], ".ghost") : null, did),
     k.fields.length ? h("dl.form", {}, k.fields.map(([name, text, tip]) => { const value = fill(text); return h("div", {}, h("dt", {}, name), h("dd" + (value ? "" : ".soft"), {}, value || tip || "Write it above first"), value ? copyButton(value) : h("span")); })) : null,
+    all.length > 1 ? copyButton(all.map((pair) => pair.join(": ")).join("\n"), "Copy all answers") : null,
     h("p.small.soft", {}, k.after)];
 }
 function keyCard(k) {
@@ -186,6 +188,7 @@ function startStep() {
   return step("start", 6, "Start", "Copy one of these into the chat with your agent.",
     h("ul.more", {}, first.map(([name, text]) => h("li", {}, h("div", {}, h("b", {}, name), h("p.quote.small", {}, `“${text}”`)), copyButton(text, "Copy", "btn tiny", later)))),
     h("details", { open: U.open.agents, ontoggle: (e) => { U.open.agents = e.target.open; } }, h("summary", {}, "What your agents see of this page"), h("p.small.soft", {}, "This is all of it. They never see a key, your name or your email address."), h("pre.query", {}, U.now.agents)),
+    h("p", {}, "Found something? The kit also has ", web(REPO + "#show-the-family-you-found", "optional pieces to show it"), ": a fan chart, a map with journeys, and old maps to compare with today."),
     h("h3", {}, "To come back to this page"), h("dl.form", {}, again.map(([name, text]) => h("div", {}, h("dt", {}, name), h("dd", {}, text), copyButton(text)))),
     h("p.small.soft", {}, web(REPO, "The kit on GitHub"), " · ", web("https://starl3xx.fun/genealogy", "A tour with pictures"), " · ", h("a", { href: "#/searches" }, "Your human desk")));
 }

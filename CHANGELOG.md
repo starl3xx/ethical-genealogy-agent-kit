@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.13 — 2026-12-28
+
+- Setup page: a button that copies all answers for a form, a link to the account page of Europeana, and a link to the optional pieces that show a family on your own page.
+- The first sentence for the chat now names the kit: “Set up the Ethical Genealogy Agent Kit and open the setup page.” “Open my setup page” still works.
+
 ## 1.0.12 — 2026-12-28
 
 - Handwriting on the human desk opens on the whole scan. Drag and zoom, darken faint ink, open the shadows, even out the paper, and keep pieces side by side to compare letters. Every step is plain arithmetic on the pixels: nothing guesses or redraws a letter. The desk also says when a part of the word is solid black, so that no setting can help.

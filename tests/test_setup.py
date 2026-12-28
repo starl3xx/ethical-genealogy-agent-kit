@@ -52,6 +52,15 @@ class FactTests(unittest.TestCase):
                 self.assertLessEqual(set(blanks), {"first", "last", "name", "email", "use"})
                 self.assertEqual("to" in spec, spec["how"] == "mail")
 
+    def test_every_key_has_real_links(self):
+        for key, spec in setup.KEYS.items():
+            with self.subTest(key=key):
+                self.assertTrue(spec["home"].startswith("https://"))
+                self.assertTrue(spec["url"].startswith("https://") if "url" in spec else "@" in spec["to"])
+                self.assertTrue(spec.get("other", ["", "https://"])[1].startswith("https://"))
+        self.assertIn("other", setup.KEYS["loc"], "the form of the Library, beside the email")
+        self.assertIn("other", setup.KEYS["europeana"], "the account, beside the key page")
+
     def test_places_by_name(self):
         self.assertEqual([setup.area_of(w) for w in ("NL", "netherlands", "Old newspapers")], ["nl", "nl", "news"])
         for word in ("Atlantis", "an"):

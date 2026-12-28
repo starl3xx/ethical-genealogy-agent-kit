@@ -24,7 +24,7 @@ Use this skill for family-history research, archive lookups, transcription, and 
 - Keep FamilySearch human-only.
 - Keep these archives human-only too, because their terms or their servers refuse programs: Matricula, FreeBMD, FreeCEN, FreeREG, ScotlandsPeople, Archion, Filae, Geneanet, Portale Antenati and the Ellis Island database. This includes the `matricula` command of the outside skill `german-austrian-swiss-dach-genealogy`. Give the person a search link, the name variants and the years. `coord.py turn status <site>` shows the reason.
 - Put every search that a person must run on the human desk, with `python3 tools/desk.py ask`. Read what the person found with `python3 tools/desk.py inbox`. If the person asks for the desk, run `python3 tools/desk.py open --background`.
-- If the kit is new here, or a key is missing, run `python3 tools/setup.py open --background`. The person chooses the places, adds the skills and enters the keys on that page. Never ask for a key in the chat. `python3 tools/setup.py status` shows what works.
+- If the kit is new here, a key is missing, or the person says “Set up the Ethical Genealogy Agent Kit and open the setup page”, run `python3 tools/setup.py open --background`. The person chooses the places, adds the skills and enters the keys on that page. Never ask for a key in the chat. `python3 tools/setup.py status` shows what works.
 - Log searches and every page actually read.
 - Mark uncertain handwriting instead of guessing, and put it on the human desk with `python3 tools/coord.py uncertain add`.
 - Keep living people and secrets out of Git.

@@ -54,7 +54,7 @@ git clone https://github.com/starl3xx/ethical-genealogy-agent-kit.git
 
 | Where you are | What to do |
 | --- | --- |
-| In the chat with your agent | Say: **Open my setup page.** |
+| In the chat with your agent | Say: **Set up the Ethical Genealogy Agent Kit and open the setup page.** Later, “Open my setup page” is enough. |
 | In Claude Code or Grok Build | Type **`/setup`** |
 | In a terminal | `python3 ../ethical-genealogy-agent-kit/tools/setup.py open` |
 
