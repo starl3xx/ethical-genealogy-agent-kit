@@ -1,0 +1,19 @@
+{
+  "id": "colton-1860",
+  "title": "Colton’s new railroad & county map of the United States and the Canadas",
+  "year": "1860",
+  "credit": "J. H. Colton, New York. Library of Congress, Geography and Map Division",
+  "url": "https://hdl.loc.gov/loc.gmd/g3701p.rr000410",
+  "image": "colton-1860.webp",
+  "bounds": [
+    -91.6,
+    36.5,
+    -73,
+    44
+  ],
+  "error": {
+    "typicalKm": 5.3,
+    "largestKm": 9.7,
+    "towns": 35
+  }
+}

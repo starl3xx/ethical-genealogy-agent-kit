@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Old maps</title>
+<link rel="stylesheet" href="../core/theme.css">
+<link rel="stylesheet" href="../core/wipe.css">
+<link rel="stylesheet" href="../maps/map.css">
+<link rel="stylesheet" href="sheets.css">
+<link rel="stylesheet" href="../sample/demo.css">
+<style>
+  #map { height: 600px; margin-top: 14px; border: 1px solid var(--kit-line); border-radius: 14px; }
+  @media (max-width: 760px) { #map { height: 420px; } }
+</style>
+<main>
+  <h1>Old maps</h1>
+  <p>The two journeys of Abraham Lincoln, on two old printed maps. Blend the old map with the map of today, or compare the two side by side.</p>
+  <div class="controls"><span class="row" role="group" aria-label="Journey" id="which"></span></div>
+  <div id="sheets"></div>
+  <div id="map"></div>
+  <p class="soft" style="margin-top:12px">A solid line is a recorded trip. A dashed line is reconstructed. Outlines of today: Natural Earth, public domain.</p>
+</main>
+<script type="module" src="../sample/demo.js"></script>
+<script type="module">
+  import { esc, load } from '../core/dom.js';
+  import { PlaceMap } from '../maps/map.js';
+  import { Journey } from '../routes/routes.js';
+  import { sheetControls } from './sheets.js';
+  const $ = id => document.getElementById(id), ask = new URLSearchParams(location.search);
+  const [world, index, { routes }, ...sheets] = await Promise.all(['../maps/world.json', '../maps/counties/index.json', '../sample/lincoln.json', 'sheets/illinois-1851.json', 'sheets/colton-1860.json'].map(load));
+  const map = new PlaceMap($('map'), { world, counties: { index, load: code => load(`../maps/counties/${code}.json`) }, label: 'Map of the journey' });
+  const controls = sheetControls($('sheets'), map, sheets.map(s => ({ ...s, address: `sheets/${s.image}` })));
+  let journey;
+  const open = id => {
+    const route = routes.find(r => r.id === id) ?? routes[0];
+    journey?.remove();
+    journey = new Journey(map, route);
+    journey.go(null);
+    $('which').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === route.id));
+    return controls.show(route.id === 'train' ? 'colton-1860' : 'illinois-1851');
+  };
+  $('which').innerHTML = routes.map(r => `<button type="button" data-id="${r.id}">${esc(r.name)}</button>`).join('');
+  $('which').addEventListener('click', e => { if (e.target.dataset.id) open(e.target.dataset.id); });
+  await open(ask.get('journey') ?? 'train');
+  if (ask.has('split')) $('sheets').querySelector('[data-split]').click();
+  document.documentElement.dataset.ready = '';
+</script>
