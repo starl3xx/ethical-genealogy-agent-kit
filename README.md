@@ -57,8 +57,8 @@ chmod 600 .env
 - **Other free official archive API keys (avoids anonymous limits & bot blocks):**
   - **GovInfo / `api.data.gov` (instant):** Sign up at [`https://api.data.gov/signup/`](https://api.data.gov/signup/) → set `GOVINFO_API_KEY` (or `DATA_GOV_API_KEY`) for Private Relief Laws (`PLAW`) and Congressional Serial Set (`SERIALSET`) back to 1817.
   - **National Archives Catalog API v2:** Email **`Catalog_API@nara.gov`** requesting a free read key (10,000 queries/month) → set `NARA_API_KEY`.
-  - **NYPL Digital Collections:** Register free at [`https://api.repo.nypl.org/sign_up`](https://api.repo.nypl.org/sign_up) → set `NYPL_API_TOKEN` for NYC/Brooklyn directories, maps, and historic photos.
-  - **Europeana:** Create a free account at [`https://www.europeana.eu/`](https://www.europeana.eu/) → set `EUROPEANA_API_KEY`.
+  - **NYPL Digital Collections:** Register free at [`https://api.repo.nypl.org/sign_up`](https://api.repo.nypl.org/sign_up) (asks for a username, password, email, optional application name & short description such as *"Personal non-commercial genealogical research"*, and accepting the NYPL Repository API Terms & Conditions; default limit is 10,000 requests) → set `NYPL_API_TOKEN` for NYC/Brooklyn directories, maps, and historic photos.
+  - **Europeana (2 steps):** First create a free account at [`https://www.europeana.eu/`](https://www.europeana.eu/), then separately register for an API key at [`https://www.europeana.eu/en/account/api-keys`](https://www.europeana.eu/en/account/api-keys) → set `EUROPEANA_API_KEY`.
   - Audit all six credentials cleanly (redacted) anytime with `python3 tools/archive_apis.py doctor`.
 - **Optional archive-email label/folder:** If you want agents (or your own mail filter) to keep archive inquiries, replies, FOIA/order receipts, and API-access emails grouped together, set `GENEALOGY_EMAIL_LABEL="..."` in `.env` to whatever label or folder name you prefer (or leave it unset — see [`docs/ETHICAL_ARCHIVE_PLAYBOOK.md`](docs/ETHICAL_ARCHIVE_PLAYBOOK.md#2-ethical-archive-access--clean-human-escalation)).
 

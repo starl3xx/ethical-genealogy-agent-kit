@@ -71,13 +71,13 @@ KEY_SPECS: list[dict[str, str]] = [
     {
         "env": "NYPL_API_TOKEN",
         "name": "NYPL Digital Collections API (NYC directories, maps & historical photos)",
-        "signup": "Free token: https://api.repo.nypl.org/sign_up",
+        "signup": "Free token (10,000 default request limit): https://api.repo.nypl.org/sign_up — requires Username, Password, Email, Application Name/Description (e.g., personal non-commercial genealogical research), and accepting NYPL API Terms & Conditions",
         "tool": "tools/archive_apis.py nypl",
     },
     {
         "env": "EUROPEANA_API_KEY",
         "name": "Europeana Search & IIIF API (European archives, newspapers & photos)",
-        "signup": "Free key: create an account at https://www.europeana.eu/ and request an API key in Europeana Pro",
+        "signup": "Two-step free key: (1) create an account at https://www.europeana.eu/, then (2) register separately for an API key at https://www.europeana.eu/en/account/api-keys",
         "tool": "tools/archive_apis.py europeana",
     },
 ]
@@ -692,8 +692,9 @@ def cmd_europeana(args: argparse.Namespace, client: PoliteApiClient, config: dic
     key = config.get("EUROPEANA_API_KEY", "").strip()
     if not key:
         raise ArchiveApiError(
-            "EUROPEANA_API_KEY is not set in .env. Create a free account at "
-            "https://www.europeana.eu/ and request an API key via Europeana Pro."
+            "EUROPEANA_API_KEY is not set in .env. First create a free account at "
+            "https://www.europeana.eu/, then register for an API key at "
+            "https://www.europeana.eu/en/account/api-keys."
         )
     params: list[tuple[str, Any]] = [
         ("query", args.query),
