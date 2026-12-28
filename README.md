@@ -209,6 +209,7 @@ python3 tools/loc_bridge.py doctor --probe
   <br>
   <sub>A demo run: one script gives the commands under four agent names. Every line is real output from <code>tools/coord.py</code>.</sub>
 </p>
+
 ```bash
 # Claim a line in a dedicated worktree & reserve collision-free source IDs
 python3 tools/coord.py claim "1880 Dubuque County Census" --people 14,15 --who agent-a
