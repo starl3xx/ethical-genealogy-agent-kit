@@ -15,7 +15,9 @@ A skill is code and instructions that an agent will follow, so `sync` is strict:
   - Each repository is pinned to the commit in UPSTREAM_SOURCES. `--latest` opts out.
   - Every downloaded file must match its Git hash in that commit.
   - A path that leaves the skill folder, or a link, is refused.
-  - One refused file stops the skill before anything is written.
+  - Each skill is built in a new folder and swapped in whole. One refused file leaves
+    the old skill as it was, and files that the commit does not have are moved out to
+    `.agents/skills-set-aside/`.
 """
 from __future__ import annotations
 
@@ -27,7 +29,10 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
@@ -85,6 +90,10 @@ STARTER_CUTH_SKILLS = [
     "paleography-calendar-and-historical-currency",
     "surname-reverse-engineering",
 ]
+
+
+class Refused(Exception):
+    """An outside skill failed a safety check."""
 
 
 def git_blob_sha(data: bytes) -> str:
@@ -163,7 +172,7 @@ def latest_commit(repo: str, branch: str) -> str:
 def list_upstream_tree(repo: str, commit: str) -> dict[str, Any]:
     tree_resp = gh_api_json(f"repos/{repo}/git/trees/{commit}?recursive=1")
     if tree_resp.get("truncated"):
-        raise ValueError(f"GitHub sent an incomplete file list for {repo}@{commit[:8]}")
+        raise Refused(f"GitHub sent an incomplete file list for {repo}@{commit[:8]}")
     blobs: dict[str, str] = {}
     links: list[str] = []
     for item in tree_resp.get("tree", []):
@@ -176,20 +185,30 @@ def list_upstream_tree(repo: str, commit: str) -> dict[str, Any]:
 
 def check_skill_name(name: str) -> str:
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name):
-        raise ValueError(f"Unsafe skill name {name!r}")
+        raise Refused(f"Unsafe skill name {name!r}")
     return name
 
 
-def safe_destination(skill_dir: Path, rel: str) -> Path:
-    """Return the path for `rel`, or raise when it would land outside the skill folder."""
+def check_path(rel: str) -> str:
+    """Refuse a path that could land outside the skill folder."""
     parts = rel.split("/")
     if "\\" in rel or ":" in rel or any(p in ("", ".", "..") or p.lower() == ".git" for p in parts):
-        raise ValueError(f"Unsafe path {rel!r}")
-    dest = skill_dir.joinpath(*parts)
-    # A link that is already on this disk must not lead the write somewhere else.
-    if not dest.resolve().is_relative_to(skill_dir.resolve()):
-        raise ValueError(f"Unsafe path {rel!r}: a link leads outside {skill_dir.name}/")
-    return dest
+        raise Refused(f"Unsafe path {rel!r}")
+    return rel
+
+
+def installed_files(skill_dir: Path) -> dict[str, bytes | None]:
+    """Files in an installed skill (None for a link). Python caches and .DS_Store do not count."""
+    found: dict[str, bytes | None] = {}
+    for folder, dirs, names in os.walk(skill_dir):
+        here = Path(folder)
+        links = [d for d in dirs if (here / d).is_symlink()]
+        dirs[:] = [d for d in dirs if d != "__pycache__" and d not in links]
+        for name in [*names, *links]:
+            path = here / name
+            if name != ".DS_Store":
+                found[path.relative_to(skill_dir).as_posix()] = None if path.is_symlink() else path.read_bytes()
+    return found
 
 
 def sync_files_into_skill(
@@ -204,48 +223,71 @@ def sync_files_into_skill(
     fetcher=fetch_raw_file,
     links: Iterable[str] = (),
 ) -> tuple[bool, list[str]]:
-    skill_dir = target_root / ".agents" / "skills" / check_skill_name(skill_name)
+    agents_dir = target_root / ".agents"
+    skill_dir = agents_dir / "skills" / check_skill_name(skill_name)
+    if skill_dir.is_symlink():
+        raise Refused(f"{skill_name} is installed as a link. Remove the link first")
     prefix = (src_prefix.rstrip("/") + "/") if src_prefix else ""
 
-    for link in links:
-        if link.startswith(prefix):
-            raise ValueError(f"{link!r} is a link, not a file")
-    # Skip nested git/ci metadata for root-layout repos
-    wanted = {
-        p[len(prefix):]: (p, sha)
-        for p, sha in blobs.items()
-        if p.startswith(prefix) and not p[len(prefix):].startswith(".git")
-    }
+    def installs(path: str) -> bool:  # skip nested git/ci metadata for root-layout repos
+        return path.startswith(prefix) and not path[len(prefix):].startswith(".git")
+
+    for link in filter(installs, links):
+        raise Refused(f"{link!r} is a link, not a file")
+    wanted = {check_path(p[len(prefix):]): (p, sha) for p, sha in blobs.items() if installs(p)}
     if not wanted:
-        raise ValueError(f"No files found at prefix {src_prefix!r} in {repo}@{ref[:8]}")
+        raise Refused(f"No files found at prefix {src_prefix!r} in {repo}@{ref[:8]}")
     # Preserve upstream LICENSE & NOTICE inside every synced skill directory
     for legal in ("LICENSE", "NOTICE"):
         if legal in blobs:
             wanted.setdefault(legal, (legal, blobs[legal]))
 
-    stale: list[tuple[str, Path, str, str]] = []
-    for rel, (source, sha) in sorted(wanted.items()):
-        dest = safe_destination(skill_dir, rel)
-        if not dest.is_file() or git_blob_sha(dest.read_bytes()) != sha:
-            stale.append((rel, dest, source, sha))
-    changed = [rel for rel, *_ in stale]
+    present = installed_files(skill_dir)
+    extra = sorted(set(present) - set(wanted))
+    content = {
+        rel: data for rel, data in present.items()
+        if rel in wanted and data is not None and git_blob_sha(data) == wanted[rel][1]
+    }
+    stale = sorted(set(wanted) - set(content))
+    changed = stale + [f"{rel} (set aside)" for rel in extra]
     if dry_run:
         return bool(changed), changed
-
-    # Check every file before the first write, so a refused skill changes nothing.
-    verified: list[tuple[Path, bytes]] = []
-    for rel, dest, source, sha in stale:
-        data = fetcher(repo, ref, source)
-        if git_blob_sha(data) != sha:
-            raise ValueError(f"{source} does not match its Git hash in {repo}@{ref[:8]}")
-        if rel.endswith(".py"):
-            compile(data, rel, "exec", dont_inherit=True)
-        verified.append((dest, data))
-    for dest, data in verified:
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(data)
+    if changed:
+        with ThreadPoolExecutor(4) as pool:
+            downloads = pool.map(lambda rel: fetcher(repo, ref, wanted[rel][0]), stale)
+            for rel, data in zip(stale, downloads):
+                source, sha = wanted[rel]
+                if git_blob_sha(data) != sha:
+                    raise Refused(f"{source} does not match its Git hash in {repo}@{ref[:8]}")
+                if rel.endswith(".py"):
+                    try:
+                        compile(data, rel, "exec", dont_inherit=True)
+                    except (SyntaxError, ValueError) as err:
+                        raise Refused(f"{source} is not valid Python: {err}") from err
+                content[rel] = data
+        swap_in(agents_dir, skill_dir, content, extra)
     ensure_claude_symlink(target_root, skill_name)
     return bool(changed), changed
+
+
+def swap_in(agents_dir: Path, skill_dir: Path, content: dict[str, bytes], extra: list[str]) -> None:
+    """Build the whole skill in a new folder, then put it in place of the old one."""
+    skill_dir.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".skill-", dir=agents_dir) as tmp:
+        new, old = Path(tmp) / "new", Path(tmp) / "old"
+        for rel, data in content.items():
+            dest = new / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(data)
+        if extra:
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+            aside = agents_dir / "skills-set-aside" / f"{skill_dir.name}-{stamp}"
+            for rel in extra:
+                (aside / rel).parent.mkdir(parents=True, exist_ok=True)
+                os.rename(skill_dir / rel, aside / rel)
+        if skill_dir.exists():
+            os.rename(skill_dir, old)
+        os.rename(new, skill_dir)
 
 
 def cmd_list_sources(_: argparse.Namespace) -> int:
@@ -275,8 +317,13 @@ def cmd_sync(args: argparse.Namespace) -> int:
     manifest_path = target / ".agents" / "skills" / ".upstream-manifest.json"
     manifest: dict[str, Any] = {}
     if manifest_path.is_file():
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    sources_record: dict[str, Any] = manifest.setdefault("sources", {})
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except ValueError:
+            print(f"Cannot read {manifest_path}. Repair or delete it, then run sync again.", file=sys.stderr)
+            return 1
+    manifest.pop("sources", None)  # older layout: one record for a whole repository
+    skills_record: dict[str, Any] = manifest.setdefault("skills", {})
 
     plan: list[tuple[str, list[str] | None]] = []
     if args.preset == "starter":
@@ -298,6 +345,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
         print("Specify --preset starter|all or --source <key> [--skill <name>].", file=sys.stderr)
         return 2
 
+    refused = 0
     for src_key, skill_filter in plan:
         info = UPSTREAM_SOURCES[src_key]
         sha = latest_commit(info["repo"], info["branch"]) if args.latest else info["commit"]
@@ -315,51 +363,42 @@ def cmd_sync(args: argparse.Namespace) -> int:
                 for p in blobs
                 if p.endswith("/SKILL.md") and p.count("/") == 1
             )
-            chosen = skill_filter if skill_filter else available
-            for sk in chosen:
+            chosen = [(name, name) for name in skill_filter or available]
+        else:
+            chosen = [(info.get("subpath", ""), info["skill_name"])]
+
+        for prefix, name in chosen:
+            try:
                 changed, files = sync_files_into_skill(
                     target_root=target,
                     repo=info["repo"],
                     ref=sha,
                     blobs=blobs,
                     links=tree["links"],
-                    src_prefix=sk,
-                    skill_name=sk,
+                    src_prefix=prefix,
+                    skill_name=name,
                     dry_run=args.dry_run,
                 )
-                verb = "UPDATE" if changed else "OK    "
-                print(f"  [{verb}] {src_key}/{sk} ({len(files)} file(s))")
-            synced_names = chosen
-        else:
-            prefix = info.get("subpath", "")
-            sk_name = info["skill_name"]
-            changed, files = sync_files_into_skill(
-                target_root=target,
-                repo=info["repo"],
-                ref=sha,
-                blobs=blobs,
-                links=tree["links"],
-                src_prefix=prefix,
-                skill_name=sk_name,
-                dry_run=args.dry_run,
-            )
+            except Refused as err:
+                print(f"REFUSED {src_key}/{name}: {err}. This skill was not changed.", file=sys.stderr)
+                refused += 1
+                continue
             verb = "UPDATE" if changed else "OK    "
-            print(f"  [{verb}] {src_key} -> {sk_name} ({len(files)} file(s))")
-            synced_names = [sk_name]
+            print(f"  [{verb}] {src_key}/{name} ({len(files)} file(s))")
+            if args.dry_run:
+                continue
+            skills_record[name] = {
+                "repo": info["repo"],
+                "license": info["license"],
+                "commit": sha,
+                "pinned": sha == info["commit"],
+                "synced_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            }
+            manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
-        sources_record[src_key] = {
-            "repo": info["repo"],
-            "license": info["license"],
-            "last_synced_sha": sha,
-            "pinned": sha == info["commit"],
-            "last_synced_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "skills": synced_names,
-        }
-
-    if not args.dry_run:
-        manifest_path.parent.mkdir(parents=True, exist_ok=True)
-        manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-        print(f"Updated manifest: {manifest_path}")
+    if refused:
+        print(f"{refused} skill(s) refused.", file=sys.stderr)
+        return 1
     return 0
 
 
@@ -389,8 +428,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "sync":
         try:
             return cmd_sync(args)
-        except (ValueError, SyntaxError) as err:
-            print(f"REFUSED: {err}. This skill was not changed.", file=sys.stderr)
+        except Refused as err:
+            print(f"REFUSED: {err}.", file=sys.stderr)
+            return 1
+        except (urllib.error.URLError, TimeoutError) as err:
+            print(f"Cannot reach GitHub: {err}. Run sync again later.", file=sys.stderr)
             return 1
     return 2
 
