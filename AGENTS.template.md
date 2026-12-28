@@ -1,0 +1,45 @@
+# Multi-Agent Genealogy Repository Rules (Template)
+
+Copy this file to `AGENTS.md` in your own genealogy repository (and reference it from `CLAUDE.md` via `@AGENTS.md`) so Claude, Codex, Gemini, and other coding/research agents follow one consistent ethical and technical workflow.
+
+---
+
+## 1. Privacy, Living Relatives & Zero Leaks
+
+- **Protect living people:** Never commit living relatives' names, birth dates, addresses, contact info, photos, or private interview notes (`family-notes/`) to any public repository or unauthenticated page.
+- **Never commit secrets or local machine details:** Keep `.env`, API keys (`DPLA_API_KEY`, `LOC_USER_AGENT`), passwords, personal email addresses, and absolute local filesystem paths out of Git, commit messages, and pull requests.
+- **Run a leak scrub before every commit/push:** `python3 tools/coord.py check` automatically checks for conflict markers, invalid image magic bytes, and leaked local paths or secret tokens.
+
+## 2. Multi-Agent Worktree Isolation & Coordination
+
+1. **Never edit `main` directly during research.** Every research or feature thread works in its own dedicated Git worktree and branch, commits to its branch, and lets a single **Coordinator** integrate branches sequentially.
+2. **Check the shared board before starting:** Run `python3 tools/coord.py status`. All Git worktrees share one live runtime folder at `<git-common-dir>/genealogy-coord/` (zero merge conflicts on logs or locks).
+3. **Claim lines and reserve IDs before creating sources:**
+   - Claim scope: `python3 tools/coord.py claim "<line or task>" --people <ids> --who <agent>`
+   - Reserve collision-free source/scan IDs: `python3 tools/coord.py reserve <PREFIX> <COUNT> --note "<batch>"`
+   - Release when finished: `python3 tools/coord.py release <CLAIM_ID> --status done`
+
+## 3. Ethical Archive Access & Rate-Limit Circuit Breakers
+
+1. **Take turns on every archive host:** Wrap external requests with `python3 tools/coord.py turn run <site> --gap 5 -- <command>`. Different agents may query *different* hosts concurrently, never the same host simultaneously.
+2. **Never bypass CAPTCHAs, Cloudflare challenges, login walls, or paywalls:** If a site returns a challenge or `429`, trip the shared breaker (`python3 tools/coord.py turn refused <site> --why "<reason>"`) and hand the lookup to the human researcher with a pre-filled search URL and exact instructions.
+3. **FamilySearch is strictly human-only:** `familysearch.org` and `www.familysearch.org` are hard-LOCKED by default to honor FamilySearch's general-use license. Never run scripts, MCP servers, or automated browsers against FamilySearch; queue those lookups on the human's `"Searches to run"` checklist instead.
+4. **Library of Congress ethical bridge:** Use `python3 tools/loc_bridge.py` (`sanborn`, `labs`, `sru`, `id-suggest`, `iiif`, `dpla`, `ia-loc`, `american-stories`) for zero-Cloudflare official channels. Only enable direct `www.loc.gov` (`loc-api`, `chronam`) after receiving an official `User-Agent` allowlist exception via `https://ask.loc.gov/dataservices`.
+
+## 4. Evidence Rigor & Verification Discipline
+
+- **Check prior searches first:** `python3 tools/coord.py log seen "<Place>" [year]`
+- **Opened is not read:** Log every inspected scan or page immediately (`python3 tools/coord.py log read "<register>" <page> "<what it actually says>"`).
+- **"Not found" requires a positive control:** Both `coord.py log search ... --result none --control "<known match>"` and `coord.py dead-end ... --control "<known match>"` reject negative results without a verified control proving the archive and filter work.
+- **The page beats the index:** Cap unread search snippets and secondary indexes at `B-` (lead). Always inspect the original scan image before confirming a parent link.
+- **Cross-provider blind verification:** Before upgrading a load-bearing parent link that rests on one faint or cursive scan, queue it via `python3 tools/coord.py blind-request <ID> <image> --question "<question>"` and strip metadata with `coord.py blind-prep` for a zero-hint transcription from a *different* AI provider.
+- **Verify downloaded media:** Confirm image magic bytes (never save HTML error pages as `.jpg`/`.png`) and never apply generative AI to handwriting, dates, or printed text.
+
+## 5. Shared Skills Registry
+
+Install this kit's bundled skills and optional upstream open-source skills into `.agents/skills/` (symlinked to `.claude/skills/`):
+
+```bash
+python3 tools/bootstrap_skills.py install-local
+python3 tools/bootstrap_skills.py sync --preset starter
+```

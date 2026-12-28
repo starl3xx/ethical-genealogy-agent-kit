@@ -3,6 +3,14 @@
 .env.*
 !.env.example
 .cache/
+.restore-staging/
+family-notes/
+research-log/
 __pycache__/
 *.py[cod]
 *.part
+*.key
+*.pem
+*password*
+*secrets*
+*.local

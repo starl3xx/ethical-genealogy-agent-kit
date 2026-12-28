@@ -1,0 +1,121 @@
+# Multi-Agent Genealogy Workflow
+
+Running several AI agents concurrently (across **Claude, Codex, and Gemini**) accelerates archival research dramatically — **if** they never overwrite each other's files, never mint duplicate source IDs, never hammer the same archive website simultaneously, and never grade their own questionable handwriting transcriptions.
+
+This kit solves all four problems with zero external dependencies using [`tools/coord.py`](../tools/coord.py).
+
+---
+
+## Architecture: Worktree Isolation + Shared Runtime Blackboard
+
+```text
+your-genealogy-repo/                  <-- primary checkout stays clean on `main`
+├── .git/
+│   └── genealogy-coord/              <-- ONE live directory shared by ALL worktrees!
+│       ├── claims.json               <-- who is researching which ancestral line
+│       ├── reservations.json         <-- collision-free source/scan ID ranges
+│       ├── blind.json                <-- cross-provider blind verification queue
+│       ├── dead-ends.json            <-- verified dead ends (positive control required)
+│       ├── tactics.json              <-- newly discovered archive tips
+│       └── research-log/
+│           ├── searches.jsonl        <-- every search run (deduped via `log seen`)
+│           ├── pages.jsonl           <-- every scan/page actually read (`log read`)
+│           └── turns/<host>.json     <-- per-host rate limiter & circuit breaker locks
+└── .env                              <-- local secrets (chmod 600, git-ignored, shared)
+
+../repo-worktree-line-a/              <-- Agent 1 (Claude) on branch `research/line-a`
+../repo-worktree-line-b/              <-- Agent 2 (Codex)  on branch `research/line-b`
+../repo-worktree-line-c/              <-- Agent 3 (Gemini) on branch `research/line-c`
+```
+
+Because `<git-common-dir>/genealogy-coord/` lives inside Git's shared common directory rather than in tracked repository files, every worktree reads and updates live locks in real time with **zero Git merge conflicts**.
+
+---
+
+## Step-by-Step Multi-Agent Protocol
+
+### 1. Branch cleanly from `origin/main`
+Never edit `main` directly during research:
+```bash
+git worktree add -b research/dubuque-1880 ../repo-dubuque-1880 origin/main
+cd ../repo-dubuque-1880
+```
+
+### 2. Inspect the live board & prior searches
+```bash
+python3 tools/coord.py status
+python3 tools/coord.py log seen "Dubuque" 1880
+```
+
+### 3. Claim your line & reserve source/scan IDs atomically
+```bash
+python3 tools/coord.py claim "1880 Dubuque County census & city directories" --people 14,15 --who claude-worker
+python3 tools/coord.py reserve IA 5 --note "1880 Dubuque census sheets"
+```
+- Overlapping person IDs print an immediate warning so two agents do not duplicate work.
+- `reserve` scans both existing files and active reservations across all worktrees so two agents never mint `IA14` at the same time.
+
+### 4. Take turns on archive websites (shared circuit breaker)
+```bash
+python3 tools/coord.py turn run archive.org --gap 5 -- curl -sSL "https://archive.org/..."
+```
+- Different agents can query *different* hosts in parallel (`archive.org` + `api.openarch.nl` + `lx2.loc.gov`).
+- Two agents targeting the *same* host serialize cleanly with a file lock and minimum delay (`--gap`).
+- If any host serves a CAPTCHA, Cloudflare challenge, or `HTTP 429`, trip the shared breaker immediately:
+  ```bash
+  python3 tools/coord.py turn refused example.org --why "Cloudflare challenge on search endpoint"
+  ```
+  After 2 refusals, the host automatically locks across all worktrees so no sibling agent wastes retries.
+
+### 5. Log every search, read page, and verified dead end
+```bash
+# Positive result
+python3 tools/coord.py log search "1880 US Census" "Dubuque, IA" "Smith" --result found --note "ED 171 sheet 12A"
+
+# Negative result (REQUIRES --control proving the archive/query works!)
+python3 tools/coord.py log search "1880 US Census" "Dubuque, IA" "Smyth" \
+  --result none --control "John Smith found on ED 171 sheet 12A"
+
+# Log every page actually read ("opened is not read")
+python3 tools/coord.py log read "1880 US Census Dubuque ED 171" "12A" "Line 14: John Smith, 42, carpenter, b. NY"
+
+# Record a ruled-out namesake permanently so future agents do not re-investigate
+python3 tools/coord.py dead-end "Smith" "John Smith (b. 1835 Ohio, Dubuque Ward 1)" \
+  --archive "1880 US Census Dubuque" \
+  --control "Target John Smith (b. 1838 NY) on ED 171 sheet 12A" \
+  --summary "Distinct household with different birthplace and spouse."
+```
+
+### 6. Cross-Provider Blind Verification for Difficult Handwriting
+When a load-bearing link rests on one faint, cursive, or early-modern scan:
+```bash
+# 1. Queue the scan for independent review
+python3 tools/coord.py blind-request IA14 media/Scans/IA14.jpg \
+  --question "Transcribe the father's surname and birthplace on line 14." --who claude-worker
+
+# 2. Coordinator strips filenames, PNG text chunks, and JPEG EXIF/comments into a neutral folder
+python3 tools/coord.py blind-prep B001 /tmp/blind-review-B001 --key /tmp/blind-key-B001.json
+
+# 3. Ask a model from a DIFFERENT AI provider to transcribe /tmp/blind-review-B001/01.jpg with ZERO hints!
+
+# 4. Record the verdict
+python3 tools/coord.py blind-resolve B001 --reviewer gemini-reviewer --verdict agreed \
+  --notes "Independent reading matches surname and birthplace."
+```
+
+### 7. Pre-merge verification & sequential Coordinator integration
+Before pushing a research branch:
+```bash
+python3 tools/coord.py check --strict-branch
+python3 tools/coord.py release C001 --status done --note "Verified and pushed"
+```
+One dedicated **Coordinator** merges finished branches into `main` sequentially (resolving any shared data-file touches cleanly), refreshes `RESEARCH_BOARD.md` via `python3 tools/coord.py snapshot`, and lets workers remove their temporary worktrees.
+
+---
+
+## Multi-Agent Operational Tips
+
+- **Search one contiguous archival band per session** *(grod220)*: Sweeping one complete township, decade, or register volume and logging both hits and exhausted negative ranges beats scattered one-off lookups.
+- **Prefer direct archive APIs over general search engines** *(steveruizok)*: Running 4–6 parallel agents through general search engines trips shared-IP rate limits quickly; hit structured archival APIs first.
+- **Salvage-resume on worker timeouts** *(steveruizok)*: If a subagent runs out of turns before summarizing, immediately resume it with *"0 more web searches — synthesize everything already verified in <= 4 tool calls"* so zero verified evidence is lost.
+- **Spread work across providers** *(grod220)*: Balance parallel waves across Claude, Codex, and Gemini to keep provider quota headroom and preserve cross-provider blind review capability.

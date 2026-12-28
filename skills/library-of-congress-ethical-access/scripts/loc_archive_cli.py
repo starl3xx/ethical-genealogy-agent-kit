@@ -41,7 +41,7 @@ VERSION = "1.0.0"
 
 DEFAULT_UA = (
     f"LoCArchiveEthicalCLI/{VERSION} "
-    "(+https://github.com/starl3xx/loc-archive-agent-skill; non-commercial research)"
+    "(+https://github.com/starl3xx/ethical-genealogy-agent-kit; non-commercial research)"
 )
 
 SANBORN_S3_BASE = "https://loc-sanborn-maps.s3.us-west-2.amazonaws.com"

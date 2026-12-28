@@ -1,116 +1,98 @@
-# Library of Congress Ethical Access — Agent Skill
+# Ethical Genealogy Agent Kit
 
-An ethical, zero-dependency Agent Skill and Python 3.10+ CLI that lets AI research agents (Claude Code, Codex, Gemini/Antigravity, or standalone scripts) search and retrieve **Library of Congress** archives autonomously **without ever bypassing Cloudflare, CAPTCHAs, or rate limits**.
+An open-source, zero-dependency starter kit, multi-agent coordination harness, ethical archive playbook, and skill bundle for running **Claude Code, Codex, Gemini, and other AI research agents** on family history without hallucinating ancestors, colliding across branches, leaking living relatives' data, or violating archive terms of service.
 
-## Why This Exists
-
-Since the 2025–2026 platform consolidation of *Chronicling America* into `www.loc.gov`, cold automated requests to `www.loc.gov/?fo=json` routinely receive `HTTP 403` Cloudflare Managed Challenges (`cf-mitigated: challenge`).
-
-Instead of fighting bot defenses or scraping around gates, this skill gives humans and AI agents a **100% sanctioned, two-part architecture**:
-
-1. **Immediate zero-Cloudflare official channels** that work out of the box with no API key:
-   - **LoC Sanborn Fire Insurance Maps on AWS Open Data S3** (`s3://loc-sanborn-maps` — 50,600 maps & 440,048 JPEGs)
-   - **LC Labs Open Data Packages** (`data.labs.loc.gov` — 90,414 digitized books, 3,511 telephone directory reels 1891–1988, U.S. city directory inventories, 39,526 stereographs, 2,610 free-to-use sets)
-   - **LoC MARC21 SRU Catalog API** (`lx2.loc.gov/sru/lcdb`)
-   - **LoC Linked Data Service** (`id.loc.gov`)
-   - **LoC IIIF Image API** (`tile.loc.gov/image-services/iiif`)
-   - **Internet Archive LoC Mirror** (`collection:library_of_congress`, 166k+ digitized items + full-text inside-book OCR)
-   - **Harvard `AmericanStories`** on Hugging Face (`dell-research-harvard/AmericanStories`, ~20M Chronicling America pages 1770–1964, CC-BY-4.0)
-2. **Sanctioned authenticated/allowlisted channels** loaded safely from a git-ignored `.env`:
-   - **Digital Public Library of America (`api.dp.la`)** via a free 10-second `DPLA_API_KEY`
-   - **Direct `www.loc.gov` JSON API & Chronicling America** via an official Library of Congress **`LOC_USER_AGENT`** allowlist exception requested through [`https://ask.loc.gov/dataservices`](https://ask.loc.gov/dataservices) (strictly gated off until configured, paced at `>= 5s/request`, with an automatic 1-hour circuit breaker on `403`/`429`).
+Built from real-world multi-agent genealogical research and standing on the shoulders of the open-source AI genealogy community (see [`CITATIONS.md`](CITATIONS.md)).
 
 ---
 
-## Install as an Agent Skill
+## What Is Inside
 
-Clone or copy this repository into your agent's skills folder:
+| Component | Path | Purpose |
+| --- | --- | --- |
+| **Multi-Agent Coordinator CLI** | [`tools/coord.py`](tools/coord.py) | Zero-dependency Python 3.10+ coordinator shared across all Git worktrees via `<git-common-dir>/genealogy-coord/`: line claims, atomic source/scan ID reservations, per-site turn-taking & circuit breakers (with `familysearch.org` human-only lock out of the box), positive-control search/page logs, verified dead ends, cross-provider blind handwriting review (`blind-prep` strips PNG/JPEG metadata), and pre-merge magic-byte & secret/PII leak checks. |
+| **Library of Congress Ethical Bridge** | [`tools/loc_bridge.py`](tools/loc_bridge.py) & [`skills/library-of-congress-ethical-access/`](skills/library-of-congress-ethical-access/SKILL.md) | Zero-Cloudflare Library of Congress access across **Sanborn Maps AWS Open Data S3** (50,600 maps / 440k JPEGs), **LC Labs Open Data Packages** (90k books, 3.5k phone directory reels, city directory holdings, 39k stereographs, free-to-use sets), **LoC MARC21 SRU** (`lx2.loc.gov`), **LoC Linked Data** (`id.loc.gov`), **LoC IIIF Images** (`tile.loc.gov/image-services/iiif`), **DPLA API v2**, **Internet Archive LoC mirror** (166k+ items), **Harvard `AmericanStories`** (Chronicling America OCR 1770–1964), and **official User-Agent allowlisted `www.loc.gov` access** (`ask.loc.gov/dataservices`). |
+| **Upstream Skills Bootstrapper** | [`tools/bootstrap_skills.py`](tools/bootstrap_skills.py) | Installs this kit's bundled MIT skills into `.agents/skills/` (symlinked to `.claude/skills/` so Claude, Codex, and Gemini share one toolset) and cleanly syncs upstream open-source genealogy skills from `ItIsCuthNotCup/genealogy-agent-skills` (Apache-2.0), `nachoiacovino/skills` (`paper-trail`, MIT), `sliday/genealogy-research` (MIT), and `mattprusak/autoresearch-genealogy` (MIT) with full `LICENSE`/`NOTICE` preservation. |
+| **Bundled Original Skills** | [`skills/`](skills/) | 1. [`library-of-congress-ethical-access`](skills/library-of-congress-ethical-access/SKILL.md)<br>2. [`multi-agent-genealogy-coordinator`](skills/multi-agent-genealogy-coordinator/SKILL.md)<br>3. [`archival-document-restore`](skills/archival-document-restore/SKILL.md) (non-destructive local scan cleanup & searchable PDF OCR without generative AI on handwriting/text) |
+| **Playbooks & Templates** | [`docs/`](docs/) & [`AGENTS.template.md`](AGENTS.template.md) | • [`docs/ETHICAL_ARCHIVE_PLAYBOOK.md`](docs/ETHICAL_ARCHIVE_PLAYBOOK.md) — field-tested archive tactics (US, Netherlands, Ireland/Ulster, UK), open JSON APIs, OCR quirks, and evidence rigor.<br>• [`docs/MULTI_AGENT_WORKFLOW.md`](docs/MULTI_AGENT_WORKFLOW.md) — parallel worktree isolation, Coordinator sequential merges, and cross-provider blind verification.<br>• [`docs/PRIVACY_AND_ZERO_LEAKS.md`](docs/PRIVACY_AND_ZERO_LEAKS.md) — protecting living people, secrets, and private archives.<br>• [`AGENTS.template.md`](AGENTS.template.md) — drop-in rules file for your own genealogy repo (`CLAUDE.md` can import it). |
 
+---
+
+## Core Design Principles
+
+1. **Zero Anti-Bot or License Bypasses:** Never evade Cloudflare Turnstile, CAPTCHAs, login walls, or paywalls. Never scrape FamilySearch (its general-use license prohibits bulk/automated harvesting — keep it strictly human-only via a structured *"Searches to run"* queue). Use official open data packages, public APIs, and official `User-Agent` allowlists (`ask.loc.gov/dataservices`).
+2. **Evidence Over Plausibility:** Follow the **Genealogical Proof Standard (GPS)** and Elizabeth Shown Mills' *Evidence Explained*. The original page always beats an index or search snippet. Unread search snippets are strictly capped as leads (`B-`). Negative searches and dead ends require a **verified positive control** proving the archive and filter actually work.
+3. **Cross-Provider Blind Verification:** Before locking a high-impact parent link that rests on a single faint, cursive, or historic-script scan, strip metadata and filenames (`coord.py blind-prep`) and have a model from a *different* AI provider read it cold with zero hints.
+4. **Worktree Isolation & One Shared Runtime Log:** Multiple agents work in parallel Git worktrees without editing `main` directly, sharing a single conflict-free coordination folder under `<git-common-dir>/genealogy-coord/`.
+5. **Zero Leaks & Living-Person Privacy:** Keep living relatives, interview notes, `.env` keys, personal emails, and local paths strictly out of Git. Every downloaded image is verified by magic bytes so HTML block pages never silently land in your archive.
+
+---
+
+## 5-Minute Quick Start
+
+Requires **Python 3.10+** and Git. Zero `pip install` required for the core toolkit.
+
+### 1. Clone and install skills into your project
 ```bash
-# Project-local (shared across Claude Code, Codex, Gemini/Antigravity)
-git clone https://github.com/starl3xx/loc-archive-agent-skill.git \
-  .agents/skills/library-of-congress-ethical-access
+git clone https://github.com/starl3xx/ethical-genealogy-agent-kit.git
+cd ethical-genealogy-agent-kit
 
-# Optional symlink for Claude Code if your project uses .claude/skills/
-ln -s ../../.agents/skills/library-of-congress-ethical-access \
-  .claude/skills/library-of-congress-ethical-access
+# Install bundled MIT skills into .agents/skills/ and symlink .claude/skills/
+python3 tools/bootstrap_skills.py install-local
+
+# Optional: inspect & install upstream open-source genealogy skills
+# (ItIsCuthNotCup Apache-2.0, paper-trail MIT, genealogy-research MIT, autoresearch-genealogy MIT)
+python3 tools/bootstrap_skills.py list-sources
+python3 tools/bootstrap_skills.py sync --preset starter
 ```
 
-No `pip install`, virtual environment, or external packages are required — `scripts/loc_archive_cli.py` uses only the Python 3.10+ standard library.
-
----
-
-## Setup (Optional Keys & Official LoC Allowlist)
-
-1. Copy `.env.example` to `.env` in your project root and lock its permissions:
-   ```bash
-   cp .env.example .env
-   chmod 600 .env
-   ```
-2. **Optional — Free DPLA API Key (10 seconds):**
-   ```bash
-   curl -X POST https://api.dp.la/v2/api_key/you@example.com
-   ```
-   Paste the emailed 32-character key into `.env` as `DPLA_API_KEY=...`.
-3. **Optional — Official LoC `User-Agent` Allowlist (unlocks `www.loc.gov` & Chronicling America):**
-   Follow the 2-minute form template in [`references/ethical-access-guide.md`](references/ethical-access-guide.md) at `https://ask.loc.gov/dataservices`. Once LoC approves your `User-Agent`, add `LOC_USER_AGENT="..."` to `.env`.
-4. **Verify your setup:**
-   ```bash
-   python3 scripts/loc_archive_cli.py doctor --probe
-   ```
-
----
-
-## Example Commands
-
+### 2. Configure optional keys & LoC allowlist (local `.env`, never committed)
 ```bash
-# Search 50,600 Sanborn Fire Insurance Maps directly from LoC AWS S3 Open Data
-python3 scripts/loc_archive_cli.py sanborn --state Iowa --city Dubuque --year-from 1880 --year-to 1910
-
-# List & download verified sheet JPEGs for a Sanborn volume
-python3 scripts/loc_archive_cli.py sanborn --list-sheets sanborn02552_004 --state Iowa --download-dir ./sheets --max-sheets 2
-
-# Search LC Labs Open Data Packages (books, telephone/city directories, stereographs, free-to-use)
-python3 scripts/loc_archive_cli.py labs digitized-books --query "county history" --limit 10
-python3 scripts/loc_archive_cli.py labs telephone --state "New York" --year-from 1910 --year-to 1930
-
-# Search the official LoC MARC21 SRU catalog
-python3 scripts/loc_archive_cli.py sru --title "Sanborn" --place "Iowa" --limit 10
-
-# Fetch a high-resolution image directly from LoC IIIF
-python3 scripts/loc_archive_cli.py iiif "service:sgp:sgpbatches:batch_dlc_anacostia_ver01:data:sn84025948:0023728866A:1942081001:0202" \
-  --size pct:25 --download ./sample.jpg
-
-# Search DPLA (requires DPLA_API_KEY in .env)
-python3 scripts/loc_archive_cli.py dpla --provider "Library of Congress" --query "Iowa" --limit 10
-
-# Search Internet Archive's Library of Congress mirror (166k+ digitized items)
-python3 scripts/loc_archive_cli.py ia-loc --query "city directory" --year-from 1880 --year-to 1920
-
-# Browse Harvard AmericanStories Chronicling America yearly tarballs (1770-1964)
-python3 scripts/loc_archive_cli.py american-stories --list-years --year-from 1880 --year-to 1890
-
-# Query www.loc.gov Chronicling America directly (ONLY once LOC_USER_AGENT is approved)
-python3 scripts/loc_archive_cli.py chronam --query "Dubuque" --state Iowa --date-from 1880 --date-to 1890
+cp .env.example .env
+chmod 600 .env
 ```
+- **Free DPLA API key (10 seconds):** `curl -X POST https://api.dp.la/v2/api_key/you@example.com` → add `DPLA_API_KEY=...` to `.env`.
+- **Official Library of Congress `www.loc.gov` allowlist (2 minutes):** Follow [`skills/library-of-congress-ethical-access/references/ethical-access-guide.md`](skills/library-of-congress-ethical-access/references/ethical-access-guide.md) to submit a request at `https://ask.loc.gov/dataservices` → once approved, add `LOC_USER_AGENT="..."` to `.env`.
 
----
-
-## Running Tests
-
+### 3. Verify everything works
 ```bash
+# Run offline test suite (including automated zero-leak & hygiene audit)
 python3 -m unittest discover -s tests -v
+
+# Check coordination board & live zero-Cloudflare Library of Congress endpoints
+python3 tools/coord.py status
+python3 tools/loc_bridge.py doctor --probe
 ```
 
-All tests run 100% offline with mocked HTTP responses.
+### 4. Start researching cleanly
+```bash
+# Claim a line in a dedicated worktree & reserve collision-free source IDs
+python3 tools/coord.py claim "1880 Dubuque County Census" --people 14,15 --who agent-a
+python3 tools/coord.py reserve US 5 --note "1880 federal census scans"
 
-## Ethical Guardrails Built Into the CLI
+# Search 50,600 Sanborn Fire Insurance Maps directly from LoC AWS Open Data S3
+python3 tools/loc_bridge.py sanborn --state Iowa --city Dubuque --year-from 1880 --year-to 1910
 
-- **No anti-bot bypasses:** Never uses browser evasion, TLS fingerprinting workarounds, CAPTCHA solvers, or cookie replay.
-- **Hard `www.loc.gov` gate:** Refuses direct `www.loc.gov` calls unless `LOC_USER_AGENT` is explicitly configured.
-- **Per-host pacing & 1-hour circuit breaker:** Persists request timestamps and breaker cooldowns in `.cache/loc-archive/rate_state.json` (shared across Git worktrees).
-- **Secret redaction & image validation:** Masks API keys and contact emails in diagnostic output, and validates image magic bytes before saving downloads.
+# Log every search (with a positive control if negative) and every page actually read
+python3 tools/coord.py log search "1880 US Census" "Dubuque, IA" "Smith" --result found --note "Sheet 12A"
+python3 tools/coord.py log read "1880 US Census Dubuque" "12A" "Household 84: John Smith age 42, carpenter"
 
-## License
+# Run pre-merge safety & leak checks before handing off your branch
+python3 tools/coord.py check
+```
 
-MIT License — see [`LICENSE`](LICENSE). Archival materials remain subject to their respective Library of Congress / partner rights statements.
+---
+
+## Using This Kit Inside Your Own Family Archive Repo
+
+1. Copy [`AGENTS.template.md`](AGENTS.template.md) into your family repository as `AGENTS.md` (and import it from `CLAUDE.md` via `@AGENTS.md` so Claude, Codex, and Gemini share one set of rules).
+2. Copy `tools/coord.py`, `tools/loc_bridge.py`, `tools/bootstrap_skills.py`, and `skills/` into your repository (or keep this repo cloned alongside it).
+3. Run `python3 tools/bootstrap_skills.py install-local` and `python3 tools/bootstrap_skills.py sync` to wire `.agents/skills/` and `.claude/skills/`.
+
+---
+
+## Credits, Citations & Licenses
+
+This kit is licensed under the **MIT License** ([`LICENSE`](LICENSE)). Upstream skills fetched by `tools/bootstrap_skills.py` retain their original licenses (**Apache-2.0** or **MIT**) and `NOTICE` files verbatim.
+
+See [`CITATIONS.md`](CITATIONS.md) for full academic, community, open-source, and archival citations.
