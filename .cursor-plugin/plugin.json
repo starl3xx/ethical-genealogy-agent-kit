@@ -1,7 +1,7 @@
 {
   "name": "ethical-genealogy-agent-kit",
   "displayName": "Ethical Genealogy Agent Kit",
-  "version": "1.0.19",
+  "version": "1.0.20",
   "description": "Coordinate multi-agent family-history research with ethical archive access, handwriting review, and living-person privacy guards.",
   "author": {
     "name": "starl3xx"
