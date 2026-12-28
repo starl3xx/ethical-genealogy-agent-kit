@@ -103,6 +103,33 @@ class SiteTests(unittest.TestCase):
                 self.assertEqual(dict(got["fields"]).get("County", ""), county)
         self.assertTrue(any("is a town" in tip for _, _, tip in self.built("illinois-marriages", surname="Todd", place="Springfield, Illinois")["left_out"]))
 
+    def test_find_a_grave_takes_a_year_and_a_few_around_it(self):
+        def year(a: str, b: str, **more: str) -> dict:
+            got = asked(self.built("findagrave", surname="Lincoln", **{"from": a, "to": b}, **more)["url"])
+            return {k: v for k, v in got.items() if "year" in k}
+
+        self.assertEqual(year("1818", "1818"), {"deathyear": "1818"})
+        self.assertEqual(year("1815", "1821"), {"deathyear": "1818", "deathyearfilter": "3"})
+        self.assertEqual(year("1810", "1819", event="birth"), {"birthyear": "1814", "birthyearfilter": "5"})
+        self.assertEqual(year("1700", "1800"), {}, "too wide for the site")
+        self.assertEqual(year("1842", "1842", event="marriage"), {})
+        one = self.built("findagrave", surname="Lincoln", **{"from": "1818"})
+        self.assertIn("deathyearfilter=5", one["more"][0]["url"])
+        self.assertEqual((one["left_out"], self.built("findagrave", surname="Lincoln", **{"from": "1815", "to": "1821"})["left_out"]), ([], []))
+        self.assertIn("1809 to 1819", str(self.built("findagrave", surname="Lincoln", event="birth", **{"from": "1810", "to": "1819"})["left_out"]))
+
+    def test_passenger_lists(self):
+        got = self.built("castle-garden", given="Jan", surname="De Vries", also="Fries", place="Leiden, Netherlands", **{"from": "1857"})
+        self.assertEqual(got["url"], "https://www.castlegarden.org/search?country=NETHERLAND&year_from=1857&year_to=1857&sort=date")
+        self.assertEqual((got["line"], [m["line"] for m in got["more"]]), ("De Vries", ["Fries", "DeVries", "Vries"]))
+        self.assertEqual({name for name, _, _ in got["left_out"]}, {"first name", "place"})
+        norway = self.built("castle-garden", surname="Solheim", place="Norway", **{"from": "1867"})
+        self.assertNotIn("country", asked(norway["url"]), "we do not know the site's word for Norway")
+        self.assertIn("Choose the country", str(norway["left_out"]))
+        self.assertTrue(self.built("castle-garden", surname="Solheim", **{"from": "1905"})["doubts"])
+        self.assertIn("AI companies", sites.why_human("castle-garden"))
+        self.assertEqual([m["fields"] for m in self.built("ellis-island", surname="van der Berg")["more"]], [[["Last name", "vanderBerg"]], [["Last name", "Berg"]]])
+
     def test_newspaper_links(self):
         got = asked(self.built("newspapers", given="Mary", surname="Lincoln", **{"from": "1882-07", "to": "1882-07"})["url"])
         self.assertEqual(got, {"keyword": '"Mary Lincoln"', "date-start": "1882-07-01", "date-end": "1882-07-31"})
