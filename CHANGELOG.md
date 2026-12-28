@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.16 — 2026-12-28
+
+- Playbook: one generation at a time, what makes two records the same person, three forms of a name, and a section on the registers of Galicia. Ideas from a public thread by Margarita Geleta (@geletavc).
+- New: [`docs/NARRATIVE_HISTORY.md`](docs/NARRATIVE_HISTORY.md), how to write a family story. Test each link first, invent nothing, and mark each inference. The order of work comes from a public prompt by Greg Baumann (@glbaumann).
+- The agent rules, the plugin rules and the main skill have the same habits.
+
 ## 1.0.15 — 2026-12-28
 
 - The Library of Congress closed its web form for API requests for now (“This form is temporarily unavailable”, 28 December 2026). The README, the playbook, the skill, the setup page and the error messages now say: send one email, wait, and use the channels that need no permit. No agent should reload the form, repeat the email, or probe www.loc.gov.

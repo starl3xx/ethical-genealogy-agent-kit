@@ -13,7 +13,11 @@ from pathlib import Path
 
 import desk
 import handwriting_queue as handwriting
-import setup
+
+try:
+    import setup
+except ImportError:  # a copy of the desk without the setup page
+    setup = None  # type: ignore[assignment]
 
 PICTURES = Path(__file__).resolve().parents[1] / "docs" / "assets" / "desk-demo"
 
@@ -89,7 +93,8 @@ def fill() -> None:
             })
     for uid, *_, branch, priority, _ in WORDS:
         desk.label(uid, branch, priority)
-    prepare_setup()
+    if setup:
+        prepare_setup()
 
 
 def prepare_setup() -> None:
