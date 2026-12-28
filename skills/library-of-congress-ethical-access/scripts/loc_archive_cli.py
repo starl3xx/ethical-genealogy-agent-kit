@@ -1074,6 +1074,31 @@ def cmd_ia_loc(args: argparse.Namespace, client: PoliteHttpClient) -> dict[str, 
 # ---------------------------------------------------------------------------
 # 8. Harvard AmericanStories on Hugging Face (Chronicling America 1770-1964)
 # ---------------------------------------------------------------------------
+def american_stories_page_meta(page: dict[str, Any], member_name: str) -> dict[str, Any]:
+    """Page metadata from an AmericanStories scan file.
+
+    `lccn` is an object (title, lccn, state), the date sits under `edition`,
+    and `page_number` is often "na" (the filename then carries `_p<N>_`).
+    """
+    info = page.get("lccn")
+    if not isinstance(info, dict):
+        info = {"lccn": info}
+    edition = page.get("edition")
+    if not isinstance(edition, dict):
+        edition = {"edition": edition}
+    page_no = page.get("page_number")
+    if page_no in (None, "", "na"):
+        m = re.search(r"_p(\d+)_", member_name)
+        page_no = int(m.group(1)) if m else None
+    return {
+        "date": edition.get("date") or page.get("date"),
+        "newspaper": str(page.get("newspaper_name") or info.get("title") or info.get("lccn") or ""),
+        "lccn": info.get("lccn"),
+        "page": page_no,
+        "edition": edition.get("edition"),
+    }
+
+
 def cmd_american_stories(
     args: argparse.Namespace, client: PoliteHttpClient, config: dict[str, str]
 ) -> dict[str, Any]:
@@ -1144,21 +1169,18 @@ def cmd_american_stories(
                 page = json.loads(fobj.read().decode("utf-8", errors="replace"))
             except Exception:
                 continue
-            newspaper = str(page.get("newspaper_name") or page.get("lccn") or "")
-            if paper_q and paper_q not in newspaper.lower():
+            meta = american_stories_page_meta(page, member.name)
+            if paper_q and paper_q not in f'{meta["newspaper"]} {meta["lccn"]}'.lower():
                 continue
-            for art in page.get("full_articles", []) or []:
+            # The dataset's key is "full articles" (with a space).
+            for art in page.get("full articles", []) or []:
                 headline = str(art.get("headline") or "")
                 body_txt = str(art.get("article") or "")
                 combined = (headline + " " + body_txt).lower()
                 if all(tok in combined for tok in tokens):
                     hits.append(
                         {
-                            "date": page.get("date"),
-                            "newspaper": newspaper,
-                            "lccn": page.get("lccn"),
-                            "page": page.get("page_number"),
-                            "edition": page.get("edition"),
+                            **meta,
                             "headline": headline[:180],
                             "snippet": body_txt[:400],
                             "article_id": art.get("article_id"),
