@@ -1,0 +1,17 @@
+{
+  "title": "Springfield, Illinois, drawn from nature by A. Ruger",
+  "year": "1867",
+  "credit": "Chicago Lithographing Company. Library of Congress, Geography and Map Division",
+  "url": "https://hdl.loc.gov/loc.gmd/g4104s.pm001880",
+  "image": "springfield-1867.webp",
+  "size": [10210, 5370],
+  "sources": {
+    "farewell": {"title": "Farewell Address, National Park Service", "url": "https://www.nps.gov/liho/learn/historyculture/farewell.htm"},
+    "springfield": {"title": "Inaugural Journey: Springfield, National Park Service", "url": "https://www.nps.gov/liho/springfield-inaugural-journey.htm"}
+  },
+  "stops": [
+    {"name": "The Lincoln home", "at": [4525, 2550], "when": "Until 8 February 1861", "status": "confirmed", "source": "farewell", "note": "Number 29 on the picture. The family moved out of the house at Eighth and Jackson Streets."},
+    {"name": "Chenery House hotel", "at": [5230, 1605], "when": "8–11 February 1861", "status": "confirmed", "trip": "recorded", "source": "farewell", "note": "Number 32 on the picture. The family stayed here for the last days."},
+    {"name": "Great Western Depot", "at": [5690, 2840], "when": "11 February 1861", "status": "confirmed", "trip": "recorded", "source": "springfield", "note": "Number 14 on the picture. He spoke to the crowd and left just before 8:00 in the morning."}
+  ]
+}

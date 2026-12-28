@@ -56,7 +56,7 @@ SHAPES = {
     "evidence": r"record|reported|family|lead", "status": r"confirmed|inferred|tentative|probable",
 }
 DATA_FILES = {
-    "package.json", "fan/schema.json", "medallions/schema.json", "maps/schema.json", "routes/schema.json", "overlays/schema.json",
+    "package.json", "fan/schema.json", "medallions/schema.json", "maps/schema.json", "routes/schema.json", "overlays/schema.json", "scans/schema.json",
     "sample/family.json", "sample/places.json", "sample/lincoln.json",
 }
 # Made by ui/maps/build_geography.py from Natural Earth. After a rebuild, put the new hash here.
@@ -75,6 +75,15 @@ SHEETS = {
     "overlays/sheets/illinois-1851.json": "fc04c798808190e157db6d2d4144379d626b97b81d3cae8856262202d1981a37",
     "overlays/sheets/illinois-1851.points.json": "9b51b40a8ab9fd1417001ed612d79fce124bb64b7cdba8f54ac17f3f89688619",
     "overlays/sheets/illinois-1851.webp": "7677542de6191ca20475b4b69844523e3c3bf157a06dcd15014eca069192370f",
+}
+# Springfield, Illinois: two pictures from the Library of Congress, one from the U.S. Geological Survey, and Lincoln's last days there.
+SCANS = {
+    "scans/pictures/springfield-1867.json": "0cd9f4e9a799087a5277c3492d897c2bec936c938d8f4302063e17aecc246ffb",
+    "scans/pictures/springfield-1867.webp": "1652ebc55be9760af31e09a94e5b7dcb955e3f450e4d96f5a4504fe2a11a3431",
+    "scans/pictures/springfield-1890.points.json": "0b92aea32426892f990f25189d4facb11a709e8d3daa7fa7f6bd095e5cc872e1",
+    "scans/pictures/springfield-1890.webp": "607d95b78006b96e4f68f7d7d21c53143c118fafee2b049fce46f1f025fb0d36",
+    "scans/pictures/springfield-2019.webp": "08cef3836eb4c94b8df5eec7bae7bc75fc2deb9b341196704685bf18e3cceff8",
+    "scans/pictures/springfield-blocks.json": "5a2703b2a5c4fa372f17f97829528a0e9e1ad64c599a896585541c472012651b",
 }
 CODE = {".js", ".css", ".html", ".md", ".py", ".pyc"}
 
@@ -100,7 +109,7 @@ def faults(value, schema, where="$", base=None):
     base = base or UI / "fan/schema.json"
     if "$ref" in schema:
         file, _, pointer = schema["$ref"].partition("#")
-        base = (base.parent / file).resolve()
+        base = (base.parent / file).resolve() if file else base
         schema = json.loads(base.read_text(encoding="utf-8"))
         for step in pointer.strip("/").split("/"):
             schema = schema[step]
@@ -133,8 +142,8 @@ class UiHygieneTests(unittest.TestCase):
 
     def test_every_data_file_and_picture_is_on_the_list(self):
         found = {p.relative_to(UI).as_posix() for p in UI.rglob("*") if p.is_file() and p.suffix not in CODE and p.name != ".DS_Store"}
-        self.assertEqual(found, DATA_FILES | GEOGRAPHY.keys() | SHEETS.keys())
-        for name, digest in {**GEOGRAPHY, **SHEETS}.items():
+        self.assertEqual(found, DATA_FILES | GEOGRAPHY.keys() | SHEETS.keys() | SCANS.keys())
+        for name, digest in {**GEOGRAPHY, **SHEETS, **SCANS}.items():
             self.assertEqual(hashlib.sha256((UI / name).read_bytes()).hexdigest(), digest, name)
 
     def test_sample_family_holds_only_listed_names_and_places(self):
@@ -181,6 +190,19 @@ class UiHygieneTests(unittest.TestCase):
                 self.assertIn("Library of Congress", sheet["credit"])
                 self.assertLess(int(sheet["year"]), 1900)
                 self.assertIn(f"overlays/sheets/{sheet['image']}", SHEETS)
+
+    def test_scans_follow_the_schema_and_name_who_keeps_them(self):
+        for name in ("springfield-1867", "springfield-blocks"):
+            scan = read(f"scans/pictures/{name}.json")
+            self.assertEqual(faults(scan, read("scans/schema.json"), base=UI / "scans/schema.json"), [])
+            self.assertIn("Library of Congress", scan["credit"])
+            for picture in filter(None, (scan, scan.get("other"))):
+                self.assertRegex(picture["url"], r"^https://((hdl|www)\.loc\.gov|imagery\.nationalmap\.gov)/")
+                self.assertIn(f"scans/pictures/{picture['image']}", SCANS)
+            for spot in scan.get("places", []) + scan.get("stops", []):
+                self.assertTrue(all(0 < at < side for at, side in zip(spot["at"], scan["size"])), spot["name"])
+            for source in scan.get("sources", {}).values():
+                self.assertRegex(source["url"], r"^https://www\.nps\.gov/")
 
     def test_geography_script_keeps_each_border_once(self):
         spec = importlib.util.spec_from_file_location("build_geography", UI / "maps/build_geography.py")

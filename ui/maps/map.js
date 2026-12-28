@@ -7,7 +7,7 @@ import { boxOf, fitBox, toY } from './projection.js';
 const TONES = ['sea', 'land', 'coast', 'border', 'ink', 'soft', 'faint', 'paper', 'card', 'accent', 'ship'];
 /* Countries appear by size, and leave when the reader is close enough to see only one. */
 const COUNTRY_FROM = [0, 0, 1, 3, 6, 10, 16, 24, 30], COUNTRY_TO = 70, STATES = [13, 150], COUNTIES = 60, COUNTY_NAMES = 190;
-const CLOSEST = 900; // pixels for each degree: the scale of a click on merged pins
+const CLOSEST = 900, LARGEST = 2600; // pixels for each degree: the scale of a click on merged pins, and the end of the zoom
 
 /** Lines of whole numbers (see build_geography.py) → { points, box } with projected degrees. */
 function unpack(line, scale) {
@@ -34,9 +34,10 @@ export class PlaceMap {
    * root: an empty element with a height. world: the content of world.json.
    * counties: { index, load(code) } for the county lines of a state, or nothing. See counties/index.json.
    * still: true for a small picture without gestures or buttons. onPick(place): a click on a place.
+   * area: a box [west, south, east, north] that the reader cannot leave. Without it, the whole world is open.
    */
-  constructor(root, { world, counties = null, still = false, label = 'Map', onPick = () => {} }) {
-    Object.assign(this, { root, world, counties, still, onPick, ends: [-180, 180], places: [], layers: [], pins: new Map(), widths: new Map(), loaded: new Map() });
+  constructor(root, { world, counties = null, still = false, label = 'Map', onPick = () => {}, area = null }) {
+    Object.assign(this, { root, world, counties, still, onPick, area, closest: LARGEST, ends: [-180, 180], places: [], layers: [], pins: new Map(), widths: new Map(), loaded: new Map() });
     root.classList.add('kit-map');
     root.innerHTML = '<canvas aria-hidden="true"></canvas><div class="kit-map-pins"></div>'
       + (still ? '' : '<div class="kit-map-tools" data-still role="group" aria-label="Zoom"><button type="button" data-do="in" aria-label="Zoom in">+</button><button type="button" data-do="out" aria-label="Zoom out">−</button><button type="button" data-do="all" aria-label="Show everything">◱</button></div>');
@@ -51,8 +52,8 @@ export class PlaceMap {
     const signal = this.stop.signal;
     this.pan = new PanZoom(root, {
       still, draw: () => this.later(), size: () => this.size,
-      range: () => [Math.max(this.size[0] / (this.ends[1] - this.ends[0]), this.size[1] / 300), 2600],
-      limits: () => ({ l: this.ends[0], r: this.ends[1], t: toY(83.5), b: toY(-66) })
+      range: () => [area ? fitBox(area, this.size, { pad: 0 }).k : Math.max(this.size[0] / (this.ends[1] - this.ends[0]), this.size[1] / 300), this.closest],
+      limits: () => area ? { l: area[0], r: area[2], t: toY(area[3]), b: toY(area[1]) } : { l: this.ends[0], r: this.ends[1], t: toY(83.5), b: toY(-66) }
     });
     if (!still) root.tabIndex = 0;
     if (!still) root.addEventListener('click', e => {
@@ -67,7 +68,7 @@ export class PlaceMap {
     this.theme = new MutationObserver(recolor);
     this.theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
     this.size = [root.clientWidth || 600, root.clientHeight || 400];
-    this.home = [-170, -56, 180, 75];
+    this.home = area ?? [-170, -56, 180, 75];
     this.fit(this.home, { ms: 0 });
     this.resize();
   }
@@ -105,8 +106,8 @@ export class PlaceMap {
   select(id) { this.picked = id == null ? null : String(id); this.later(); }
   press(id) {
     const ids = [id, ...this.found?.get(id)?.with ?? []], group = this.places.filter(p => ids.includes(p.id));
-    const [west, south, east, north] = boxOf(group, 0), wide = Math.max(east - west, toY(south) - toY(north));
-    if (this.pan.view.k < CLOSEST * .95 && wide * CLOSEST > 24) this.fit(boxOf(group, .02), { pad: 110, most: CLOSEST });
+    const [west, south, east, north] = boxOf(group, 0), wide = Math.max(east - west, toY(south) - toY(north)), most = Math.min(CLOSEST, this.closest);
+    if (this.pan.view.k < most * .95 && wide * most > 24) this.fit(boxOf(group, .02), { pad: 110, most });
     else { // no zoom can part them, so each click opens the next one
       const last = group.findIndex(p => p.id === this.picked);
       this.onPick(last < 0 ? group.find(p => p.id === id) : group[(last + 1) % group.length]);

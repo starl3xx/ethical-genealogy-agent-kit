@@ -1,0 +1,19 @@
+{
+  "title": "Fire insurance map of Springfield, Illinois, sheet 11",
+  "year": "1890",
+  "credit": "Sanborn-Perris Map Company, New York. Library of Congress, Geography and Map Division",
+  "url": "https://www.loc.gov/item/sanborn02163_002/",
+  "image": "springfield-1890.webp",
+  "size": [2000, 1628],
+  "other": {
+    "title": "Aerial picture of the same blocks",
+    "year": "2019",
+    "credit": "National Agriculture Imagery Program, U.S. Department of Agriculture, from The National Map of the U.S. Geological Survey",
+    "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer",
+    "image": "springfield-2019.webp"
+  },
+  "places": [
+    {"id": "home", "name": "The Lincoln home", "at": [130, 508], "status": "confirmed"},
+    {"id": "railroad", "name": "Railroad on Tenth Street", "at": [1246, 640], "status": "confirmed"}
+  ]
+}

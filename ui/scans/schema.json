@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A scan with places on it, or two pictures of the same rectangle",
+  "$ref": "#/$defs/file",
+  "$defs": {
+    "pixel": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number", "minimum": 0}},
+    "status": {"enum": ["confirmed", "approximate"], "description": "How well the spot is known. Only confirmed gets a solid pin."},
+    "picture": {
+      "type": "object",
+      "required": ["title", "year", "credit", "image"],
+      "properties": {
+        "title": {"type": "string"},
+        "year": {"type": "string"},
+        "credit": {"type": "string", "description": "Who made the picture and who keeps it"},
+        "url": {"type": "string", "pattern": "^https?://"},
+        "image": {"type": "string", "description": "The picture, beside this file"}
+      }
+    },
+    "file": {
+      "type": "object",
+      "required": ["title", "year", "credit", "image", "size"],
+      "properties": {
+        "title": {"type": "string"},
+        "year": {"type": "string"},
+        "credit": {"type": "string", "description": "Who made the picture and who keeps it"},
+        "url": {"type": "string", "pattern": "^https?://"},
+        "image": {"type": "string", "description": "The picture, beside this file"},
+        "size": {"$ref": "#/$defs/pixel", "description": "Width and height of the scan on which the pixels were counted. The picture may be a smaller copy."},
+        "other": {"$ref": "#/$defs/picture"},
+        "places": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "name", "at", "status"],
+            "properties": {
+              "id": {"type": "string"}, "name": {"type": "string"}, "detail": {"type": "string"}, "mark": {"type": "string"},
+              "at": {"$ref": "#/$defs/pixel"}, "status": {"$ref": "#/$defs/status"}
+            }
+          }
+        },
+        "sources": {
+          "type": "object",
+          "additionalProperties": {"type": "object", "required": ["title"], "properties": {"title": {"type": "string"}, "url": {"type": "string", "pattern": "^https?://"}}}
+        },
+        "stops": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "at", "status", "when"],
+            "properties": {
+              "name": {"type": "string"}, "at": {"$ref": "#/$defs/pixel"}, "when": {"type": "string"}, "status": {"$ref": "#/$defs/status"},
+              "trip": {"enum": ["recorded", "reconstructed"], "description": "The trip that arrives at this stop. Only recorded gets a solid line."},
+              "via": {"type": "array", "items": {"$ref": "#/$defs/pixel"}, "description": "Pixels of a known path. Without them, the line is a curve."},
+              "source": {"type": "string", "description": "The id of a source"}, "note": {"type": "string"}
+            }
+          }
+        }
+      }
+    }
+  }
+}

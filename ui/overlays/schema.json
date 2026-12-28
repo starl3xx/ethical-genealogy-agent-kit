@@ -13,7 +13,7 @@
     "bounds": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"type": "number"}, "description": "west, south, east, north"},
     "error": {
       "type": "object",
-      "description": "How far towns are from their real place. Each town was measured with a fit that did not know it.",
+      "description": "How far places are from their real spot, in kilometers. Each place was measured with a fit that did not know it.",
       "properties": {"typicalKm": {"type": "number"}, "largestKm": {"type": "number"}, "towns": {"type": "integer"}}
     }
   }

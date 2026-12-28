@@ -45,11 +45,12 @@ export class Sheet {
   remove() { this.map.removeLayer(this); }
 }
 
+const far = km => km < 1 ? `${Math.round(km * 1000)} m` : `${esc(km)} km`;
 /** Who made the sheet, where it is kept, and how far off it can be. */
 export function sheetCredit(sheet) {
   const title = esc(`${sheet.title}, ${sheet.year}`), { typicalKm, largestKm } = sheet.error ?? {};
   return `${webPage(sheet.url) ? `<a href="${esc(sheet.url)}">${title}</a>` : title}. ${esc(sheet.credit)}.`
-    + (typicalKm != null ? ` A town on this sheet is typically ${esc(typicalKm)} km from its real place, and at most ${esc(largestKm)} km in our check.` : '');
+    + (typicalKm != null ? ` A place on this sheet is typically ${far(typicalKm)} from its real spot, and at most ${far(largestKm)} in our check.` : '');
 }
 
 /**

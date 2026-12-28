@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scans</title>
+<link rel="stylesheet" href="../core/theme.css">
+<link rel="stylesheet" href="../core/wipe.css">
+<link rel="stylesheet" href="../maps/map.css">
+<link rel="stylesheet" href="../routes/routes.css">
+<link rel="stylesheet" href="scan.css">
+<link rel="stylesheet" href="../sample/demo.css">
+<style>
+  .frame { border: 1px solid var(--kit-line); border-radius: 14px; }
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 16px; }
+  #town { min-height: 392px; }
+  #blocks { aspect-ratio: 2000 / 1628; }
+  @media (max-width: 760px) { .split { grid-template-columns: minmax(0, 1fr); } #town { min-height: 230px; } }
+</style>
+<main>
+  <h1>Scans</h1>
+  <p>Some pictures cannot lie on a map, but they can still show where things happened. Here are Abraham Lincoln’s last days in Springfield, on a drawing of the town from 1867.</p>
+  <div class="split"><div id="town" class="frame"></div><div class="panel" id="stops"></div></div>
+  <p class="soft" id="town-credit" style="margin-top:12px"></p>
+  <h2>Then and now</h2>
+  <p>The blocks around the same house, on a fire insurance map of 1890 and from the air. Move the line. The house still stands, and the railroad still runs along Tenth Street.</p>
+  <div id="blocks" class="frame"></div>
+  <p class="soft" id="blocks-credit" style="margin-top:12px"></p>
+</main>
+<script type="module" src="../sample/demo.js"></script>
+<script type="module">
+  import { load } from '../core/dom.js';
+  import { Journey, itinerary } from '../routes/routes.js';
+  import { Scan, scanCredit } from './scan.js';
+  const $ = id => document.getElementById(id), file = image => `pictures/${image}`;
+  const [town, blocks] = await Promise.all(['springfield-1867', 'springfield-blocks'].map(name => load(`pictures/${name}.json`)));
+
+  const view = new Scan($('town'), { picture: { address: file(town.image) }, size: town.size, label: `${town.title}, ${town.year}` });
+  $('stops').innerHTML = itinerary(town, town.sources);
+  const journey = new Journey(view, { stops: view.spots(town.stops) }, { most: 380, onStop: i => $('stops').querySelectorAll('[data-stop]').forEach(b => +b.dataset.stop === i ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current')) });
+  journey.go(null);
+  $('stops').addEventListener('click', e => { const b = e.target.closest('[data-stop]'); if (b) journey.go(+b.dataset.stop); });
+  $('town-credit').innerHTML = `${scanCredit(town)} The line shows the order, not the streets.`;
+
+  const { other } = blocks;
+  const both = new Scan($('blocks'), { picture: { address: file(blocks.image), name: blocks.year }, other: { address: file(other.image), name: other.year }, size: blocks.size, label: `${blocks.title}, in ${blocks.year} and in ${other.year}` });
+  both.setPlaces(both.spots(blocks.places));
+  $('blocks-credit').innerHTML = `${scanCredit(blocks)} ${scanCredit(other)}`;
+  await Promise.all([view.ready, both.ready]);
+  document.documentElement.dataset.ready = '';
+</script>

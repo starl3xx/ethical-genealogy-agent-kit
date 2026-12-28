@@ -1,0 +1,3 @@
+/* Needs maps/map.css. The ground around the picture is the card, and each name has its own ground. */
+.kit-scan { --kit-sea: var(--kit-card); }
+.kit-scan .kit-pin > span { padding: 0 5px; border-radius: 5px; background: var(--kit-card); text-shadow: none; }

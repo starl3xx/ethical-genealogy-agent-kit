@@ -97,6 +97,15 @@ class Fit:
         return pixels / scale * KM * math.cos(point["lat"] * RAD)
 
 
+def far(km):
+    return f"{km * 1000:.0f} m" if km < 1 else f"{km:.1f} km"
+
+
+def tidy(km):
+    """Kilometers for the page: 5.3 for a map of a state, 0.004 for a map of a few streets."""
+    return round(km, 1 if km >= 1 else 3)
+
+
 def middle(values):
     values = sorted(values)
     half = len(values) // 2
@@ -206,11 +215,13 @@ def main(argv=None):
         print(f"Cannot use {Path(args.points).name}: {error}", file=sys.stderr)
         return 1
     typical, worst = middle(unseen), max(unseen)
-    print(f"{sheet['title']}: {len(points)} towns, degree {degree} (typical error by degree: {', '.join(f'{d}: {e:.1f} km' for d, e in tried.items())})")
+    print(f"{sheet['title']}: {len(points)} towns, degree {degree} (typical error by degree: {', '.join(f'{d}: {far(e)}' for d, e in tried.items())})")
+    west, south, east, north = sheet["bounds"]
+    small = (east - west) * KM * math.cos((south + north) / 2 * RAD) * .002  # nothing to look at below this
     for error, point in sorted(zip(unseen, points), key=lambda pair: -pair[0]):
-        mark = "  <- look at this town again" if error > max(3 * typical, 1) else ""
-        print(f"  {error:6.1f} km  {point['name']}{mark}")
-    print(f"Typical error {typical:.1f} km, largest {worst:.1f} km. Each town was measured with a fit that did not know it.")
+        mark = "  <- look at this town again" if error > max(3 * typical, small) else ""
+        print(f"  {far(error):>8}  {point['name']}{mark}")
+    print(f"Typical error {far(typical)}, largest {far(worst)}. Each town was measured with a fit that did not know it.")
     if args.check or not args.scan:
         return 0
     folder = Path(args.out) if args.out else Path(args.points).parent
@@ -228,7 +239,7 @@ def main(argv=None):
         print(f"Cannot make the picture: {error}", file=sys.stderr)
         return 1
     data = {key: sheet[key] for key in ("id", "title", "year", "credit", "url") if key in sheet}
-    data |= {"image": picture.name, "bounds": sheet["bounds"], "error": {"typicalKm": round(typical, 1), "largestKm": round(worst, 1), "towns": len(points)}}
+    data |= {"image": picture.name, "bounds": sheet["bounds"], "error": {"typicalKm": tidy(typical), "largestKm": tidy(worst), "towns": len(points)}}
     about.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote {picture.name} ({size[0]} x {size[1]}, {picture.stat().st_size // 1024} KB) and {about.name}")
     return 0

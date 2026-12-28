@@ -1,5 +1,11 @@
 # Changelog
 
+## UI engine, part 4 — 2026-12-28
+
+- `ui/scans/`: any scan as a map. Pins and journeys work on a picture that has no straight degrees, such as a drawing of a town. A line compares two pictures of the same place. The examples show Springfield, Illinois: a view of 1867 with Lincoln's last days there, and a fire insurance map of 1890 beside an aerial picture of 2019.
+- `georeference.py` now also works for a map of a few streets, and tells the error in meters.
+- `PlaceMap` takes an `area` that the reader cannot leave.
+
 ## 1.0.6 — 2026-12-28
 
 - Claude Code can now install the kit as a plugin, with one line: `/plugin install ethical-genealogy-agent-kit --marketplace starl3xx/ethical-genealogy-agent-kit`. The version check and the version bump cover the new files in `.claude-plugin/`.
