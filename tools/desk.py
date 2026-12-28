@@ -142,7 +142,9 @@ def find(data: dict[str, Any], item_id: str) -> dict[str, Any]:
 
 
 def same_search(a: dict[str, Any], b: dict[str, Any]) -> bool:
-    return [a[k] for k in ("url", "line", "fields")] == [b[k] for k in ("url", "line", "fields")]
+    """The same link is not enough: two searches can differ in the years that the person sets by hand."""
+    one, two = (json.dumps([x[k] for k in ("url", "line", "fields", "left_out", "more")]).lower() for x in (a, b))
+    return one == two
 
 
 def ask(site: str, facts: dict[str, Any], *, title: str = "", why: str = "", save: str = "", branch: str = "",
@@ -278,7 +280,7 @@ def reply(item_id: str, text: str, who: str, ask_again: bool = False) -> None:
                 with handwriting.queue_lock(write=True) as words:
                     next(i for i in words if i["id"] == item["id"])["status"] = "open"
                 item.pop("closed", None)
-            else:
+            elif item["kind"] == "search":
                 item["status"] = "open"
             item.pop("taken", None)
         add_line(item, who, "agent", text)
@@ -290,6 +292,7 @@ def take(item_id: str, who: str) -> None:
         if item.get("status") == "open":
             raise DeskError(f"{item_id} has no answer yet.")
         item["taken"] = {"who": who, "at": now_iso()}
+        item["question"] = False  # so that no other agent starts with it; a new message sets it again
         add_line(item, who, "agent", "Is working with this answer.", "taken")
 
 
@@ -393,7 +396,8 @@ def matching(needles: list[str]) -> list[str]:
     """One line for each search on the desk that holds all the words, for `coord.py log seen`."""
     out = []
     for i in view()["items"]:
-        if i["kind"] == "search" and all(n in json.dumps(i, ensure_ascii=False).lower() for n in needles):
+        words = json.dumps([i.get(k) for k in ("id", "title", "why", "branch", "search", "answer", "thread")], ensure_ascii=False).lower()
+        if i["kind"] == "search" and all(n in words or n in desk_sites.SITES[i["site"]]["name"].lower() for n in needles):
             said = i.get("answer")
             out.append(f"[{i['id']}] {desk_sites.SITES[i['site']]['name']} | {i['title']} -> "
                        + (f"{SEARCH_VERDICTS[said['verdict']]}: {said['note'] or said['control']}" if said else "waits for the person"))
@@ -432,7 +436,9 @@ CSP = ("default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline
 
 
 def page_data(live: bool) -> dict[str, Any]:
-    return {**view(), "live": live, "sites": [desk_sites.describe(k) for k in desk_sites.SITES],
+    # The browser keeps drafts and answers for this board, or for this copy, and mixes them with no other.
+    board_id = hashlib.sha256(desk_key().encode()).hexdigest()[:10] if live else "copy-" + secrets.token_hex(5)
+    return {**view(), "live": live, "board": board_id, "sites": [desk_sites.describe(k) for k in desk_sites.SITES],
             "facts": desk_sites.FIELDS, "made": now_iso()}
 
 
@@ -459,14 +465,19 @@ def export(out: Path) -> int:
 
 
 def bring_in(payload: Any) -> tuple[int, list[str]]:
-    """The answers from an exported page. Each one passes the same checks as an answer from the live page."""
+    """The answers from an exported page. Each one passes the same checks as an answer from the live page.
+    Each row has a key of its own, so the same text can come in twice without harm."""
     rows = payload.get("desk_answers") if isinstance(payload, dict) else None
     if not isinstance(rows, list):
         raise DeskError("This is not a file with answers from the desk.")
     done, refused = 0, []
+    with board() as data:
+        earlier = set(data.get("imported", []))
     for row in rows[:500]:
         try:
-            item_id = str(row.get("id", ""))
+            item_id, mark = str(row.get("id", "")), str(row.get("key", ""))[:40]
+            if mark and mark in earlier:
+                continue
             if row.get("say"):
                 say(item_id, row["say"])
             elif item_id.upper().startswith("U"):
@@ -474,6 +485,9 @@ def bring_in(payload: Any) -> tuple[int, list[str]]:
             else:
                 answer(item_id, row.get("verdict", ""), row.get("note", ""), row.get("control", ""), row.get("where", ""), row.get("ran"))
             done += 1
+            if mark:
+                with board(write=True) as data:
+                    data["imported"] = [*data.get("imported", []), mark][-5000:]
         except (DeskError, AttributeError) as err:
             refused.append(f"{row.get('id') if isinstance(row, dict) else row}: {err}")
     return done, refused
@@ -541,6 +555,8 @@ class Desk(BaseHTTPRequestHandler):
             self.get(urlsplit(self.path))
         except (DeskError, SystemExit) as err:  # a damaged board: say so on the page
             self.send(500, str(err).encode(), "text/plain; charset=utf-8")
+        except Exception as err:  # never close the line without a word
+            self.send(500, f"The desk made a mistake: {type(err).__name__}: {err}".encode(), "text/plain; charset=utf-8")
 
     def get(self, url: SplitResult) -> None:
         if not self.our_host():
@@ -601,6 +617,8 @@ class Desk(BaseHTTPRequestHandler):
             return self.send_json(self.act(url.path, body))
         except (ValueError, TypeError, AttributeError, SystemExit) as err:
             return self.send_json({"error": str(err)}, 400)
+        except Exception as err:  # never close the line without a word
+            return self.send_json({"error": f"The desk made a mistake: {type(err).__name__}: {err}"}, 500)
 
     def act(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
         def text(name: str) -> str:

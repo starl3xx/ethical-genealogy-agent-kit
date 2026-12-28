@@ -223,11 +223,19 @@ def town_of(s: dict[str, Any]) -> str:
 
 
 def county_of(s: dict[str, Any]) -> str:
-    """Of "Town, County, State" the county. Of "County, State" also."""
+    """Of "Town, County, State" the county. Of "Name, State" the name, which can also be a town."""
+    parts = _below_state(s)
+    return re.sub(r"\s+county$", "", parts[-1], flags=re.I) if parts else ""
+
+
+def _below_state(s: dict[str, Any]) -> list[str]:
+    """The parts of the place under the state: town and county."""
     parts = [p.strip() for p in s.get("place", "").split(",") if p.strip()]
-    if len(parts) > 1 and us_state({"place": parts[-1]}):
+    if len(parts) > 1 and (parts[-1].lower() in COUNTRIES or parts[-1].lower() in SAME_COUNTRY):
         parts.pop()
-    return parts[-1] if parts and not us_state({"place": parts[-1]}) else ""
+    if parts and us_state({"place": parts[-1]}):
+        parts.pop()  # only the last one: Washington is also a county of Illinois
+    return parts
 
 
 def link(base: str, **params: Any) -> str:
@@ -300,8 +308,8 @@ def _married(s: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
 
 def _full_text(s: dict[str, Any]) -> Built:
     must = [w for part in (s.get("given"), s.get("surname"), s.get("spouse_given"), s.get("words"))
-            for w in (part or "").split()]
-    line = " ".join(w if w[0] in "+-\"" else "+" + w for w in must)
+            for w in re.findall(r'[+-]?"[^"]+"|\S+', part or "")]  # "last will" stays one phrase
+    line = " ".join(w if w[0] in "+-" else "+" + w for w in must)
     more: list[Any] = []
     if s.get("given") and s.get("surname"):
         for label, name in (("The two names side by side", f"{s['given']} {s['surname']}"),
@@ -351,6 +359,8 @@ def _findagrave(s: dict[str, Any]) -> Built:
 def _name_line(s: dict[str, Any]) -> str:
     """A name for a newspaper that knows quotes, AND and OR."""
     extra = f" AND ({s['words']})" if s.get("words") else ""
+    if s.get("also") and _is_initial(s.get("given", "")):
+        return either([f"{s['given']} {name}" for name in _spellings(s)]) + extra
     if s.get("also") and s.get("given"):
         return f"{quoted(s['given'])} AND {either([s.get('surname', ''), *s['also']])}{extra}"
     if s.get("also"):
@@ -362,12 +372,16 @@ def _in_print(s: dict[str, Any], words: bool = True) -> list[tuple[str, dict[str
     """How else an old newspaper may print this person."""
     more = []
     if words and re.match(r"\w[\w-]{2}", s.get("given", "")) and s.get("surname"):
-        more.append(("With an initial, as old papers often print it", with_name(s, given=s["given"][0] + ".", also="")))
+        more.append(("With an initial, as old papers often print it", with_name(s, given=s["given"][0] + ".")))
     if s.get("sex") == "woman" and s.get("spouse_given") and (s.get("spouse_surname") or s.get("surname")):
         more.append(("As “Mrs.”, with the first name of her husband",
                      with_name(s, given=f"Mrs. {s['spouse_given']}", surname=s.get("spouse_surname") or s["surname"],
                                also="", sex="", spouse_given="", spouse_surname="")))
     return more + _married(with_name(s, spouse_given=""))
+
+
+def _spellings(s: dict[str, Any]) -> list[str]:
+    return [w for w in (s.get("surname", ""), *s.get("also", [])) if w]
 
 
 def _is_initial(given: str) -> bool:
@@ -385,12 +399,14 @@ def _newspapers(s: dict[str, Any]) -> Built:
 
 
 def _proquest(s: dict[str, Any]) -> Built:
-    names = either([s.get("surname", ""), *s.get("also", [])]).lower().replace(" or ", " OR ")
-    if names and _is_initial(s.get("given", "")):  # one letter is no word to search for, so ask for the phrase
-        letter = s["given"][0].lower()
-        names = f'("{letter} {s["surname"].lower()}" OR "{s["surname"].lower()} {letter}")'
-    elif names and s.get("given"):
-        names = f"({names} NEAR/3 {quoted(s['given'].replace('.', '').lower())})"
+    spellings, given = [w.lower() for w in _spellings(s)], s.get("given", "").replace(".", "").lower()
+    names = either(spellings)
+    if names and _is_initial(given):  # one letter is no word to search for, so ask for the phrase
+        names = "(" + " OR ".join(f'"{given} {w}" OR "{w} {given}"' for w in spellings) + ")"
+    elif names and given:
+        names = f"({names} NEAR/3 {quoted(given)})"
+    else:
+        names = names or quoted(given)
     span = days(s)
     when = ""
     if span and whole_years(s):
@@ -462,9 +478,10 @@ def _chronam(s: dict[str, Any]) -> Built:
 
 
 def _fulton(s: dict[str, Any]) -> Built:
-    names = either([s.get("surname", ""), *s.get("also", [])])
-    if _is_initial(s.get("given", "")):
-        line = f'"{s["given"][0]} {s["surname"]}"'
+    spellings = _spellings(s)
+    names = either(spellings)
+    if spellings and _is_initial(s.get("given", "")):
+        line = either([f"{s['given'][0]} {w}" for w in spellings])
     else:
         line = " w/4 ".join(x for x in (quoted(s.get("given", "").replace(".", "")), names) if x)
     line = " AND ".join(x for x in (line, s.get("words")) if x)
@@ -507,7 +524,9 @@ def _illinois(s: dict[str, Any]) -> Built:
         return ", ".join(x for x in (surname, given) if x)
 
     me, other = named(s.get("given", ""), s.get("surname", "")), named(s.get("spouse_given", ""), s.get("spouse_surname", ""))
-    county = county_of(s)
+    county, below = county_of(s), _below_state(s)
+    unsure = {"place": (county, f"The index needs a county. If {county} is a town, choose its county.")} \
+        if len(below) == 1 and "county" not in below[0].lower() else {}
 
     def fields(groom: str, bride: str) -> list[list[str]]:
         return [[k, v] for k, v in (("Groom", groom), ("Bride", bride), ("County", county)) if v]
@@ -516,7 +535,7 @@ def _illinois(s: dict[str, Any]) -> Built:
         me, other = other, me
     more = [] if s.get("sex") else [{"label": "The other way round, as the bride", "fields": fields(other, me)}]
     return {"url": "https://apps.ilsos.gov/isavital/marriagesrch.jsp", "fields": fields(me, other), "more": more,
-            "used": {"given", "surname", "spouse_given", "spouse_surname", "place", "event"}}
+            "partly": unsure, "used": {"given", "surname", "spouse_given", "spouse_surname", "event"} | ({"place"} if county else set())}
 
 
 def _freebmd(s: dict[str, Any]) -> Built:
@@ -708,7 +727,8 @@ SITES: dict[str, dict[str, Any]] = {
                   "You can leave the groom or the bride empty, but a first name alone does not work.",
                   "The list stops at 150 lines and does not say so. If you see about 150, choose a county."],
         "tell": {"also": "Search each spelling by itself, or only the letters that they share.",
-                 "from": "The index has no box for years. Look at the dates in the list.",},
+                 "from": "The index has no box for years. Look at the dates in the list.",
+                 "place": "Choose the county on the page."},
         "source": "https://www.werelate.org/wiki/Source:Illinois%2C_United_States._Statewide_Marriage_Index%2C_1763-1900",
     },
     "freebmd": {

@@ -71,6 +71,29 @@ class SiteTests(unittest.TestCase):
         year = self.built("proquest", surname="Lincoln", also="Linkhorn", paper_id="123", **{"from": "1880", "to": "1885"})
         self.assertEqual(year["line"], "PUBID(123) AND (lincoln OR linkhorn) AND YR(1880-1885)")
 
+    def test_no_name_gets_lost_in_a_line(self):
+        initial = self.built("proquest", given="A.", surname="Lincoln", also="Linkhorn")["line"]
+        self.assertEqual(initial, '("a lincoln" OR "lincoln a" OR "a linkhorn" OR "linkhorn a")')
+        self.assertEqual(self.built("proquest", given="Abraham", **{"from": "1860"})["line"], "abraham AND YR(1860)")
+        self.assertEqual(self.built("fulton", given="A.", surname="Lincoln", also="Linkhorn")["line"], '("A Lincoln" OR "A Linkhorn")')
+        self.assertEqual(asked(self.built("newspapers", given="A.", surname="Lincoln", also="Linkhorn")["url"])["keyword"], '("A. Lincoln" OR "A. Linkhorn")')
+        self.assertEqual(self.built("familysearch-text", surname="Lincoln", words='"last will" -Mary')["line"], '+Lincoln +"last will" -Mary')
+
+    def test_every_archive_takes_any_part_of_the_facts(self):
+        for key in sites.SITES:
+            for facts in ({"given": "M"}, {"given": "M."}, {"surname": "Todd"}, {"also": "Tod"}, {"given": "M", "also": "Tod, Todt"}, {"words": "funeral"},
+                          {"place": "Illinois"}, {"spouse_given": "A", "sex": "woman"}, {"from": "1860", "event": "death"}, {}):
+                with self.subTest(key=key, facts=facts):
+                    self.assertEqual(set(sites.build(key, facts)), set(sites.EMPTY))
+
+    def test_the_county(self):
+        for place, county in (("Springfield, Sangamon, Illinois", "Sangamon"), ("Springfield, Sangamon County, Illinois, United States", "Sangamon"),
+                              ("Washington, Illinois", "Washington"), ("Illinois", ""), ("Illinois, USA", ""), ("", "")):
+            with self.subTest(place=place):
+                got = self.built("illinois-marriages", surname="Todd", place=place)
+                self.assertEqual(dict(got["fields"]).get("County", ""), county)
+        self.assertTrue(any("is a town" in tip for _, _, tip in self.built("illinois-marriages", surname="Todd", place="Springfield, Illinois")["left_out"]))
+
     def test_newspaper_links(self):
         got = asked(self.built("newspapers", given="Mary", surname="Lincoln", **{"from": "1882-07", "to": "1882-07"})["url"])
         self.assertEqual(got, {"keyword": '"Mary Lincoln"', "date-start": "1882-07-01", "date-end": "1882-07-31"})
@@ -222,6 +245,10 @@ class BoardTests(BoardCase):
         with self.assertRaisesRegex(desk.DeskError, "Not there"):
             desk.ask("proquest", {"surname": "Todd", "from": "1842"})
         self.assertEqual(desk.ask("proquest", {"surname": "Todd", "from": "1842"}, again=True)["id"], "S002")
+        # The link is the same, but the person must set other years by hand. That is another search.
+        years = [{"given": "John", "surname": "Smith", "place": "Kentucky", "from": a, "to": b} for a, b in (("1803", "1816"), ("1850", "1860"))]
+        self.assertEqual(*(sites.build("familysearch-text", y)["url"] for y in years))
+        self.assertEqual([desk.ask("familysearch-text", y)["id"] for y in years], ["S003", "S004"])
 
     def test_a_person_gets_no_work_that_an_agent_can_do(self):
         with self.assertRaisesRegex(desk.DeskError, "open-archives-and-books"):
@@ -259,8 +286,13 @@ class BoardTests(BoardCase):
         note = desk.say("", "I found a box of letters.\nWhich years?")
         self.assertEqual(note, "N001")
         self.assertIn("box of letters", self.run_desk("inbox")[1])
+        desk.take(note, "Claude")
+        self.assertIn("Nothing new", self.run_desk("inbox", "--who", "Codex")[1], "two agents would do the same work")
+        desk.say(note, "Also 1870?")
+        self.assertIn("1870", self.run_desk("inbox")[1])
         desk.reply(note, "The years 1880 to 1890, please.", "Gemini")
-        self.assertEqual(self.item(note)["question"], False)
+        desk.reply(note, "Do they have dates?", "Gemini", ask_again=True)
+        self.assertEqual((self.item(note)["question"], desk.summary()["person"]), (False, 0))
         desk.close(note, "I read them.", "Gemini")
         self.assertEqual(desk.summary()["agents"], 0)
 
@@ -296,6 +328,14 @@ class BoardTests(BoardCase):
         code, said, wrong = self.run_desk("import", str(self.folder / "answers.txt"))
         self.assertEqual((code, "Took in 3 answers." in said, wrong.count("Not taken")), (1, True, 2))
         self.assertEqual(self.item("S001")["answer"]["note"], "Line 4")
+
+    def test_the_same_answers_can_come_in_twice(self):
+        desk.ask("familysearch", {"surname": "Todd"})
+        answers = {"desk_answers": [{"id": "S001", "verdict": "found", "note": "Line 4", "key": "a"}, {"id": "S001", "say": "And line 5?", "key": "b"}]}
+        self.assertEqual(desk.bring_in(answers), (2, []))
+        desk.reply("S001", "Please look at line 6.", "Claude", ask_again=True)
+        self.assertEqual(desk.bring_in(answers), (0, []))
+        self.assertEqual((self.item("S001")["status"], len(self.item("S001")["thread"])), ("open", 4))
 
     def test_two_agents_at_once_lose_nothing(self):
         def many(who: str) -> None:
@@ -421,6 +461,10 @@ class ServerTests(BoardCase):
                 self.assertEqual(self.call("POST", path, body)[0], 400)
         code, said = self.post("/build", {"site": "all", "search": {"surname": "Todd"}})
         self.assertEqual((code, len(said["built"])), (200, len(sites.SITES) - 1))
+        with mock.patch.object(desk, "view", side_effect=RuntimeError("oops")):
+            self.assertEqual(self.post("/undo", {"id": "S001"})[0], 400)
+            self.assertEqual(self.post("/say", {"id": "S001", "text": "x"})[0], 500)
+            self.assertEqual(self.call("GET", "/board")[0], 500)
 
 
 class InstallTests(BoardCase):

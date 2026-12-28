@@ -309,9 +309,12 @@ function h(tag, props, ...kids) {
   el.append(...kids.flat(3).filter((x) => x !== null && x !== undefined && x !== false && x !== ""));
   return el;
 }
+/* Drafts belong to one board: a demo or another family on the same address must not see them. Only habits are for all. */
+const HABITS = ["sort", "cover", "star", "sent"];
+const place = (key) => `desk.${HABITS.includes(key) ? "" : data.board + "."}${key}`;
 const store = {
-  get(key, or) { try { return JSON.parse(localStorage.getItem("desk." + key)) ?? or; } catch { return or; } },
-  set(key, value) { try { localStorage.setItem("desk." + key, JSON.stringify(value)); } catch { /* private window */ } },
+  get(key, or) { try { return JSON.parse(localStorage.getItem(place(key))) ?? or; } catch { return or; } },
+  set(key, value) { try { localStorage.setItem(place(key), JSON.stringify(value)); } catch { /* private window */ } },
 };
 const isWeb = (url) => /^https:\/\/[^\s]+$/.test(url || "");
 const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } };
@@ -366,20 +369,17 @@ async function refresh() {
 }
 /* In an exported copy the answers wait in this browser until the person sends them back. */
 function queue(entry) {
+  entry = { ...entry, at: new Date().toISOString(), key: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12) };
   S.queued = S.queued.filter((q) => q.id !== entry.id || q.say || entry.say).concat(entry);
   store.set("queued", S.queued);
+  showQueued(entry);
 }
-function applyQueued() {
-  if (LIVE) return;
-  for (const q of S.queued) {
-    const item = byId(q.id);
-    if (!item) continue;
-    if (q.say) item.thread.push({ at: q.at, who: "You", role: "person", kind: "said", text: q.say });
-    else {
-      item.status = "answered"; item.mine = true;
-      item.answer = item.kind === "hand" ? { reading: q.reading, note: q.note, at: q.at } : { verdict: q.verdict, note: q.note, control: q.control, where: q.where, at: q.at, ran: q.ran || [] };
-    }
-  }
+function showQueued(q) {
+  const item = byId(q.id);
+  if (!item) return;
+  if (q.say) { item.thread.push({ at: q.at, who: "You", role: "person", kind: "said", text: q.say }); return; }
+  item.status = "answered"; item.mine = true;
+  item.answer = item.kind === "hand" ? { reading: q.reading, note: q.note, at: q.at } : { verdict: q.verdict, note: q.note, control: q.control, where: q.where, at: q.at, ran: q.ran || [] };
 }
 
 /* ---------- copy ---------- */
@@ -514,7 +514,7 @@ function conversation(i, title = "Talk with the agents about this") {
     if (!text) return;
     try {
       if (LIVE) await post("/say", { id: i.id, text });
-      else { const q = { id: i.id, say: text, at: new Date().toISOString() }; queue(q); i.thread.push({ at: q.at, who: "You", role: "person", kind: "said", text }); }
+      else queue({ id: i.id, say: text });
       delete draft(i.id).talk; keep(); draw(); toast("Sent to your agents");
     } catch (err) { toast(err.message); }
   };
@@ -607,7 +607,7 @@ function searchParts(i) {
       h("div.acts", { style: "flex:none" }, openers(i, m, m.label, false)))))) : null,
     h("details.part", { id: i.id + "-about", open: draft(i.id).about, ontoggle: (e) => { draft(i.id).about = e.target.open; } }, h("summary", {}, `How ${i.site === "other" ? "this works" : site.name + " reads a search"}`),
       h("ul.small", {}, facts.map((f) => h("li", {}, f)), site.source ? h("li", {}, h("a", { href: site.source, target: "_blank", rel: "noopener noreferrer" }, "Where we read this"), ` (checked ${site.checked})`) : null),
-      LIVE && i.site !== "other" ? h("div.acts", { style: "margin-top:10px" }, h("button.ghost.tiny", { type: "button", onclick: () => { S.facts = { ...i.search, also: (i.search.also || []).join(", ") }; store.set("facts", S.facts); location.hash = "#/build"; } }, "Use these facts for other archives")) : null),
+      LIVE && i.site !== "other" ? h("div.acts", { style: "margin-top:10px" }, h("button.ghost.tiny", { type: "button", onclick: () => { S.facts = Object.fromEntries(PERSON.filter((k) => i.search[k]).map((k) => [k, k === "also" ? i.search[k].join(", ") : i.search[k]])); store.set("facts", S.facts); location.hash = "#/build"; } }, "Use these facts for other archives")) : null),
     part("2. Save what you find", h("p", {}, i.save)),
   ];
 }
@@ -617,7 +617,7 @@ function searchAnswer(i) {
     const body = { id: i.id, verdict: d.verdict, note: d.note || "", control: d.verdict === "not-found" ? d.control || "" : "", where: d.verdict === "found" ? d.where || "" : "", ran: S.ran[i.id] || [] };
     const need = d.verdict === "found" && !(body.note + body.where).trim() ? ["note", "Write what the page says"] : d.verdict === "not-found" && !body.control.trim() ? ["control", "Write one name that you did find there"] : d.verdict === "blocked" && !body.note.trim() ? ["note", "Write what stopped you"] : null;
     if (need) { toast(need[1]); $(`${i.id}-${need[0]}`)?.focus(); return; }
-    sent(i, async () => { if (LIVE) return post("/answer", body); const q = { ...body, at: new Date().toISOString() }; queue(q); applyQueued(); }, "Sent to your agents");
+    sent(i, async () => { if (LIVE) return post("/answer", body); queue(body); }, "Sent to your agents");
   };
   S.send = send;
   const reasons = ["It asks for money.", "It asks for a login that I do not have.", "The robot check did not let me in.", ...(SITE[i.site].host === "familysearch.org" ? ["It opens only in a FamilySearch Center or an affiliate library."] : []), "The page opened without my search."];
@@ -678,12 +678,11 @@ function handParts(i) {
 function handSend(i) {
   const d = draft(i.id), reading = d.reading === "~other" ? (d.other || "").trim() : d.reading;
   if (!reading) { toast(d.reading ? "Write what you read" : "Choose a reading first"); $(i.id + "-other")?.focus(); return; }
-  sent(i, async () => { const body = { id: i.id, reading, note: d.note || "" }; if (LIVE) return post("/read", body); queue({ ...body, at: new Date().toISOString() }); applyQueued(); }, `Sent: ${reading === "[illegible]" ? "nobody can read this" : "“" + reading + "”"}`);
+  sent(i, async () => { const body = { id: i.id, reading, note: d.note || "" }; if (LIVE) return post("/read", body); queue(body); }, `Sent: ${reading === "[illegible]" ? "nobody can read this" : "“" + reading + "”"}`);
 }
 let shown = "";
 function work(i) {
   if (!i) return null;
-  S.addFiles = null; S.send = null;
   const box = h("article.work" + (shown !== i.id ? ".in" : ""), { "aria-label": i.title, onanimationend: (e) => e.currentTarget.classList.remove("in") });
   shown = i.id;
   if (agentTalk(i) !== S.seen[i.id]) { S.seen[i.id] = agentTalk(i); store.set("seen", S.seen); }
@@ -715,7 +714,9 @@ function drawList(kind, id) {
 
 /* ---------- build a search ---------- */
 let buildTimer, built = [];
-const buildSearch = () => Object.fromEntries(Object.entries(S.facts).filter(([k, v]) => v && data.facts[k]));
+/* The facts about a person. A film or newspaper number belongs to one archive, so it must not go to another. */
+const PERSON = ["given", "surname", "also", "sex", "event", "from", "to", "place", "spouse_given", "spouse_surname", "father_given", "father_surname", "mother_given", "mother_surname", "words"];
+const buildSearch = () => Object.fromEntries(PERSON.filter((k) => S.facts[k]).map((k) => [k, S.facts[k]]));
 async function rebuild() {
   const box = $("built"), search = buildSearch();
   if (!box) return;
@@ -740,7 +741,7 @@ function drawBuilt() {
       b.note ? h("p.small", {}, b.note) : null,
       todo.length ? h("p.soft.small", {}, "On the page: " + [...new Set(todo.map((x) => x[2]))].join(" ")) : null,
       b.problems.length ? null : h("div.acts", {}, openers(fake, b, "", true).map((x) => { x?.classList.add("tiny"); x?.removeAttribute("id"); return x; }),
-        h("button.ghost.tiny", { type: "button", onclick: async (e) => { const button = e.currentTarget; try { await post("/ask", { site: b.site, search: buildSearch(), branch: S.facts.branch || "" }); button.textContent = "On your list ✓"; button.classList.add("done"); button.disabled = true; drawTop("build"); } catch (err) { toast(err.message); } } }, "Add to my list")));
+        h("button.ghost.tiny", { type: "button", onclick: async (e) => { const button = e.currentTarget; try { await post("/ask", { site: b.site, search: buildSearch() }); button.textContent = "On your list ✓"; button.classList.add("done"); button.disabled = true; drawTop("build"); } catch (err) { toast(err.message); } } }, "Add to my list")));
   }
 }
 function drawBuild() {
@@ -774,7 +775,8 @@ function drawActivity() {
   const notes = S.items.filter((i) => i.kind === "note" && i.status !== "closed").reverse().slice(0, 5);
   for (const i of notes) S.seen[i.id] = agentTalk(i);
   store.set("seen", S.seen);
-  const box = h("textarea", { id: "note-all", rows: 2, placeholder: "I found grandmother's letters. Which years do you need?", oninput: (e) => { draft("all").talk = e.target.value; keep(); } });
+  const toAll = async () => { if (!box.value.trim()) return box.focus(); try { await post("/say", { text: box.value }); delete S.drafts.all; keep(); draw(); toast("Sent to your agents"); } catch (err) { toast(err.message); } };
+  const box = h("textarea", { id: "note-all", rows: 2, onkeydown: (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); toAll(); } }, placeholder: "I found grandmother's letters. Which years do you need?", oninput: (e) => { draft("all").talk = e.target.value; keep(); } });
   box.value = draft("all").talk || "";
   const back = h("textarea", { id: "bring", rows: 2, placeholder: "Paste the answers from the copy here" });
   const name = (i) => i.kind === "note" ? h("b", {}, i.title) : h("a", { href: `#/${PAGE[i.kind]}/${i.id}` }, i.kind === "hand" && S.eye.cover && i.status === "open" ? `${i.id}, one hidden word` : i.title);
@@ -782,7 +784,7 @@ function drawActivity() {
     h("section.panel", {}, h("h2", {}, "What happened"), lines.length ? h("ul.feed", {}, lines.map((m) => h("li", {}, h("span.soft.small", {}, when(m.at)), h("div", {}, h("b", {}, m.who), DID[m.kind] ? ` · ${DID[m.kind]}` : "", " · ", name(m.item), m.kind === "asked" ? null : h("p.quote.small.soft", {}, m.text))))) : h("p.soft", {}, "Nothing yet.")),
     h("div.cards", {},
       LIVE ? h("section.panel", {}, h("h2", {}, "Write to every agent"), h("p.soft.small", {}, "The next agent that looks at the desk reads it."), box,
-        h("button.btn", { type: "button", onclick: async () => { if (!box.value.trim()) return box.focus(); try { await post("/say", { text: box.value }); delete S.drafts.all; keep(); draw(); toast("Sent to your agents"); } catch (err) { toast(err.message); } } }, "Send")) : null,
+        h("button.btn", { type: "button", onclick: toAll }, "Send")) : null,
       notes.map((i) => { const talk = conversation(i, i.title); talk.classList.add("panel"); talk.classList.remove("part"); return talk; }),
       LIVE ? h("section.panel", {}, h("h2", {}, "Take the desk with you"), h("p.soft.small", {}, "One file that opens on a phone or another computer, without a connection to this one. It holds the names on your desk, so be careful who gets it."),
         h("a.ghost", { href: "/copy", download: "human-desk.html" }, "Save a copy"),
@@ -797,6 +799,7 @@ function draw(force) {
   const { page, id } = route(), main = $("main"), at = document.activeElement;
   drawTop(page);
   if (page === "build" && !force && $("built")) return;
+  S.send = S.addFiles = null; // of the job that was open; work() sets them for the next one
   const focus = at && main.contains(at) && at.id ? { id: at.id, a: at.selectionStart, b: at.selectionEnd } : null;
   const strip = main.querySelector(".ink.strip")?.scrollLeft, same = main.dataset.at === page + id;
   const body = page === "build" ? drawBuild() : page === "activity" ? drawActivity() : drawList(KIND[page], id);
@@ -830,7 +833,7 @@ addEventListener("keydown", (e) => {
   else if (key === "/") { e.preventDefault(); $("find")?.focus(); }
   else if (/^[1-9]$/.test(key)) document.querySelectorAll(".work .picks input")[+key - 1]?.click();
 });
-applyQueued();
+if (!LIVE) S.queued.forEach(showQueued);
 draw();
 if (LIVE) setInterval(refresh, 2500);
 </script>

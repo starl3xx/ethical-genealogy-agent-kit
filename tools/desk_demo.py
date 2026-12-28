@@ -26,7 +26,7 @@ SEARCHES = [
      {"title": "Death notice of Mary Lincoln, July 1882", "branch": "Todd", "who": "Codex",
       "why": "The first notices name the relatives who were at her sister's house."}),
     ("illinois-marriages", {"given": "Mary", "surname": "Todd", "sex": "woman", "spouse_given": "Abraham", "spouse_surname": "Lincoln",
-                            "event": "marriage", "from": "1842", "place": "Sangamon, Illinois"},
+                            "event": "marriage", "from": "1842", "place": "Springfield, Sangamon, Illinois"},
      {"title": "Marriage line of Mary Todd and Abraham Lincoln", "branch": "Todd", "who": "Grok",
       "why": "The index gives the volume and page. With those we can ask the county for the licence."}),
     ("chronicling-america", {"surname": "Lincoln", "words": "funeral Springfield", "from": "1865-05-03", "to": "1865-05-06", "place": "Illinois"},
