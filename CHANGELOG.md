@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.15 — 2026-12-28
+
+- “In the link” on a desk card names only what the link really holds. For Castle Garden the card said that the surname was in the link, and for the town papers it named the first name and the other spellings too. A test now checks this for every archive.
+
 ## 1.0.14 — 2026-12-28
 
 - Every command, search line, link and sentence on the desk and the setup page has a copy button, also the other searches to try. A short message says what was copied, and says so if the browser refused.
