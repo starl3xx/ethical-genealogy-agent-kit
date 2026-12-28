@@ -44,6 +44,13 @@ SEARCHES = [
     ("familysearch", {"given": "Lars", "surname": "Solheim", "event": "birth", "from": "1868", "to": "1872", "place": "Norway"},
      {"title": "Baptism of Lars Solheim", "branch": "Solheim", "who": "Claude", "why": "The entry names the farm where his parents lived."}),
 ]
+LETTER = {
+    "title": "Ask for the pension file of Mary Lincoln", "branch": "Todd", "who": "Codex", "priority": 3, "task": "letter",
+    "why": "Congress gave her a pension in 1870. The file can hold letters about her income and her health.",
+    "because": "A person has to sign the request, and there may be a fee for copies.",
+    "ways": ["The National Archives=https://www.archives.gov/contact",
+             "The request=Hello,\n\nI would like to order a copy of the file on the pension that Congress gave to Mary Lincoln, the widow of Abraham Lincoln, in 1870. "
+             "Do you have it, and what does a copy cost?\n\nThank you."]}
 PAGE_WIDTH = 1652  # of the whole page, in the same units as the two numbers (left edge, width) of each word
 WORDS = [
     ("U001", "Phillip [Dinkel|Dinkell], 14, m", ["Dinkell", "Dinkel"], "Claude", "Line 22. He lived in the Lincoln house. One l or two?", "Lincoln", 1, (424, 122)),
@@ -54,6 +61,7 @@ WORDS = [
 
 def fill() -> None:
     ids = [desk.ask(site, facts, **about)["id"] for site, facts, about in SEARCHES]
+    desk.ask("other", {}, **{**LETTER, "ways": [desk.read_way(w) for w in LETTER["ways"]]})
     desk.reply(ids[1], "The computer often reads this name as Linkhorn. Please open that link too.", "Codex")
     desk.answer(ids[6], "found", "“Mrs. Kari Solheim, 78, died Tuesday at the home of her son Anton. Four children survive.”",
                 where="County Journal, 12 February 1931, page 5, column 2", ran=["The search"])

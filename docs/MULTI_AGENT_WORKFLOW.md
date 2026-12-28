@@ -85,6 +85,8 @@ python3 tools/desk.py close S001 "Added as source IA15. His mother was a Miller.
 - The same search cannot go on the list twice. `coord.py log seen` also looks through the desk.
 - “Not there” needs a control from the person too: one name that the same search does find.
 - Hard-to-read words from `coord.py uncertain add` are on the same page. The person sees the word, the whole line and every reading with equal weight. The verdict goes back into the queue.
+- A letter, a form or a call is a job for a person too: `desk.py ask --site other --task letter --way "The office=https://..." --way "The request=Hello, ..." --title "..." --human-because "..."`. The person copies the text, sends it and presses *I sent it*. The job then waits for the reply, and nobody has to do anything until it comes. `--task visit` is for a visit to an archive.
+- `--way "label=https://..."` or `--way "label=line to copy"` puts a link or line on the desk as you wrote it, when the facts cannot say it. The best one comes first.
 - `coord.py status` shows how many answers wait. `desk.py wait S001` returns as soon as the person answers.
 - Everything stays in `<git-common-dir>/genealogy-coord/`. The page listens only on this computer (127.0.0.1), needs a key, and asks no other site for anything.
 

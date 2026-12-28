@@ -11,6 +11,8 @@ For agents:
   python3 tools/desk.py inbox --who Claude             answers and questions from the person
   python3 tools/desk.py ask --site familysearch --given Abraham --surname Lincoln --from 1860 \\
       --place "Springfield, Sangamon, Illinois" --title "..." --why "..." --branch "..." --who Claude
+  python3 tools/desk.py ask --site other --task letter --way "The office=https://..." --way "the request=Please send..." \\
+      --title "..." --human-because "..."              ready-made links and lines, when the facts cannot say it
   python3 tools/desk.py take S001 --who Claude         "I am working with this answer"
   python3 tools/desk.py reply S001 "..." --who Claude  answer a question (--ask puts it back on the person's list)
   python3 tools/desk.py close S001 "..." --who Claude  what you did with the answer
@@ -67,6 +69,8 @@ PAGE = Path(__file__).resolve().parent / "desk.html"
 SETUP = PAGE.with_name("setup.js")
 PORT = 8865
 SEARCH_VERDICTS = {"found": "Found", "not-found": "Not there", "blocked": "Could not get in", "skipped": "Not doing this one"}
+LETTER_VERDICTS = {**SEARCH_VERDICTS, "found": "The reply came", "not-found": "They do not have it", "blocked": "Could not ask"}
+TASKS = {"search": "a search on a website", "letter": "a letter, a form or a call", "visit": "a visit in person"}
 HAND_VERDICTS = ("confirmed", "alternate", "still-illegible")
 FILE_TYPES = {
     ".pdf": b"%PDF", ".png": b"\x89PNG\r\n\x1a\n", ".jpg": b"\xff\xd8\xff", ".jpeg": b"\xff\xd8\xff",
@@ -144,6 +148,30 @@ def find(data: dict[str, Any], item_id: str) -> dict[str, Any]:
     raise DeskError(f"There is no {item_id} on the desk.")
 
 
+def read_way(text: str) -> dict[str, str]:
+    """One ready-made link or line from "label=https://..." or "label=what to paste"."""
+    label, sign, value = text.partition("=")
+    label, value = tidy(label, 200), tidy(value, 4000)
+    if not (sign and label and value):
+        raise DeskError(f'Write a way as "label=https://..." or "label=line to copy", not {text!r}')
+    return {"label": label, "url": desk_sites.web_link(value), "line": ""} if re.match(r"https?://", value) else {"label": label, "url": "", "line": value}
+
+
+def built_for(item: dict[str, Any]) -> dict[str, Any]:
+    """The links and lines of one item: made from its facts, or the ready-made ones as they are."""
+    ways = item.get("ways")
+    if not ways:
+        return desk_sites.build(item["site"], item["search"])
+    first, *more = ways
+    # A letter needs its office and its text together, so the first text joins a first link.
+    if first["url"] and not first["line"] and more and more[0]["line"] and item.get("task") == "letter":
+        first = {**first, "line": more[0]["line"]}
+        more = more[1:]
+    home = "" if first["url"] or desk_sites.SITES[item["site"]]["open"] != "line" else desk_sites.build(item["site"], {"words": "home"})["url"]
+    return {**desk_sites.EMPTY, "site": item["site"], "url": first["url"] or home, "line": first["line"], "label": first["label"],
+            "more": [{**w, "fields": []} for w in more]}
+
+
 def same_search(a: dict[str, Any], b: dict[str, Any]) -> bool:
     """The same link is not enough: two searches can differ in the years that the person sets by hand."""
     one, two = (json.dumps([x[k] for k in ("url", "line", "fields", "left_out", "more")]).lower() for x in (a, b))
@@ -151,14 +179,20 @@ def same_search(a: dict[str, Any], b: dict[str, Any]) -> bool:
 
 
 def ask(site: str, facts: dict[str, Any], *, title: str = "", why: str = "", save: str = "", branch: str = "",
-        priority: int = 2, who: str = "agent", role: str = "agent", because: str = "", again: bool = False) -> dict[str, Any]:
+        priority: int = 2, who: str = "agent", role: str = "agent", because: str = "", again: bool = False,
+        ways: list[dict[str, str]] | None = None, task: str = "search") -> dict[str, Any]:
     """Put one search on the person's list. Refuses a search that cannot work or that is there already."""
     facts = desk_sites.clean(facts)
-    built = desk_sites.build(site, facts)
+    if site not in desk_sites.SITES or task not in TASKS:
+        raise DeskError(f"Unknown archive or task: {site}, {task}")
+    if task != "search" and not ways:
+        raise DeskError("A letter or a visit needs at least one --way: the office, or the text to send.")
+    given = {"site": site, "search": facts, "task": task, **({"ways": ways} if ways else {})}
+    built = built_for(given)
     if built["problems"]:
         raise DeskError(" ".join(built["problems"]))
     if site == "other" and role == "agent" and not because.strip():
-        host = (urlsplit(facts["url"]).hostname or "").removeprefix("www.")
+        host = (urlsplit(built["url"]).hostname or "").removeprefix("www.")
         tool = next((t for h, t in desk_sites.AGENTS_CAN.items() if host == h or host.endswith("." + h)), "")
         raise DeskError("Say why a person must do this (--human-because)."
                         + (f" An agent may search {host} itself: use {tool}." if tool else ""))
@@ -166,7 +200,7 @@ def ask(site: str, facts: dict[str, Any], *, title: str = "", why: str = "", sav
         raise DeskError("The priority is 1 (first), 2 or 3 (when there is time).")
     name = desk_sites.full_name(facts)
     item = {
-        "kind": "search", "site": site, "search": facts, "title": tidy(title, 200) or " · ".join(
+        "kind": "search", **given, "title": tidy(title, 200) or " · ".join(
             x for x in (name or desk_sites.SITES[site]["name"], desk_sites.span_text(facts), facts.get("place", "")) if x),
         "why": tidy(why), "save": tidy(save), "because": tidy(because), "branch": tidy(branch, 80), "priority": priority,
         "who": tidy(who, 60) or "agent", "created": now_iso(), "status": "open", "answer": None, "files": [], "thread": [],
@@ -175,7 +209,7 @@ def ask(site: str, facts: dict[str, Any], *, title: str = "", why: str = "", sav
         for old in data["items"]:
             if again or old["kind"] != "search" or old["site"] != site:
                 continue
-            if same_search(built, desk_sites.build(site, old["search"])):
+            if same_search(built, built_for(old)):
                 said = old.get("answer")
                 raise DeskError(f"{old['id']} is the same search: " + (
                     f"the person answered “{SEARCH_VERDICTS[said['verdict']]}”. {said['note'] or said['control']}".strip()
@@ -194,8 +228,6 @@ def answer(item_id: str, verdict: str, note: str = "", control: str = "", where:
         raise DeskError(f"The answer must be one of: {', '.join(SEARCH_VERDICTS)}")
     if verdict == "found" and not (note or where):
         raise DeskError("Write what the page says, or where it is.")
-    if verdict == "not-found" and not control:
-        raise DeskError("Write one name that you did find there. It shows that the search works.")
     if verdict == "blocked" and not note:
         raise DeskError("Write what stopped you.")
     with board(write=True) as data:
@@ -204,11 +236,32 @@ def answer(item_id: str, verdict: str, note: str = "", control: str = "", where:
             raise DeskError(f"{item_id} is not a search.")
         if item["status"] == "closed":
             raise DeskError(f"{item_id} is closed. Send a message to open it again.")
+        if verdict == "not-found" and item.get("task") == "letter":
+            if not note:  # an office has no control search: its own words are the evidence
+                raise DeskError("Write what the office said.")
+        elif verdict == "not-found" and not control:
+            raise DeskError("Write one name that you did find there. It shows that the search works.")
         item["answer"] = {"verdict": verdict, "note": note, "control": control, "where": where, "at": now_iso(),
                           "ran": [tidy(r, 200) for r in (ran or [])][:20]}
         item["status"] = "answered"
         item.pop("taken", None)
         add_line(item, by, "person", " ".join(x for x in (note, f"Control: {control}." if control else "", where) if x), verdict)
+
+
+def at_archive(item: dict[str, Any]) -> bool:
+    """A letter that went out, without a reply yet."""
+    return bool(item.get("sent") and not item.get("answer") and item["status"] == "answered")
+
+
+def sent(item_id: str, note: str = "", by: str = "You", role: str = "person") -> None:
+    """The letter is on its way. It leaves the person's list, and nobody has to do anything until the reply comes."""
+    note = tidy(note)
+    with board(write=True) as data:
+        item = find(data, item_id)
+        if item.get("task") != "letter" or item["status"] != "open":
+            raise DeskError(f"{item_id} is not a letter that waits to be sent.")
+        item.update(status="answered", answer=None, sent={"at": now_iso(), "note": note}, taken={"who": "The archive", "at": now_iso()})
+        add_line(item, by, role, note or "Sent. Now we wait for the reply.", "sent")
 
 
 def read_word(item_id: str, reading: str, note: str = "", by: str = "You") -> None:
@@ -236,6 +289,8 @@ def undo(item_id: str) -> None:
     """Take an answer back, as long as no agent has taken it."""
     with board(write=True) as data:
         item = find(data, item_id)
+        if at_archive(item):  # the letter did not go out after all
+            del item["sent"], item["taken"]
         if item.get("taken") or item.get("closed") or item.get("status") == "closed":
             raise DeskError("An agent has this answer already. Send a message instead.")
         if item.get("kind") == "note" or item.get("status") == "open":
@@ -246,6 +301,8 @@ def undo(item_id: str) -> None:
                 word.update(status="open", verified_reading="", verdict="", verified_by="", resolution_note="", resolved_at="")
         elif item["kind"] == "search":
             item.update(status="open", answer=None)
+            if item.get("sent"):  # the letter is still on its way: nobody must send it twice
+                item.update(status="answered", taken={"who": "The archive", "at": now_iso()})
         add_line(item, "You", "person", "Took the answer back.", "undone")
 
 
@@ -262,9 +319,12 @@ def say(item_id: str, text: str, by: str = "You") -> str:
         else:
             item = find(data, item_id)
             item.pop("closed", None)
-            item.pop("taken", None)
+            if not at_archive(item):  # a letter still waits for its archive
+                item.pop("taken", None)
             if item.get("status") == "closed":
-                item["status"] = "answered" if item.get("answer") or item["kind"] == "note" else "open"
+                item["status"] = "answered" if item.get("answer") or item.get("sent") or item["kind"] == "note" else "open"
+                if at_archive(item):  # the letter went out already: nobody must send it twice
+                    item["taken"] = {"who": "The archive", "at": now_iso()}
         item["question"] = True
         add_line(item, by, "person", text)
         return item["id"]
@@ -285,6 +345,7 @@ def reply(item_id: str, text: str, who: str, ask_again: bool = False) -> None:
                 item.pop("closed", None)
             elif item["kind"] == "search":
                 item["status"] = "open"
+                item.pop("sent", None)
             item.pop("taken", None)
         add_line(item, who, "agent", text)
 
@@ -348,7 +409,8 @@ def _hand_view(word: dict[str, Any], record: dict[str, Any], since: str) -> dict
     old = resolved and (word.get("resolved_at") or "") < since and not record.get("thread")
     status = "closed" if record.get("closed") or old else "answered" if resolved else "open"
     # Each guess gets the same weight: in the order of the alphabet, not in the order of the agent's belief.
-    readings = sorted({r for r in word.get("readings") or [] if r.lower() != "illegible"}, key=str.casefold)
+    # The page has a button of its own for “illegible” and for “other”.
+    readings = sorted({r for r in word.get("readings") or [] if r.lower() not in ("illegible", "other")}, key=str.casefold)
     thread = record.get("thread") or []
     asked = {"at": word.get("created_at", ""), "who": word.get("who", "agent"), "role": "agent", "kind": "asked", "text": "Could not read this word."}
     return {
@@ -372,7 +434,7 @@ def view() -> dict[str, Any]:
             shown = {**item}
             if item["kind"] == "search":
                 try:
-                    shown["built"] = desk_sites.build(item["site"], item["search"])
+                    shown["built"] = built_for(item)
                 except ValueError as err:  # an older entry that a newer table refuses
                     shown["built"] = {**desk_sites.EMPTY, "site": item["site"], "problems": [str(err)]}
                 span = desk_sites.years(item["search"])
@@ -399,12 +461,16 @@ def matching(needles: list[str]) -> list[str]:
     """One line for each search on the desk that holds all the words, for `coord.py log seen`."""
     out = []
     for i in view()["items"]:
-        words = json.dumps([i.get(k) for k in ("id", "title", "why", "branch", "search", "answer", "thread")], ensure_ascii=False).lower()
+        words = json.dumps([i.get(k) for k in ("id", "title", "why", "branch", "search", "ways", "answer", "thread")], ensure_ascii=False).lower()
         if i["kind"] == "search" and all(n in words or n in desk_sites.SITES[i["site"]]["name"].lower() for n in needles):
             said = i.get("answer")
             out.append(f"[{i['id']}] {desk_sites.SITES[i['site']]['name']} | {i['title']} -> "
-                       + (f"{SEARCH_VERDICTS[said['verdict']]}: {said['note'] or said['control']}" if said else "waits for the person"))
+                       + (f"{verdict_of(i)}: {said['note'] or said['control']}" if said else "closed" if i["status"] == "closed" else "sent, waits for the archive" if i.get("sent") else "waits for the person"))
     return out
+
+
+def verdict_of(item: dict[str, Any]) -> str:
+    return (LETTER_VERDICTS if item.get("task") == "letter" else SEARCH_VERDICTS)[item["answer"]["verdict"]]
 
 
 def text_of(item: dict[str, Any]) -> str:
@@ -416,8 +482,12 @@ def text_of(item: dict[str, Any]) -> str:
         for label, key in (("Link", "url"), ("Line", "line")):
             if item["built"][key]:
                 lines.append(f"  {label:<8}: {item['built'][key]}")
+        if item.get("ways"):
+            lines += [f"  Also    : {w['label']}: {w['line'] or w['url']}" for w in item["built"]["more"]]
+        if item.get("sent"):
+            lines.append(f"  Sent    : {item['sent']['at'][:10]}. {item['sent']['note']}".rstrip())
         if said:
-            lines.append(f"  Answer  : {SEARCH_VERDICTS[said['verdict']]}")
+            lines.append(f"  Answer  : {verdict_of(item)}")
             lines += [f"  {label:<8}: {said[key]}" for label, key in (("Says", "note"), ("Control", "control"), ("Where", "where")) if said[key]]
             if said["ran"]:
                 lines.append(f"  Opened  : {'; '.join(said['ran'])}")
@@ -484,6 +554,10 @@ def bring_in(payload: Any) -> tuple[int, list[str]]:
                 continue
             if row.get("say"):
                 say(item_id, row["say"])
+            elif row.get("sent"):
+                sent(item_id, row.get("note", ""))
+            elif row.get("unsent"):
+                undo(item_id)
             elif item_id.upper().startswith("U"):
                 read_word(item_id, row.get("reading", ""), row.get("note", ""))
             else:
@@ -636,6 +710,8 @@ class Desk(BaseHTTPRequestHandler):
         if path == "/answer":
             ran = body.get("ran")
             answer(text("id"), text("verdict"), text("note"), text("control"), text("where"), ran if isinstance(ran, list) else None)
+        elif path == "/sent":
+            sent(text("id"), text("note"))
         elif path == "/read":
             read_word(text("id"), text("reading"), text("note"))
         elif path == "/undo":
@@ -776,9 +852,9 @@ def print_built(built: dict[str, Any]) -> None:
 def cmd_ask(args: argparse.Namespace) -> int:
     facts = facts_from(args)
     item = ask(args.site, facts, title=args.title, why=args.why, save=args.save, branch=args.branch, priority=args.priority,
-               who=args.who, because=args.human_because, again=args.again)
+               who=args.who, because=args.human_because, again=args.again, ways=[read_way(w) for w in args.way], task=args.task)
     print(f"On the person's desk: [{item['id']}] {item['title']}")
-    print_built(desk_sites.build(args.site, facts))
+    print_built(built_for(item))
     earlier = [m for m in matching([w.lower() for w in (facts.get("surname"), facts.get("given")) if w] or ["\0"])
                if not m.startswith(f"[{item['id']}]")]
     if earlier:
@@ -819,7 +895,7 @@ def cmd_wait(args: argparse.Namespace) -> int:
         item = next((i for i in view()["items"] if i["id"] == wanted), None)
         if item is None:
             raise DeskError(f"There is no {args.item_id} on the desk.")
-        if item["status"] != "open" or item.get("question"):
+        if (item["status"] != "open" and not at_archive(item)) or item.get("question"):  # a letter: until the reply comes
             print(text_of(item))
             return 0
         if time.monotonic() >= until:
@@ -895,6 +971,9 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--branch", default="", help="the line of the family, for the filter")
     a.add_argument("--priority", type=int, default=2, choices=[1, 2, 3])
     a.add_argument("--human-because", default="", help="why a person must do it (needed for --site other)")
+    a.add_argument("--way", action="append", default=[], metavar="LABEL=LINK_OR_LINE",
+                   help="a ready-made link or line in place of the facts; use it more than once, the best one first")
+    a.add_argument("--task", choices=list(TASKS), default="search", help="; ".join(f"{k}: {v}" for k, v in TASKS.items()))
     a.add_argument("--again", action="store_true", help="ask although the same search is there")
     a.add_argument("--who", default=who)
 
@@ -927,6 +1006,11 @@ def build_parser() -> argparse.ArgumentParser:
     a = command("close", "say what you did with an answer")
     a.add_argument("item_id")
     a.add_argument("text")
+    a.add_argument("--who", default=who)
+
+    a = command("sent", "the letter went out, and now we wait for the reply")
+    a.add_argument("item_id")
+    a.add_argument("text", nargs="?", default="")
     a.add_argument("--who", default=who)
 
     a = command("label", "set the branch or the priority, also of a handwriting item")
@@ -965,9 +1049,11 @@ def label(item_id: str, branch: str | None, priority: int | None) -> None:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        if args.cmd in ("take", "reply", "close", "label"):
+        if args.cmd in ("take", "reply", "close", "label", "sent"):
             if args.cmd == "take":
                 take(args.item_id, args.who)
+            elif args.cmd == "sent":
+                sent(args.item_id, args.text, args.who, "agent")
             elif args.cmd == "reply":
                 reply(args.item_id, args.text, args.who, args.ask)
             elif args.cmd == "close":
