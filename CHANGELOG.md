@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.15 — 2026-12-28
+
+- The Library of Congress closed its web form for API requests for now (“This form is temporarily unavailable”, 28 December 2026). The README, the playbook, the skill, the setup page and the error messages now say: send one email, wait, and use the channels that need no permit. No agent should reload the form, repeat the email, or probe www.loc.gov.
+
 ## 1.0.14 — 2026-12-28
 
 - Every command, search line, link and sentence on the desk and the setup page has a copy button, also the other searches to try. A short message says what was copied, and says so if the browser refused.

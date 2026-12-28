@@ -11,7 +11,7 @@ Use this skill whenever an AI agent needs to search, verify, or download materia
 
 1. **Never bypass Cloudflare, WAF challenges, or CAPTCHAs.** Do not use TLS impersonation (`curl_cffi`), stealth headless browsers, CAPTCHA solvers, proxy rotation, or `cf_clearance` cookie extraction/replay to evade `HTTP 403` / `cf-mitigated: challenge` responses on `www.loc.gov` or `tile.loc.gov/storage-services/`.
 2. **Use official, zero-Cloudflare channels first.** Most genealogical and historical tasks can be answered completely via LoC's official AWS Open Data S3 bucket, LC Labs Open Data packages, SRU Catalog API, IIIF Image API, DPLA, Internet Archive, and Harvard `AmericanStories` — with zero bot friction.
-3. **Request an official User-Agent allowlist before hitting `www.loc.gov`.** LoC's Computational Data Services team issues official Cloudflare `User-Agent` exceptions by email (`compdataservices@ask.loc.gov`) or via `https://ask.loc.gov/dataservices`. Until `LOC_USER_AGENT` is issued and saved in a git-ignored `.env` file (`chmod 600`), the CLI refuses direct `www.loc.gov` requests.
+3. **Request an official User-Agent allowlist before hitting `www.loc.gov`.** LoC's Computational Data Services team issues official Cloudflare `User-Agent` exceptions by email (`compdataservices@ask.loc.gov`). Its web form (`https://ask.loc.gov/dataservices`) was closed on 28 December 2026, so a person sends **one** email and waits. Never reload the form, repeat the email, or probe `www.loc.gov` to see if something changed: use the zero-Cloudflare channels in the meantime. Until `LOC_USER_AGENT` is issued and saved in a git-ignored `.env` file (`chmod 600`), the CLI refuses direct `www.loc.gov` requests.
 4. **Respect pacing and circuit breakers.** Enforce at least **5 seconds** between requests to `www.loc.gov` (well under LoC's documented 20 req/min JSON cap). Any `HTTP 403` challenge or `HTTP 429` immediately trips a **1-hour per-host circuit breaker** and stops without retrying.
 5. **Protect secrets and personal identity.** Keep `LOC_USER_AGENT` (which includes a contact email) and `DPLA_API_KEY` strictly inside a git-ignored `.env` file (`chmod 600`). Never commit `.env`, API keys, or contact emails to Git, logs, or PRs.
 6. **Verify downloaded media.** Always check image magic bytes (built into `--download` / `--download-dir`) so HTML error pages are never saved as `.jpg`/`.png`.
@@ -100,7 +100,7 @@ python3 scripts/loc_archive_cli.py loc-api --collection civil-war-maps --query "
 ## Setting Up Official Allowlisted Access & DPLA
 
 Read [`references/ethical-access-guide.md`](references/ethical-access-guide.md) for:
-- The exact **Library of Congress Computational Data Services** email (`compdataservices@ask.loc.gov`) and web-form (`ask.loc.gov/dataservices`) request template,
+- The exact **Library of Congress Computational Data Services** email (`compdataservices@ask.loc.gov`) request template (the web form at `ask.loc.gov/dataservices` was closed on 28 December 2026),
 - The 1-command **DPLA free API key** registration flow,
 - Open **state NDNP partner newspaper portals** (verified status),
 - Provenance, rights, and citation standards when recording LoC sources.
