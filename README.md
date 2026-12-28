@@ -2,7 +2,7 @@
 
 An open-source, zero-dependency starter kit, multi-agent coordination harness, ethical archive playbook, and skill bundle for running **Claude Code, Codex, Gemini, and other AI research agents** on family history without hallucinating ancestors, colliding across branches, leaking living relatives' data, or violating archive terms of service.
 
-Built from real-world multi-agent genealogical research and standing on the shoulders of the open-source AI genealogy community (see [`CITATIONS.md`](CITATIONS.md)).
+Built from real-world multi-agent genealogical research and standing on the shoulders of the open-source AI genealogy community (see [`CITATIONS.md`](CITATIONS.md)). Overview page under Lab at [starl3xx.fun/genealogy](https://starl3xx.fun/genealogy).
 
 ---
 

@@ -1,0 +1,21 @@
+name: Upstream Skill Health Check
+
+on:
+  schedule:
+    - cron: "0 12 * * 1" # Every Monday at 12:00 UTC
+  workflow_dispatch:
+
+jobs:
+  upstream-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify bundled tests and public-repo hygiene
+        run: python3 -m unittest discover -s tests -v
+      - name: Dry-run sync against all upstream open-source skill repositories
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 tools/bootstrap_skills.py sync --preset all --target /tmp/upstream-dry-run --dry-run
