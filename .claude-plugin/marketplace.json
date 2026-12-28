@@ -1,0 +1,34 @@
+{
+  "name": "ethical-genealogy",
+  "owner": {
+    "name": "starl3xx",
+    "url": "https://github.com/starl3xx"
+  },
+  "metadata": {
+    "description": "The Ethical Genealogy Agent Kit for Claude Code.",
+    "version": "1.0.5"
+  },
+  "plugins": [
+    {
+      "name": "ethical-genealogy-agent-kit",
+      "source": "./",
+      "description": "Coordinate multi-agent family-history research with ethical archive access, handwriting review, and living-person privacy guards.",
+      "version": "1.0.5",
+      "author": {
+        "name": "starl3xx"
+      },
+      "homepage": "https://starl3xx.fun/genealogy",
+      "repository": "https://github.com/starl3xx/ethical-genealogy-agent-kit",
+      "license": "MIT",
+      "keywords": [
+        "genealogy",
+        "family-history",
+        "archives",
+        "library-of-congress",
+        "handwriting",
+        "privacy"
+      ],
+      "category": "research"
+    }
+  ]
+}

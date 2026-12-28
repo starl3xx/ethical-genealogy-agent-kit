@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep Grok plugin manifests on one semantic version (stdlib only)."""
+"""Keep the plugin manifests for Claude Code, Grok and Agent Plugins on one semantic version (stdlib only)."""
 from __future__ import annotations
 
 import argparse
@@ -13,6 +13,8 @@ MANIFESTS = [
     ROOT / ".cursor-plugin" / "plugin.json",
     ROOT / "plugin.json",
     ROOT / ".cursor-plugin" / "marketplace.json",
+    ROOT / ".claude-plugin" / "plugin.json",
+    ROOT / ".claude-plugin" / "marketplace.json",
 ]
 
 
@@ -37,24 +39,18 @@ def bump_patch(version: str) -> str:
 
 
 def write_version(version: str) -> None:
-    grok = load(ROOT / ".cursor-plugin" / "plugin.json")
-    grok["version"] = version
-    dump(ROOT / ".cursor-plugin" / "plugin.json", grok)
-
-    agent = load(ROOT / "plugin.json")
-    agent["version"] = version
-    dump(ROOT / "plugin.json", agent)
-
-    market = load(ROOT / ".cursor-plugin" / "marketplace.json")
-    market.setdefault("metadata", {})["version"] = version
-    plugins = market.get("plugins") or []
-    if plugins and isinstance(plugins[0], dict):
-        plugins[0]["version"] = version
-    dump(ROOT / ".cursor-plugin" / "marketplace.json", market)
+    for path in MANIFESTS:
+        data = load(path)
+        if path.name == "plugin.json":
+            data["version"] = version
+        else:
+            for entry in (data.setdefault("metadata", {}), *data.get("plugins", [])[:1]):
+                entry["version"] = version
+        dump(path, data)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Sync or bump the Grok plugin version.")
+    parser = argparse.ArgumentParser(description="Sync or bump the plugin version.")
     parser.add_argument("--set", dest="set_version", help="Write this MAJOR.MINOR.PATCH version.")
     parser.add_argument("--patch", action="store_true", help="Bump the patch version.")
     parser.add_argument("--print", action="store_true", help="Print the current version.")

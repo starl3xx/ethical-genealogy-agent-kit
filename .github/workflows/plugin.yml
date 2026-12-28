@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Validate Grok plugin manifests
+      - name: Validate the plugin manifests
         run: python3 tools/validate_plugin.py
       - name: Run plugin packaging tests
         run: python3 -m unittest tests.test_plugin -v
@@ -40,7 +40,7 @@ jobs:
             echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if git diff --name-only HEAD~1 HEAD | grep -Eq '^(skills/|rules/|commands/|tools/|docs/GROK_PLUGIN\.md|assets/logo\.svg|plugin\.json|\.cursor-plugin/)'; then
+          if git diff --name-only HEAD~1 HEAD | grep -Eq '^(skills/|rules/|commands/|tools/|docs/GROK_PLUGIN\.md|assets/logo\.svg|plugin\.json|\.cursor-plugin/|\.claude-plugin/)'; then
             NEW="$(python3 tools/bump_plugin_version.py --patch)"
             echo "changed=true" >> "$GITHUB_OUTPUT"
             echo "version=$NEW" >> "$GITHUB_OUTPUT"
@@ -53,6 +53,6 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .cursor-plugin/plugin.json .cursor-plugin/marketplace.json plugin.json
+          git add .cursor-plugin .claude-plugin plugin.json
           git commit -m "Bump plugin version to ${{ steps.bump.outputs.version }}"
           git push

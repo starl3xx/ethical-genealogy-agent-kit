@@ -2,13 +2,21 @@
 """Plugin manifest, version sync, and marketplace packaging tests."""
 from __future__ import annotations
 
-import json
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import bump_plugin_version as bump  # noqa: E402
+
+
+def versions(manifest: dict) -> list[str]:
+    parts = [manifest["metadata"], *manifest["plugins"]] if "plugins" in manifest else [manifest]
+    return [part["version"] for part in parts]
 
 
 class PluginPackagingTests(unittest.TestCase):
@@ -23,14 +31,20 @@ class PluginPackagingTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn("Plugin OK:", proc.stdout)
 
-    def test_versions_stay_in_sync(self):
-        grok = json.loads((ROOT / ".cursor-plugin" / "plugin.json").read_text(encoding="utf-8"))
-        agent = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
-        market = json.loads((ROOT / ".cursor-plugin" / "marketplace.json").read_text(encoding="utf-8"))
-        self.assertEqual(grok["version"], agent["version"])
-        self.assertEqual(grok["version"], market["metadata"]["version"])
-        self.assertEqual(grok["version"], market["plugins"][0]["version"])
-        self.assertEqual(grok["name"], "ethical-genealogy-agent-kit")
+    def test_a_bump_changes_the_version_everywhere(self):
+        self.assertEqual({v for path in bump.MANIFESTS for v in versions(bump.load(path))}, {bump.current_version()})
+        with tempfile.TemporaryDirectory() as tmp:
+            copies = [Path(tmp) / str(i) / path.name for i, path in enumerate(bump.MANIFESTS)]
+            for path, copy in zip(bump.MANIFESTS, copies):
+                copy.parent.mkdir()
+                copy.write_bytes(path.read_bytes())
+            with mock.patch.object(bump, "MANIFESTS", copies):
+                bump.write_version("9.8.7")
+            self.assertEqual({v for copy in copies for v in versions(bump.load(copy))}, {"9.8.7"})
+        workflow = (ROOT / ".github" / "workflows" / "plugin.yml").read_text(encoding="utf-8")
+        committed = next(line.split()[2:] for line in workflow.splitlines() if line.strip().startswith("git add "))
+        for path in bump.MANIFESTS:
+            self.assertTrue(set(committed) & {path.name, path.parent.name}, f"plugin.yml does not commit {path}")
 
     def test_logo_is_square_svg(self):
         logo = (ROOT / "assets" / "logo.svg").read_text(encoding="utf-8")

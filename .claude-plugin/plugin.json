@@ -1,0 +1,20 @@
+{
+  "name": "ethical-genealogy-agent-kit",
+  "version": "1.0.5",
+  "description": "Coordinate multi-agent family-history research with ethical archive access, handwriting review, and living-person privacy guards.",
+  "author": {
+    "name": "starl3xx",
+    "url": "https://github.com/starl3xx"
+  },
+  "homepage": "https://starl3xx.fun/genealogy",
+  "repository": "https://github.com/starl3xx/ethical-genealogy-agent-kit",
+  "license": "MIT",
+  "keywords": [
+    "genealogy",
+    "family-history",
+    "archives",
+    "library-of-congress",
+    "handwriting",
+    "privacy"
+  ]
+}

@@ -14,11 +14,13 @@
   <img alt="Python 3.10 or newer" src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&amp;logoColor=white">
   <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-none-2ea44f">
   <img alt="Works with Claude Code, Codex, Gemini and Grok Build" src="https://img.shields.io/badge/agents-Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20Gemini%20%C2%B7%20Grok%20Build-8250df">
+  <a href="#claude-code-plugin"><img alt="Claude Code plugin" src="https://img.shields.io/badge/Claude%20Code-plugin-D97757?logo=claude&amp;logoColor=white"></a>
   <a href="docs/GROK_PLUGIN.md"><img alt="Grok Bot plugin" src="https://img.shields.io/badge/Grok%20Bot-plugin-111111"></a>
 </p>
 
 <p align="center">
   <a href="#5-minute-quick-start"><b>Quick start</b></a> ·
+  <a href="#claude-code-plugin"><b>Claude Code plugin</b></a> ·
   <a href="#grok-bot-plugin"><b>Grok Bot plugin</b></a> ·
   <a href="#use-one-piece-without-installing"><b>Use one piece</b></a> ·
   <a href="docs/ETHICAL_ARCHIVE_PLAYBOOK.md"><b>Archive playbook</b></a> ·
@@ -26,7 +28,7 @@
   <a href="https://starl3xx.fun/genealogy"><b>Lab page</b></a>
 </p>
 
-An open-source, zero-dependency starter kit, multi-agent coordination harness, ethical archive playbook, skill bundle, and **Grok Bot plugin** for running **Claude Code, Codex, Gemini, Grok Bot, Grok Build, and other AI research agents** on family history without hallucinating ancestors, colliding across branches, leaking living relatives' data, or violating archive terms of service.
+An open-source, zero-dependency starter kit, multi-agent coordination harness, ethical archive playbook, skill bundle, and **plugin for Claude Code and Grok Bot** for running **Claude Code, Codex, Gemini, Grok Bot, Grok Build, and other AI research agents** on family history without hallucinating ancestors, colliding across branches, leaking living relatives' data, or violating archive terms of service.
 
 Built from real-world multi-agent genealogical research and standing on the shoulders of the open-source AI genealogy community (see [`CITATIONS.md`](CITATIONS.md)). Overview page under Lab at [starl3xx.fun/genealogy](https://starl3xx.fun/genealogy).
 
@@ -43,6 +45,7 @@ Built from real-world multi-agent genealogical research and standing on the shou
 | **Bundled Original Skills** | [`skills/`](skills/) | 1. [`library-of-congress-ethical-access`](skills/library-of-congress-ethical-access/SKILL.md)<br>2. [`multi-agent-genealogy-coordinator`](skills/multi-agent-genealogy-coordinator/SKILL.md)<br>3. [`archival-document-restore`](skills/archival-document-restore/SKILL.md) (non-destructive local scan cleanup & searchable PDF OCR without generative AI on handwriting/text) |
 | **Playbooks & Templates** | [`docs/`](docs/) & [`AGENTS.template.md`](AGENTS.template.md) | • [`docs/ETHICAL_ARCHIVE_PLAYBOOK.md`](docs/ETHICAL_ARCHIVE_PLAYBOOK.md) — field-tested archive tactics (US, Netherlands, Ireland/Ulster, UK), open JSON APIs, OCR quirks, and evidence rigor.<br>• [`docs/MULTI_AGENT_WORKFLOW.md`](docs/MULTI_AGENT_WORKFLOW.md) — parallel worktree isolation, Coordinator sequential merges, and cross-provider blind verification.<br>• [`docs/PRIVACY_AND_ZERO_LEAKS.md`](docs/PRIVACY_AND_ZERO_LEAKS.md) — protecting living people, secrets, and private archives.<br>• [`docs/GROK_PLUGIN.md`](docs/GROK_PLUGIN.md) — Grok Bot / Grok Build plugin install, local test, and update path.<br>• [`AGENTS.template.md`](AGENTS.template.md) — drop-in rules file for your own genealogy repo (`CLAUDE.md` can import it). |
 | **UI engine (optional)** | [`ui/`](ui/README.md) | Small pieces for showing a family on your own web page: medallions for birth country, ocean crossing, and war service (solid ring = confirmed, dashed = not proved), a fan chart and tree with six color modes, a map of the family's places that needs no map service, journeys with dated stops, and old maps to blend with the map of today. Plain JavaScript modules, no build step, and demo pages with an invented family and Abraham Lincoln. |
+| **Claude Code plugin** | [`.claude-plugin/`](.claude-plugin/) | Installs the four skills and the two coordinator commands with one line in Claude Code. |
 | **Grok Bot plugin** | [`.cursor-plugin/plugin.json`](.cursor-plugin/plugin.json) & [`plugin.json`](plugin.json) | Installable Grok Build / Agent Plugin with skills, rules, and coordinator commands. Import this GitHub repo as a team marketplace and enable Auto Refresh to keep Grok on `main`. |
 
 ---
@@ -102,6 +105,25 @@ python3 handwriting_queue.py resolve U001 --reading Kampen --verdict confirmed -
 </p>
 
 The queue and review page live in `.git/genealogy-coord/`, so they never get committed. The `--box` crops of the word and its full line use Pillow or ImageMagick if either is installed. Without them, the item is still queued without crops.
+
+---
+
+## Claude Code plugin
+
+In Claude Code 2.1.275 or later, this one line installs the four skills and the commands `coord-status` and `coord-check`:
+
+```text
+/plugin install ethical-genealogy-agent-kit --marketplace starl3xx/ethical-genealogy-agent-kit
+```
+
+With an older version, use two lines:
+
+```text
+/plugin marketplace add starl3xx/ethical-genealogy-agent-kit
+/plugin install ethical-genealogy-agent-kit@ethical-genealogy
+```
+
+The plugin gives Claude the skills and the tools. For the shared rules, the locks and the board in your own family repository, also follow the quick start below.
 
 ---
 
