@@ -126,7 +126,7 @@ def main() -> None:
         if args.picture == "guardrails":
             page, size = guardrails(Path(tmp)), (960, 640)
         elif args.scan:
-            page, size = review_sheet(Path(tmp), args.scan), (960, 850)
+            page, size = review_sheet(Path(tmp), args.scan), (960, 905)
         else:
             ap.error("review-sheet needs the SCAN file")
         if str(Path.home()) in page or tmp in page:

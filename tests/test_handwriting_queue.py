@@ -107,7 +107,7 @@ class HandwritingQueueTests(unittest.TestCase):
     def test_sheet_command_matches_how_the_file_is_used(self):
         """Used without the kit, the sheet must not point at tools/coord.py."""
         item = {"id": "U007", "readings": ['O"Dell', "Odell"]}
-        self.assertTrue(hq.resolve_commands(item)[0].startswith("python3 tools/coord.py uncertain resolve U007"))
+        self.assertTrue(hq.resolve_commands(item)[0][1].startswith("python3 tools/coord.py uncertain resolve U007"))
 
         alone = self.root / "alone"
         alone.mkdir()
@@ -116,9 +116,33 @@ class HandwritingQueueTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("hq_alone", copy)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
-        first = mod.resolve_commands(item)[0]
+        reading, first = mod.resolve_commands(item)[0]
+        self.assertEqual(reading, 'O"Dell')
         self.assertTrue(first.startswith("python3 handwriting_queue.py resolve U007"))
         self.assertIn('--reading "O\\"Dell"', first)
+
+    def test_readings_come_clean_out_of_the_markup(self):
+        tokens = hq.extract_uncertain_tokens("[?Kampen?] [illegible|Miller] [Miller | Muller?] [illegible: torn]")
+        self.assertEqual(len(tokens), 4)
+        self.assertEqual(hq.readings_from_tokens(tokens), ["Kampen", "Miller", "Muller"])
+
+    def test_crop_boxes_stay_on_the_page(self):
+        word, line = hq.crop_rects((0.2, 0.4, 0.2, 0.1), 1000, 500)
+        self.assertEqual((word, line), ((150, 177, 450, 272), (0, 157, 1000, 292)))
+        self.assertEqual(hq.crop_rects((200, 200, 200, 50), 1000, 500), (word, line))
+        self.assertEqual(hq.crop_rects((0.9, 0.9, 1, 1), 1000, 500)[1][2:], (1000, 500))
+        with self.assertRaisesRegex(ValueError, "outside the 1000x500 image"):
+            hq.crop_rects((2000, 10, 50, 50), 1000, 500)
+
+    def test_a_damaged_queue_is_never_overwritten(self):
+        queue = hq.queue_path()
+        add = ["add", "VR1", "scan.png", "--line", "te [?Kampen]"]
+        self.assertEqual(self._run(add)[0], 0)
+        for broken in (queue.read_text(encoding="utf-8")[:-9], '{"id": "U001"}'):
+            queue.write_text(broken, encoding="utf-8")
+            with self.assertRaisesRegex(SystemExit, "is damaged"):
+                self._run(add)
+            self.assertEqual(queue.read_text(encoding="utf-8"), broken)
 
 
 if __name__ == "__main__":

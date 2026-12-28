@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4 — 2026-12-28
+
+- `handwriting_queue.py`: crop the right place in phone photos that carry a rotation mark, and read CMYK images and the first page of a multi-page TIFF. The review sheet shows each reading beside its command, and long commands wrap. A damaged queue file now stops the command. Before this, the next `add` replaced it with an empty queue.
+
 ## 1.0.3 — 2026-12-28
 
 - `bootstrap_skills.py sync`: install outside skills from a pinned commit, check every file against its Git hash before writing anything, and refuse links and paths that leave the skill folder. Each skill is now swapped in whole, and an old copy with files that the commit does not have moves to `.agents/skills-set-aside/`. `--latest` takes the newest commit instead. Thanks to [@JustServingHim](https://x.com/JustServingHim) for the report.
