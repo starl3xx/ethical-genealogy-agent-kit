@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import calendar
 import re
+import unicodedata
 from datetime import date, timedelta
 from typing import Any, Callable
 from urllib.parse import quote, urlencode, urlsplit
@@ -494,11 +495,17 @@ def _ancestry(s: dict[str, Any]) -> Built:
             "more": _married(s), "partly": _years_only(s, "The link holds only the year.") if year else {}}
 
 
+def plain_letters(text: str) -> str:
+    """Müller → muller, Sørensen → sorensen: the letters that an American newspaper had."""
+    text = text.lower().translate(str.maketrans({"ß": "ss", "ø": "o", "æ": "ae", "œ": "oe", "ł": "l", "đ": "d", "ð": "d", "þ": "th", "’": "'"}))
+    return "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
+
+
 def _newspaperarchive(s: dict[str, Any]) -> Built:
     words = " ".join(x for x in (full_name(s), s.get("words")) if x)
-    slug = re.sub(r"[^a-z0-9]+", "-", words.lower()).strip("-")
+    slug = re.sub(r"[^a-z0-9]+", "-", plain_letters(words)).strip("-")
     if not slug:
-        return {"missing": "Give a name or other words to search for."}
+        return {"missing": "Give a name or other words, in Latin letters."}
     span, state = days(s), us_state(s)
     city = re.fullmatch(r"(?:city_)?(\d+)", s.get("location_id", ""))
     params: dict[str, Any] = {"pci": 7, "pep": slug, "psi": NEWSPAPERARCHIVE_STATES.get(state), "pc": city and city[1], "pt": s.get("paper_id")}
@@ -523,12 +530,14 @@ def _veridian(home: str) -> Callable[[dict[str, Any]], Built]:
     def build(s: dict[str, Any]) -> Built:
         span, name = years(s), full_name(s)
 
-        def one(who: str) -> str:
-            return link(home, a="q", hs=1, r=1, results=1, txq=" ".join(x for x in (who, s.get("words")) if x), dafyq=span and span[0], datyq=span and span[1])
+        def one(who: str) -> dict[str, str]:
+            words = " ".join(x for x in (who, s.get("words")) if x)
+            return {"url": link(home, a="q", hs=1, r=1, results=1, txq=words, dafyq=span and span[0], datyq=span and span[1]), "line": words}
 
-        words = " ".join(x for x in (name, s.get("words")) if x)
-        side_by_side: list[Any] = [{"label": "Only with the names side by side", "url": one(quoted(name)), "line": quoted(name)}] if " " in name else []
-        return {"url": one(name), "line": words, "used": {"given", "surname", "words", "from", "to"}, "more": side_by_side + _in_print(s, words=False),
+        if not (name or s.get("words")):
+            return {"missing": "Give a name or other words to search for."}
+        side_by_side: list[Any] = [{"label": "Only with the names side by side", **one(quoted(name))}] if " " in name else []
+        return {**one(name), "used": {"given", "surname", "words", "from", "to"}, "more": side_by_side + _in_print(s, words=False),
                 "partly": _years_only(s, "The link holds only the years. Look for the day in the list.")}
 
     return build

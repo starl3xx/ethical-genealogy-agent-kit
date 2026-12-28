@@ -177,11 +177,13 @@ class SiteTests(unittest.TestCase):
         self.assertEqual(set(sites.NEWSPAPERARCHIVE_STATES), set(sites.US_STATES))
         self.assertEqual(len(set(sites.NEWSPAPERARCHIVE_STATES.values())), 51)
         self.assertTrue(self.built("newspaperarchive", place="Iowa")["problems"])
+        self.assertIn("&pep=jose-muller-sorensen&", self.built("newspaperarchive", given="José", surname="Müller", words="Sørensen", place="Ohio")["url"])
 
     def test_state_collections_of_newspapers(self):
         got = self.built("california-papers", given="Mary", surname="Lincoln", words="hotel", place="Sacramento, California", **{"from": "1865-04", "to": "1867"})
         self.assertEqual(got["url"], "https://cdnc.ucr.edu/?a=q&hs=1&r=1&results=1&txq=Mary%20Lincoln%20hotel&dafyq=1865&datyq=1867")
-        self.assertEqual(asked(got["more"][0]["url"])["txq"], '"Mary Lincoln" hotel')
+        self.assertEqual((asked(got["more"][0]["url"])["txq"], got["more"][0]["line"]), ('"Mary Lincoln" hotel',) * 2)
+        self.assertTrue(self.built("california-papers", place="California", **{"from": "1865"})["problems"])
         self.assertEqual({name for name, _, _ in got["left_out"]}, {"dates", "place"})
         self.assertEqual(asked(self.built("illinois-papers", surname="Lincoln")["url"]), {"a": "q", "hs": "1", "r": "1", "results": "1", "txq": "Lincoln"})
 
