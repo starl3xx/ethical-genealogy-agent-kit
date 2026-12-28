@@ -10,6 +10,12 @@ Supported upstream repositories (preserving original LICENSE & NOTICE files):
   - nachoiacovino/skills (paper-trail)     (MIT)
   - sliday/genealogy-research              (MIT)
   - mattprusak/autoresearch-genealogy      (MIT)
+
+A skill is code and instructions that an agent will follow, so `sync` is strict:
+  - Each repository is pinned to the commit in UPSTREAM_SOURCES. `--latest` opts out.
+  - Every downloaded file must match its Git hash in that commit.
+  - A path that leaves the skill folder, or a link, is refused.
+  - One refused file stops the skill before anything is written.
 """
 from __future__ import annotations
 
@@ -17,22 +23,25 @@ import argparse
 import hashlib
 import json
 import os
-import py_compile
+import re
 import shutil
 import subprocess
 import sys
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 ROOT = Path(__file__).resolve().parents[1]
 BUNDLED_SKILLS_DIR = ROOT / "skills"
 
+# `commit` is the version that this kit installs. Before you change one, read what changed:
+# https://github.com/<repo>/compare/<old commit>...<new commit>
 UPSTREAM_SOURCES: dict[str, dict[str, Any]] = {
     "cuth": {
         "repo": "ItIsCuthNotCup/genealogy-agent-skills",
         "branch": "main",
+        "commit": "b63893f2de804c2aa6ebcd5fca4be8196b685dc2",
         "license": "Apache-2.0",
         "layout": "multi-dir",
         "description": "25+ evidence-first regional and forensic genealogy skills (US, UK, Ireland, Benelux, DACH, Commonwealth, DNA, GPS, newspapers, manifests, etc.)",
@@ -40,6 +49,7 @@ UPSTREAM_SOURCES: dict[str, dict[str, Any]] = {
     "paper-trail": {
         "repo": "nachoiacovino/skills",
         "branch": "main",
+        "commit": "9a9be07684e10a620a16ce75a9b9b12787850ffe",
         "license": "MIT",
         "layout": "subpath",
         "subpath": "skills/paper-trail",
@@ -49,6 +59,7 @@ UPSTREAM_SOURCES: dict[str, dict[str, Any]] = {
     "genealogy-research": {
         "repo": "sliday/genealogy-research",
         "branch": "main",
+        "commit": "502bb7e5fa88294091285b2124031dbe3cf4f6d6",
         "license": "MIT",
         "layout": "root",
         "skill_name": "genealogy-research",
@@ -57,6 +68,7 @@ UPSTREAM_SOURCES: dict[str, dict[str, Any]] = {
     "autoresearch-genealogy": {
         "repo": "mattprusak/autoresearch-genealogy",
         "branch": "main",
+        "commit": "7c061e9653ec85a68ac71b0d918e90ccfafd393c",
         "license": "MIT",
         "layout": "root",
         "skill_name": "archive-checklists",
@@ -144,16 +156,40 @@ def install_local_skills(target_root: Path, dry_run: bool = False) -> list[str]:
     return installed
 
 
-def list_upstream_tree(repo: str, branch: str) -> dict[str, Any]:
-    branch_info = gh_api_json(f"repos/{repo}/branches/{branch}")
-    sha = branch_info["commit"]["sha"]
-    tree_resp = gh_api_json(f"repos/{repo}/git/trees/{sha}?recursive=1")
-    blobs = {
-        item["path"]: item["sha"]
-        for item in tree_resp.get("tree", [])
-        if item.get("type") == "blob"
-    }
-    return {"head_sha": sha, "blobs": blobs}
+def latest_commit(repo: str, branch: str) -> str:
+    return gh_api_json(f"repos/{repo}/branches/{branch}")["commit"]["sha"]
+
+
+def list_upstream_tree(repo: str, commit: str) -> dict[str, Any]:
+    tree_resp = gh_api_json(f"repos/{repo}/git/trees/{commit}?recursive=1")
+    if tree_resp.get("truncated"):
+        raise ValueError(f"GitHub sent an incomplete file list for {repo}@{commit[:8]}")
+    blobs: dict[str, str] = {}
+    links: list[str] = []
+    for item in tree_resp.get("tree", []):
+        if item.get("type") == "blob" and item.get("mode") in ("100644", "100755"):
+            blobs[item["path"]] = item["sha"]
+        elif item.get("type") != "tree":  # symbolic link or submodule
+            links.append(item["path"])
+    return {"blobs": blobs, "links": links}
+
+
+def check_skill_name(name: str) -> str:
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name):
+        raise ValueError(f"Unsafe skill name {name!r}")
+    return name
+
+
+def safe_destination(skill_dir: Path, rel: str) -> Path:
+    """Return the path for `rel`, or raise when it would land outside the skill folder."""
+    parts = rel.split("/")
+    if "\\" in rel or ":" in rel or any(p in ("", ".", "..") or p.lower() == ".git" for p in parts):
+        raise ValueError(f"Unsafe path {rel!r}")
+    dest = skill_dir.joinpath(*parts)
+    # A link that is already on this disk must not lead the write somewhere else.
+    if not dest.resolve().is_relative_to(skill_dir.resolve()):
+        raise ValueError(f"Unsafe path {rel!r}: a link leads outside {skill_dir.name}/")
+    return dest
 
 
 def sync_files_into_skill(
@@ -166,52 +202,49 @@ def sync_files_into_skill(
     skill_name: str,
     dry_run: bool = False,
     fetcher=fetch_raw_file,
+    links: Iterable[str] = (),
 ) -> tuple[bool, list[str]]:
-    agents_dir = target_root / ".agents" / "skills"
-    skill_dir = agents_dir / skill_name
+    skill_dir = target_root / ".agents" / "skills" / check_skill_name(skill_name)
     prefix = (src_prefix.rstrip("/") + "/") if src_prefix else ""
 
-    up_files = {
-        (p[len(prefix) :] if prefix else p): sha
+    for link in links:
+        if link.startswith(prefix):
+            raise ValueError(f"{link!r} is a link, not a file")
+    # Skip nested git/ci metadata for root-layout repos
+    wanted = {
+        p[len(prefix):]: (p, sha)
         for p, sha in blobs.items()
-        if (p.startswith(prefix) if prefix else True)
+        if p.startswith(prefix) and not p[len(prefix):].startswith(".git")
     }
-    if not up_files:
+    if not wanted:
         raise ValueError(f"No files found at prefix {src_prefix!r} in {repo}@{ref[:8]}")
-
-    changed: list[str] = []
-    py_written: list[Path] = []
-
-    for rel, up_sha in sorted(up_files.items()):
-        # Skip nested git/ci metadata for root-layout repos
-        if rel.startswith((".github/", ".git")):
-            continue
-        dest = skill_dir / rel
-        if dest.exists() and git_blob_sha(dest.read_bytes()) == up_sha:
-            continue
-        changed.append(rel)
-        if not dry_run:
-            data = fetcher(repo, ref, f"{prefix}{rel}")
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(data)
-            if rel.endswith(".py"):
-                py_written.append(dest)
-
     # Preserve upstream LICENSE & NOTICE inside every synced skill directory
     for legal in ("LICENSE", "NOTICE"):
-        if legal in blobs and legal not in up_files:
-            dest = skill_dir / legal
-            if not dest.exists() or git_blob_sha(dest.read_bytes()) != blobs[legal]:
-                changed.append(legal)
-                if not dry_run:
-                    skill_dir.mkdir(parents=True, exist_ok=True)
-                    dest.write_bytes(fetcher(repo, ref, legal))
+        if legal in blobs:
+            wanted.setdefault(legal, (legal, blobs[legal]))
 
-    if not dry_run:
-        ensure_claude_symlink(target_root, skill_name)
-        for pyf in py_written:
-            py_compile.compile(str(pyf), doraise=True)
+    stale: list[tuple[str, Path, str, str]] = []
+    for rel, (source, sha) in sorted(wanted.items()):
+        dest = safe_destination(skill_dir, rel)
+        if not dest.is_file() or git_blob_sha(dest.read_bytes()) != sha:
+            stale.append((rel, dest, source, sha))
+    changed = [rel for rel, *_ in stale]
+    if dry_run:
+        return bool(changed), changed
 
+    # Check every file before the first write, so a refused skill changes nothing.
+    verified: list[tuple[Path, bytes]] = []
+    for rel, dest, source, sha in stale:
+        data = fetcher(repo, ref, source)
+        if git_blob_sha(data) != sha:
+            raise ValueError(f"{source} does not match its Git hash in {repo}@{ref[:8]}")
+        if rel.endswith(".py"):
+            compile(data, rel, "exec", dont_inherit=True)
+        verified.append((dest, data))
+    for dest, data in verified:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(data)
+    ensure_claude_symlink(target_root, skill_name)
     return bool(changed), changed
 
 
@@ -222,7 +255,7 @@ def cmd_list_sources(_: argparse.Namespace) -> int:
             print(f"  - {p.name}")
     print("\nSupported upstream open-source repositories (install via `sync`):")
     for key, info in UPSTREAM_SOURCES.items():
-        print(f"  - {key:22s} | {info['repo']} ({info['license']}) — {info['description']}")
+        print(f"  - {key:22s} | {info['repo']}@{info['commit'][:8]} ({info['license']}) — {info['description']}")
     print(f"\nStarter preset (`--preset starter`) installs: paper-trail, genealogy-research, + {len(STARTER_CUTH_SKILLS)} core cuth skills.")
     return 0
 
@@ -267,8 +300,13 @@ def cmd_sync(args: argparse.Namespace) -> int:
 
     for src_key, skill_filter in plan:
         info = UPSTREAM_SOURCES[src_key]
-        tree = list_upstream_tree(info["repo"], info["branch"])
-        sha = tree["head_sha"]
+        sha = latest_commit(info["repo"], info["branch"]) if args.latest else info["commit"]
+        if sha != info["commit"]:
+            print(
+                f"  NOTE: {info['repo']} moved past the pinned commit. Read what changed before an agent uses it:\n"
+                f"        https://github.com/{info['repo']}/compare/{info['commit'][:12]}...{sha[:12]}"
+            )
+        tree = list_upstream_tree(info["repo"], sha)
         blobs = tree["blobs"]
 
         if info["layout"] == "multi-dir":
@@ -284,6 +322,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
                     repo=info["repo"],
                     ref=sha,
                     blobs=blobs,
+                    links=tree["links"],
                     src_prefix=sk,
                     skill_name=sk,
                     dry_run=args.dry_run,
@@ -299,6 +338,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
                 repo=info["repo"],
                 ref=sha,
                 blobs=blobs,
+                links=tree["links"],
                 src_prefix=prefix,
                 skill_name=sk_name,
                 dry_run=args.dry_run,
@@ -311,6 +351,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
             "repo": info["repo"],
             "license": info["license"],
             "last_synced_sha": sha,
+            "pinned": sha == info["commit"],
             "last_synced_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "skills": synced_names,
         }
@@ -337,6 +378,7 @@ def main(argv: list[str] | None = None) -> int:
     sy.add_argument("--source", choices=sorted(UPSTREAM_SOURCES.keys()), help="Sync one specific upstream repository")
     sy.add_argument("--skill", action="append", help="Specific skill name(s) for multi-dir repos (repeatable)")
     sy.add_argument("--target", default=".", help="Target repository root (default: current directory)")
+    sy.add_argument("--latest", action="store_true", help="Use the newest upstream commit instead of the pinned one")
     sy.add_argument("--dry-run", action="store_true")
 
     args = p.parse_args(argv)
@@ -345,7 +387,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "install-local":
         return cmd_install_local(args)
     if args.cmd == "sync":
-        return cmd_sync(args)
+        try:
+            return cmd_sync(args)
+        except (ValueError, SyntaxError) as err:
+            print(f"REFUSED: {err}. This skill was not changed.", file=sys.stderr)
+            return 1
     return 2
 
 
