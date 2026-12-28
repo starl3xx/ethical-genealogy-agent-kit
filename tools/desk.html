@@ -39,6 +39,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button, select, label, summary, a { touch-action: manipulation; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip { position: fixed; z-index: 30; left: 16px; top: -60px; padding: 10px 16px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); }
+.skip:focus { top: 12px; }
+main:focus { outline: none; }
 .soft { color: var(--soft); }
 .small { font-size: 14px; }
 .num { font-variant-numeric: tabular-nums; }
@@ -46,7 +50,7 @@ button, select, label, summary, a { touch-action: manipulation; }
 /* top */
 .top { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--paper) 92%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); padding-top: env(safe-area-inset-top); }
 .top > div { max-width: 1240px; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; gap: 8px 20px; }
-.brand { font: 500 20px/1.2 var(--serif); white-space: nowrap; color: inherit; text-decoration: none; }
+.brand { font: 500 20px/1.2 var(--serif); padding: 8px 0; white-space: nowrap; color: inherit; text-decoration: none; }
 nav { position: relative; display: flex; gap: 2px; }
 nav a { position: relative; z-index: 1; padding: 8px 14px; border-radius: 99px; color: var(--soft); text-decoration: none; white-space: nowrap; transition: color .15s; }
 nav a[aria-current] { color: var(--accent-ink); }
@@ -56,7 +60,7 @@ nav.ready i { transition: transform .28s var(--out), width .28s var(--out); }
 .live { margin-left: auto; display: flex; align-items: center; gap: 7px; font-size: 14px; color: var(--soft); white-space: nowrap; }
 .live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
 .live.off { color: var(--warn); } .live.off::before { background: var(--warn); }
-.help { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); cursor: pointer; }
+.help { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); cursor: pointer; }
 
 main { max-width: 1240px; margin: 0 auto; padding: 22px 20px 96px; }
 .notice { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-bottom: 18px; padding: 12px 16px; border: 1px solid var(--rose-line); border-radius: 14px; background: var(--rose); }
@@ -67,7 +71,8 @@ main { max-width: 1240px; margin: 0 auto; padding: 22px 20px 96px; }
 .btn { background: var(--accent); color: var(--accent-ink); font-weight: 550; }
 .ghost { background: var(--card); border-color: var(--line); color: var(--ink); }
 .btn:active, .ghost:active { transform: scale(.97); }
-.tiny { min-height: 32px; padding: 4px 12px; font-size: 14px; }
+.tiny { position: relative; min-height: 32px; padding: 4px 12px; font-size: 14px; }
+.tiny::after { content: ""; position: absolute; inset: -4px; } /* looks small, and is still 40 px for a finger */
 .btn[disabled] { opacity: .5; cursor: default; }
 .done { background: var(--ok-back); border-color: transparent; color: var(--ok); }
 @media (hover: hover) {
@@ -80,7 +85,8 @@ main { max-width: 1240px; margin: 0 auto; padding: 22px 20px 96px; }
 
 /* the bar above the list */
 .lanes { display: inline-flex; border: 1px solid var(--line); border-radius: 99px; padding: 3px; background: var(--card); max-width: 100%; }
-.lanes button { border: 0; background: none; border-radius: 99px; padding: 6px 13px; cursor: pointer; color: var(--soft); white-space: nowrap; transition: background-color .15s, color .15s; }
+.lanes button { position: relative; border: 0; background: none; border-radius: 99px; padding: 6px 13px; cursor: pointer; color: var(--soft); white-space: nowrap; transition: background-color .15s, color .15s; }
+.lanes button::after { content: ""; position: absolute; inset: -2px 0; }
 .lanes button[aria-pressed=true] { background: var(--rose); color: var(--ink); font-weight: 550; }
 .lanes b { font-variant-numeric: tabular-nums; font-weight: 600; margin-left: 4px; }
 .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
@@ -131,7 +137,7 @@ textarea { width: 100%; min-height: 84px; resize: vertical; display: block; line
 .more li > div { flex: 1 1 260px; min-width: 0; }
 .more code { display: block; font: 13px/1.5 var(--mono); color: var(--soft); overflow-wrap: anywhere; }
 details { border-top: 1px solid var(--line); padding-top: 10px; }
-summary { cursor: pointer; color: var(--soft); padding: 4px 0; }
+summary { cursor: pointer; color: var(--soft); padding: 8px 0; }
 .fold { border-top: 0; margin-top: 6px; padding-top: 0; }
 details ul { margin-top: 6px; display: grid; gap: 6px; }
 details li { padding-left: 16px; position: relative; }
@@ -179,7 +185,7 @@ details li::before { content: ""; position: absolute; left: 3px; top: 10px; widt
 .tune { display: grid; gap: 10px; }
 .tune .chips { align-items: center; }
 .tune button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.eye input[type=range] { width: 130px; }
+.eye input[type=range] { width: 130px; height: 40px; margin: 0; }
 .kept { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .kept figure { position: relative; }
 .kept canvas { display: block; width: 100%; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
@@ -212,7 +218,7 @@ mark { background: var(--rose); color: inherit; border-radius: 5px; padding: 1px
 /* setup */
 .split.setup { grid-template-columns: 216px minmax(0, 1fr); }
 .setup > aside { position: sticky; top: 80px; padding: 14px; }
-.steps a { display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: 10px; color: inherit; text-decoration: none; }
+.steps a { display: flex; align-items: center; gap: 9px; min-height: 40px; padding: 7px 8px; border-radius: 10px; color: inherit; text-decoration: none; }
 .steps a span { margin-left: auto; white-space: nowrap; }
 .steps i, .skills i { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--rose-line); display: grid; place-items: center; font: 700 12px/1 var(--sans); color: var(--ok); transition: background-color .2s, border-color .2s; }
 .steps i.any { border-color: transparent; color: var(--rose-line); }
@@ -226,7 +232,7 @@ mark { background: var(--rose); color: inherit; border-radius: 5px; padding: 1px
 .step > * + * { margin-top: 14px; } .step > h2 + p { margin-top: 0; }
 .no { font-size: 17px; color: var(--accent); font-variant-numeric: tabular-nums; }
 .group > * + * { margin-top: 8px; } details > .group { margin-top: 14px; }
-.chip { min-height: 38px; padding: 6px 14px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); cursor: pointer; transition: transform .12s var(--out), background-color .15s, border-color .15s; }
+.chip { min-height: 40px; padding: 6px 14px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); cursor: pointer; transition: transform .12s var(--out), background-color .15s, border-color .15s; }
 .chip:active { transform: scale(.97); }
 .chip[aria-pressed=true] { background: var(--rose); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 @media (hover: hover) { .chip:hover { border-color: var(--accent); } .steps a:hover { background: var(--rose); } }
@@ -277,7 +283,7 @@ kbd { font: 600 13px/1 var(--mono); padding: 4px 7px; border-radius: 6px; border
   .top > div { flex-wrap: wrap; padding: 10px 16px 8px; }
   nav { order: 3; width: 100%; overflow-x: auto; scrollbar-width: none; }
   nav { gap: 0; }
-  nav a { padding: 8px 9px; font-size: 15px; }
+  nav a { padding: 9px; font-size: 15px; }
   .lanes button { padding: 6px 10px; }
   .help { display: none; }
   main { padding: 16px 16px 96px; }
@@ -315,13 +321,14 @@ kbd { font: 600 13px/1 var(--mono); padding: 4px 7px; border-radius: 6px; border
 </style>
 </head>
 <body>
+<a class="skip" id="skip" href="#main">Go to the page</a>
 <header class="top"><div>
   <a class="brand" href="#/searches">Human desk</a>
   <nav id="nav" aria-label="Pages"></nav>
   <span class="live" id="live" role="status"></span>
   <button class="help" id="help" type="button" aria-label="Keys and help">?</button>
 </div></header>
-<main id="main"></main>
+<main id="main" tabindex="-1"></main>
 <div class="toast" id="toast" role="status" hidden><span></span><button type="button" hidden>Undo</button></div>
 <aside class="star" id="star" aria-label="Star the kit" hidden>
   <h2>Did this save you some time?</h2>
@@ -453,20 +460,26 @@ function showQueued(q) {
 }
 
 /* ---------- copy ---------- */
+/* "Copy the link" says "Copied the link". A bare "Copy" says what is in the clipboard now. */
+const whatWas = (text, label) => /^Copy \S/.test(label) ? label.replace(/^Copy/, "Copied") : `Copied “${text.length > 48 ? text.slice(0, 46).trimEnd() + "…" : text}”`;
 async function copy(text, button) {
+  let ok = true;
   try { await navigator.clipboard.writeText(text); }
   catch {
     const area = h("textarea", { readonly: true, style: "position:fixed;opacity:0" }); area.value = text;
-    document.body.append(area); area.select(); document.execCommand("copy"); area.remove();
+    document.body.append(area); area.select(); ok = document.execCommand("copy"); area.remove();
+    button?.focus();
   }
-  if (!button) return toast("Copied");
-  if (button.dataset.was === undefined) { button.dataset.was = button.textContent; button.style.minWidth = button.offsetWidth + "px"; }
+  if (!ok) return toast("Your browser did not copy it. Select the text, and copy it yourself.");
+  if (button && button.dataset.was === undefined) { button.dataset.was = button.textContent; button.style.minWidth = button.offsetWidth + "px"; }
+  toast(whatWas(text, button?.dataset.was || "Copy"));
+  if (!button) return;
   button.textContent = "Copied ✓"; button.classList.add("done");
   clearTimeout(button.timer);
   button.timer = setTimeout(() => { button.textContent = button.dataset.was; button.classList.remove("done"); }, 1500);
 }
 const copyButton = (text, label = "Copy", cls = "ghost tiny", also) =>
-  h("button." + cls.replace(/ /g, "."), { type: "button", onclick: (e) => { copy(text, e.currentTarget); also?.(); } }, label);
+  h("button." + cls.replace(/ /g, "."), { type: "button", title: label === "Copy" ? text : null, onclick: (e) => { copy(text, e.currentTarget); also?.(); } }, label);
 let toastTimer;
 function toast(text, undo) {
   const box = $("toast"), button = box.lastElementChild;
@@ -662,7 +675,7 @@ function openers(i, b, label, main) {
   const line = b.line && (site.open !== "form" || i.ways) ? copyButton(b.line, main ? (i.task === "letter" ? "Copy the text" : "Copy the search line") : "Copy", (main && site.open === "line" ? "btn" : "ghost") + (main ? "" : " tiny"), () => wentTo(i.id, label)) : null;
   const url = b.url && site.open === "link" ? copyButton(b.url, "Copy the link", "ghost" + (main ? "" : " tiny")) : null;
   if (line && main && site.open === "line") line.id = "copy-main"; else if (url && main) url.id = "copy-main";
-  return site.open === "line" ? [line, main ? open : null] : [open, main ? url : null, main ? line : null];
+  return site.open === "line" ? [line, main ? open : null] : main ? [open, url, line] : [open, line || url];
 }
 /* Several lines with one label, such as other search words, take one row with a button for each. */
 function grouped(more) {
@@ -894,7 +907,8 @@ function work(i) {
 function empty(kind) {
   const lane = S.lane[kind], filtered = S.find[kind] || Object.values(S.only[kind] || {}).some(Boolean);
   if (filtered) return h("div.empty", {}, h("h2", {}, "Nothing fits"), h("p", {}, "No job here has all of that."), h("button.ghost", { type: "button", onclick: () => { S.find[kind] = ""; S.only[kind] = {}; store.set("only", S.only); draw(); } }, "Clear the filters"));
-  if (lane !== "open") return h("div.empty", {}, h("h2", {}, lane === "answered" ? "No answers wait" : "Nothing is closed yet"), h("p", {}, lane === "answered" ? "Your agents have picked up everything that you sent." : "A job closes when an agent tells you what came of it."));
+  if (lane !== "open") return h("div.empty", {}, h("h2", {}, lane === "answered" ? "No answers wait" : "Nothing is closed yet"), h("p", {}, lane === "answered" ? "Your agents have picked up everything that you sent." : "A job closes when an agent tells you what came of it."),
+    h("button.ghost", { type: "button", onclick: () => { S.lane[kind] = "open"; draw(); } }, `Back to open jobs (${S.items.filter((i) => i.kind === kind && i.status === "open").length})`));
   const ask = kind === "hand" ? "When you cannot read a word in a scan, do not guess. Put it on my human desk." : "Put every search that I must run myself on my human desk.";
   return h("div.empty", {}, h("h2", {}, "Nothing needs you"), h("p", {}, "Your agents put work here when only a person may do it. Tell them:"), h("p", {}, h("b", {}, `“${ask}”`)), copyButton(ask, "Copy this sentence", "ghost"),
     LIVE && !S.items.length ? h("p", {}, "New here? ", h("a", { href: "#/setup" }, "Set up the kit"), " for the places where your family lived.") : null);
@@ -973,9 +987,9 @@ function drawActivity() {
   for (const i of notes) S.seen[i.id] = agentTalk(i);
   store.set("seen", S.seen);
   const toAll = async () => { if (!box.value.trim()) return box.focus(); try { await post("/say", { text: box.value }); delete S.drafts.all; keep(); draw(); toast("Sent to your agents"); } catch (err) { toast(err.message); } };
-  const box = h("textarea", { id: "note-all", rows: 2, onkeydown: (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); toAll(); } }, placeholder: "I found grandmother's letters. Which years do you need?", oninput: (e) => { draft("all").talk = e.target.value; keep(); } });
+  const box = h("textarea", { id: "note-all", rows: 2, "aria-label": "Message to every agent", onkeydown: (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); toAll(); } }, placeholder: "I found grandmother's letters. Which years do you need?", oninput: (e) => { draft("all").talk = e.target.value; keep(); } });
   box.value = draft("all").talk || "";
-  const back = h("textarea", { id: "bring", rows: 2, placeholder: "Paste the answers from the copy here" });
+  const back = h("textarea", { id: "bring", rows: 2, "aria-label": "The answers from the copy", placeholder: "Paste the answers from the copy here" });
   const name = (i) => i.kind === "note" ? h("b", {}, i.title) : h("a", { href: `#/${PAGE[i.kind]}/${i.id}` }, i.kind === "hand" && S.eye.cover && i.status === "open" ? `${i.id}, one hidden word` : i.title);
   return h("div.split.feedpage", {},
     h("section.panel", {}, h("h2", {}, "What happened"), lines.length ? h("ul.feed", {}, lines.map((m) => h("li", {}, h("span.soft.small", {}, when(m.at)), h("div", {}, h("b", {}, m.who), DID[m.kind] ? ` · ${DID[m.kind]}` : "", " · ", name(m.item), m.kind === "asked" ? null : h("p.quote.small.soft", {}, m.text))))) : h("p.soft", {}, "Nothing yet.")),
@@ -987,7 +1001,7 @@ function drawActivity() {
         h("a.ghost", { href: "/copy", download: "human-desk.html" }, "Save a copy"),
         h("p.soft.small", {}, "Back again? Bring the answers in here:"), back,
         h("button.ghost", { type: "button", onclick: async () => { try { const found = back.value.match(/\{[\s\S]*\}/); if (!found) throw new Error("There are no answers in this text."); const out = await post("/import", JSON.parse(found[0])); draw(); toast(out.refused.length ? `${out.done} answers came in, ${out.refused.length} did not: ${out.refused[0]}` : `${out.done} answers came in`); } catch (err) { toast(err instanceof SyntaxError ? "This text is not complete. Copy it again." : err.message); } } }, "Bring them in")) : null,
-      h("section.panel", {}, h("h2", {}, "For your agents"), h("p.soft.small", {}, "An agent that has the kit reads your answers with this command. You can also just say it."), h("code.query", {}, "python3 tools/desk.py inbox"), copyButton("Read my human desk (python3 tools/desk.py inbox), use what I found, and tell me on the desk what came of it.", "Copy a sentence for the chat", "ghost tiny"))));
+      h("section.panel", {}, h("h2", {}, "For your agents"), h("p.soft.small", {}, "An agent that has the kit reads your answers with this command. You can also just say it."), h("code.query", {}, "python3 tools/desk.py inbox"), h("div.acts", {}, copyButton("python3 tools/desk.py inbox", "Copy the command"), copyButton("Read my human desk (python3 tools/desk.py inbox), use what I found, and tell me on the desk what came of it.", "Copy a sentence for the chat", "ghost tiny")))));
 }
 
 /* ---------- draw ---------- */
@@ -999,12 +1013,13 @@ function draw(force) {
   S.send = S.addFiles = null; // of the job that was open; work() sets them for the next one
   const focus = at && main.contains(at) && at.id ? { id: at.id, a: at.selectionStart, b: at.selectionEnd } : null;
   const body = page === "build" ? drawBuild() : page === "activity" ? drawActivity() : page === "setup" ? drawSetup() : drawList(KIND[page], id);
-  main.replaceChildren(...[banner(), body].filter(Boolean));
+  main.replaceChildren(h("h1.unseen", {}, { searches: "Searches", handwriting: "Handwriting", build: "Build a search", activity: "Activity", setup: "Setup" }[page]), ...[banner(), body].filter(Boolean));
   main.dataset.at = page + id;
   if (focus && $(focus.id)) { const el = $(focus.id); el.focus({ preventScroll: true }); if (focus.a !== null && focus.a !== undefined && el.setSelectionRange) try { el.setSelectionRange(focus.a, focus.b); } catch { /* not a text box */ } }
 }
 function askStar() { if (LIVE && !store.get("star", false) && store.get("sent", 0) >= 2) $("star").hidden = false; }
 $("star").addEventListener("click", (e) => { if (e.target.closest("a, button")) { store.set("star", true); $("star").hidden = true; } });
+$("skip").addEventListener("click", (e) => { e.preventDefault(); $("main").focus(); });
 $("help").addEventListener("click", () => $("keys").showModal());
 addEventListener("hashchange", () => {
   const was = $("main").dataset.at || "", { page, id } = route();

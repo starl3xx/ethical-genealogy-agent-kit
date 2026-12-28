@@ -180,7 +180,7 @@ def shoot_desk(root: Path, out: Path, png: bool) -> None:
         for theme in ("light", "dark"):
             Themed.theme = theme.encode()
             # Chrome draws nothing on a page that has scrolled, so the picture of the keys leaves out the steps above them.
-            no_note, keys_only = "#main .cards > .doubt { display: none }", "#s-places, #s-skills, #s-open { display: none }"
+            no_note, keys_only = "#main .cards > .notice { display: none }", "#s-places, #s-skills, #s-open { display: none }"
             for name, page, size, css in (("desk-searches", "searches/S002", (1080, 940), ""), ("desk-handwriting", "handwriting/U001", (1080, 900), ""),
                                           ("setup-places", "setup", (1080, 900), no_note), ("setup-keys", "setup", (1080, 900), no_note + keys_only)):
                 Themed.extra_css = css.encode()

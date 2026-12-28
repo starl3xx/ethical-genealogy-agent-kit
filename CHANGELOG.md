@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.14 — 2026-12-28
+
+- Every command, search line, link and sentence on the desk and the setup page has a copy button, also the other searches to try. A short message says what was copied, and says so if the browser refused.
+- The pages are easier to use with a keyboard, a screen reader or a finger: a link that skips the menu, a heading and a label everywhere, and nothing to press that is smaller than 40 pixels.
+- An empty list has a button back to the open jobs.
+
 ## 1.0.13 — 2026-12-28
 
 - Setup page: a button that copies all answers for a form, a link to the account page of Europeana, and a link to the optional pieces that show a family on your own page.

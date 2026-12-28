@@ -45,7 +45,7 @@ function drawSetup() {
   return h("div.split.setup", {},
     h("aside.panel", { "aria-label": "Steps" }, h("ol.steps", {}, list.map(link)),
       h("div.meter", { role: "img", "aria-label": `${done} of 4 steps are done` }, h("i", { style: `width:${done * 25}%` }))),
-    h("div.cards", {}, U.now.demo ? h("p.doubt", {}, "This is the demo, so nothing here is saved. Your own page: python3 tools/setup.py open") : null,
+    h("div.cards", {}, U.now.demo ? h("div.notice", { style: "margin:0" }, h("p", {}, "This is the demo, so nothing here is saved. Your own page opens with ", h("code", {}, "python3 tools/setup.py open")), copyButton("python3 tools/setup.py open", "Copy the command")) : null,
       U.now.problem ? h("p.doubt", { role: "alert" }, U.now.problem) : null,
       placesStep(), skillsStep(), openStep(), keysStep(), rulesStep(), startStep()));
 }
@@ -183,12 +183,12 @@ function startStep() {
     ["Begin with what you know", "Interview me about my family, one question at a time. Write down what I know and how I know it, before you search anything. Leave living people out of every search."],
     ["Begin with one question", "Run “python3 tools/setup.py status” to see what you can use. Then help me to answer one question about my family. Ask me which one."],
     ["Bring a family tree", "I have a GEDCOM file. Read it, tell me which link between a parent and a child has the weakest proof, and what record could settle it."]];
-  const again = [["In the chat", "Open my setup page."], ["In a terminal", "python3 tools/setup.py open"], ["In Claude Code or Grok Build", "/setup"]];
+  const again = [["In the chat", "Open my setup page."], ["In a terminal", "python3 tools/setup.py open"], ["In Claude Code or Grok Build", "/setup"], ["A tour with pictures", "https://starl3xx.fun/genealogy"]];
   const later = () => { if (!store.get("star", false)) setTimeout(() => { $("star").hidden = false; }, 900); };
   return step("start", 6, "Start", "Copy one of these into the chat with your agent.",
     h("ul.more", {}, first.map(([name, text]) => h("li", {}, h("div", {}, h("b", {}, name), h("p.quote.small", {}, `“${text}”`)), copyButton(text, "Copy", "btn tiny", later)))),
-    h("details", { open: U.open.agents, ontoggle: (e) => { U.open.agents = e.target.open; } }, h("summary", {}, "What your agents see of this page"), h("p.small.soft", {}, "This is all of it. They never see a key, your name or your email address."), h("pre.query", {}, U.now.agents)),
+    h("details", { open: U.open.agents, ontoggle: (e) => { U.open.agents = e.target.open; } }, h("summary", {}, "What your agents see of this page"), h("p.small.soft", {}, "This is all of it. They never see a key, your name or your email address."), h("pre.query", {}, U.now.agents), h("div.acts", { style: "margin-top:8px" }, copyButton(U.now.agents, "Copy the text"))),
     h("p", {}, "Found something? The kit also has ", web(REPO + "#show-the-family-you-found", "optional pieces to show it"), ": a fan chart, a map with journeys, and old maps to compare with today."),
-    h("h3", {}, "To come back to this page"), h("dl.form", {}, again.map(([name, text]) => h("div", {}, h("dt", {}, name), h("dd", {}, text), copyButton(text)))),
-    h("p.small.soft", {}, web(REPO, "The kit on GitHub"), " · ", web("https://starl3xx.fun/genealogy", "A tour with pictures"), " · ", h("a", { href: "#/searches" }, "Your human desk")));
+    h("h3", {}, "To come back to this page"), h("dl.form", {}, again.map(([name, text]) => h("div", {}, h("dt", {}, name), h("dd", {}, isWeb(text) ? web(text, hostOf(text) + new URL(text).pathname) : text), copyButton(text)))),
+    h("p.small.soft", {}, web(REPO, "The kit on GitHub"), " · ", h("a", { href: "#/searches" }, "Your human desk")));
 }

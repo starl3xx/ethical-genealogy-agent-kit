@@ -50,13 +50,25 @@ For every other agent, get the files. Do this beside the folder of your family r
 git clone https://github.com/starl3xx/ethical-genealogy-agent-kit.git
 ```
 
-**2. Open the setup page.** Go to the folder of your own family research, and choose one way:
+**2. Open the setup page.** Go to the folder of your own family research, and choose one way.
 
-| Where you are | What to do |
-| --- | --- |
-| In the chat with your agent | Say: **Set up the Ethical Genealogy Agent Kit and open the setup page.** Later, “Open my setup page” is enough. |
-| In Claude Code or Grok Build | Type **`/setup`** |
-| In a terminal | `python3 ../ethical-genealogy-agent-kit/tools/setup.py open` |
+In the chat with your agent, say this (later, “Open my setup page” is enough):
+
+```text
+Set up the Ethical Genealogy Agent Kit and open the setup page.
+```
+
+In Claude Code or Grok Build:
+
+```text
+/setup
+```
+
+In a terminal:
+
+```bash
+python3 ../ethical-genealogy-agent-kit/tools/setup.py open
+```
 
 <p align="center">
   <picture>
@@ -67,7 +79,11 @@ git clone https://github.com/starl3xx/ethical-genealogy-agent-kit.git
 
 **3. Choose where your family lived.** The page adds the skills for those places, shows what works at once, and helps you to get [free keys](#free-archive-keys) for more archives. Then it gives you a first sentence for the chat.
 
-To look around first, with made-up work: `python3 ../ethical-genealogy-agent-kit/tools/desk.py demo`, from the same folder. Or take the [tour with pictures](https://starl3xx.fun/genealogy).
+To look around first, take the [tour with pictures](https://starl3xx.fun/genealogy), or open the page with made-up work from the same folder:
+
+```bash
+python3 ../ethical-genealogy-agent-kit/tools/desk.py demo
+```
 
 ### Free archive keys
 
