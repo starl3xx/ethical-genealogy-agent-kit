@@ -113,7 +113,7 @@ Much works without a key: Sanborn maps, the text of old American newspapers, the
 
 | Component | Path | Purpose |
 | --- | --- | --- |
-| **Multi-Agent Coordinator CLI** | [`tools/coord.py`](tools/coord.py) & [`tools/handwriting_queue.py`](tools/handwriting_queue.py) | Zero-dependency Python 3.10+ coordinator shared across all Git worktrees via `<git-common-dir>/genealogy-coord/`: line claims, atomic source/scan ID reservations, per-site turn-taking & circuit breakers (with `familysearch.org` human-only lock out of the box), positive-control search/page logs, verified dead ends, cross-provider blind review (`blind-prep` strips PNG/JPEG metadata), **word-level uncertain-handwriting human verification queue** (`coord.py uncertain add\|list\|sheet\|resolve` with cropped word + line HTML review sheets), and pre-merge magic-byte & secret/PII leak checks. |
+| **Multi-Agent Coordinator CLI** | [`tools/coord.py`](tools/coord.py) & [`tools/handwriting_queue.py`](tools/handwriting_queue.py) | Zero-dependency Python 3.10+ coordinator shared across all Git worktrees via `<git-common-dir>/genealogy-coord/`: line claims, atomic source/scan ID reservations, per-site turn-taking & circuit breakers (with `familysearch.org` human-only lock out of the box), positive-control search/page logs, verified dead ends, cross-provider blind review (`blind-prep` strips PNG/JPEG metadata), **word-level uncertain-handwriting human verification queue** (`coord.py uncertain add\|list\|sheet\|resolve` with cropped word + line HTML review sheets), pre-merge magic-byte & secret/PII leak checks, and a read-only [disk and worktree audit](docs/MULTI_AGENT_WORKFLOW.md#9-keep-the-disk-clean) (`coord.py disk`). |
 | **Human desk** | [`tools/desk.py`](tools/desk.py) & [`tools/desk_sites.py`](tools/desk_sites.py) | One local page for the work that only a person may do: searches on 21 archives such as FamilySearch, each in the form that the archive understands, and words that no agent could read. The person answers on the page, and every agent reads the same answers (`desk.py inbox`). See [The Human Desk](#the-human-desk). |
 | **Setup page** | [`tools/setup.py`](tools/setup.py) | One local page to begin with: choose from 37 places and 13 subjects, add the matching skills, get the free archive keys, and add the rules for your agents. Agents can do the same with `choose`, `skills`, `rules` and `status`, but only a person can enter a key. See [Start here](#start-here). |
 | **Official Archive APIs CLI** | [`tools/archive_apis.py`](tools/archive_apis.py) | Unified zero-dependency CLI & `.env` key auditor (`doctor`) for official free archive API keys that avoid anonymous throttling: **National Archives Catalog API v2** (`NARA_API_KEY`, 10k req/mo), **GovInfo / `api.data.gov`** (`GOVINFO_API_KEY` for Private Relief Laws `PLAW` & Congressional Serial Set `SERIALSET`), **NYPL Digital Collections** (`NYPL_API_TOKEN`), and **Europeana** (`EUROPEANA_API_KEY`). |
@@ -418,6 +418,9 @@ python3 tools/desk.py ask --site familysearch --given John --surname Smith --fro
   --place "Dubuque, Iowa" --title "John Smith in the 1880 census" --why "Who lived with him?"
 python3 tools/desk.py inbox
 python3 tools/desk.py open
+
+# See what takes space: old worktrees, build folders, downloads (it only looks, and deletes nothing)
+python3 tools/coord.py disk --scratch /tmp/census-downloads
 
 # Run pre-merge safety & leak checks before handing off your branch
 python3 tools/coord.py check

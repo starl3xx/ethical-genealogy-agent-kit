@@ -55,6 +55,19 @@ LETTER = {
     "ways": ["The National Archives=https://www.archives.gov/contact",
              "The request=Hello,\n\nI would like to order a copy of the file on the pension that Congress gave to Mary Lincoln, the widow of Abraham Lincoln, in 1870. "
              "Do you have it, and what does a copy cost?\n\nThank you."]}
+# Invented, so that the demo never looks at this computer.
+STORAGE = {
+    "disk": {"free": 34 * 1024 ** 3, "total": 460 * 1024 ** 3, "warn_gib": 40.0, "low": True}, "can_go": 1_900_000_000, "scratch": [],
+    "worktrees": [
+        {"name": "lincoln-family", "path": "~/lincoln-family", "branch": "main", "kind": "primary", "keep": ["This is the main copy."],
+         "caches": [{"name": ".cache", "bytes": 1_400_000_000, "free": False, "why": "This is the original."}], "commands": []},
+        {"name": "lincoln-census", "path": "~/lincoln-census", "branch": "research/census-1860", "kind": "dirty", "keep": ["It has work that is not committed."],
+         "caches": [{"name": "dist", "bytes": 1_900_000_000, "free": True, "why": ""}],
+         "commands": [{"does": "Remove dist (1.9 GB). A build makes dist again.", "look": "git -C ~/lincoln-census clean -ndX -- dist", "run": "git -C ~/lincoln-census clean -fdX -- dist"}]},
+        {"name": "todd-letters", "path": "~/todd-letters", "branch": "research/todd-letters", "kind": "merged", "keep": [], "caches": [],
+         "commands": [{"does": "Remove this worktree. Its branch stays. Git refuses if there are changes that are not committed, but it says nothing about files that it ignores, so look first.",
+                       "look": "git -C ~/todd-letters status --short --ignored --untracked-files=normal", "run": "git -c status.showUntrackedFiles=normal -C ~/lincoln-family worktree remove ~/todd-letters"}]},
+    ]}
 PAGE = (1652, 2242)  # the size of the whole page, in the units of the four numbers (left, top, width, height) of each word
 WORDS = [
     ("U001", "Phillip [Dinkel|Dinkell], 14, m", ["Dinkell", "Dinkel"], "Claude", "Line 22. He lived in the Lincoln house. One l or two?", "Lincoln", 1, (424, 1262, 122, 36)),

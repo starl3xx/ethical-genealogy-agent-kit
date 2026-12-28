@@ -19,6 +19,11 @@ Copy this file to `AGENTS.md` in your own genealogy repository (and reference it
    - Reserve collision-free source/scan IDs: `python3 tools/coord.py reserve <PREFIX> <COUNT> --note "<batch>"`
    - Release when finished: `python3 tools/coord.py release <CLAIM_ID> --status done`
 
+4. **Keep the disk clean, and delete nothing without a yes.** `python3 tools/coord.py disk` shows what takes space and what must stay. It only looks.
+   - When the final scan is in the archive, the raw downloads of that search (census PDFs, JP2 files, page strips) may go. Keep every transcript (`.txt`, `.md`, `.json`).
+   - Do not copy gigabytes of `.cache/` into a new worktree. On a Mac, `cp -Rc` makes a copy that shares its space. On Linux with Btrfs or XFS, use `cp -r --reflink=auto`.
+   - Ask the person before you delete a file, a folder or a worktree that you did not make in this task. First see if a program uses it, and when it last changed.
+
 ## 3. Ethical Archive Access & Rate-Limit Circuit Breakers
 
 1. **Take turns on every archive host:** Wrap external requests with `python3 tools/coord.py turn run <site> --gap 5 -- <command>`. Different agents may query *different* hosts concurrently, never the same host simultaneously.

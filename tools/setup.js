@@ -47,7 +47,8 @@ function drawSetup() {
       h("div.meter", { role: "img", "aria-label": `${done} of 4 steps are done` }, h("i", { style: `width:${done * 25}%` }))),
     h("div.cards", {}, U.now.demo ? h("div.notice", { style: "margin:0" }, h("p", {}, "This is the demo, so nothing here is saved. Your own page opens with ", h("code", {}, "python3 tools/setup.py open")), copyButton("python3 tools/setup.py open", "Copy the command")) : null,
       U.now.problem ? h("p.doubt", { role: "alert" }, U.now.problem) : null,
-      placesStep(), skillsStep(), openStep(), keysStep(), rulesStep(), startStep()));
+      U.now.low && !U.open.storage ? h("div.notice", { style: "margin:0" }, h("p", {}, "This disk is nearly full. Old copies and downloads of your agents may be the reason."), h("button.ghost.tiny", { type: "button", onclick: () => { U.open.storage = true; loadStorage(); showStep("storage", true); } }, "Show what takes space")) : null,
+      placesStep(), skillsStep(), openStep(), keysStep(), rulesStep(), startStep(), storagePart()));
 }
 const step = (id, number, title, lead, ...kids) => h("section.panel.step", { id: "s-" + id }, h("h2", {}, h("span.no", { "aria-hidden": "true" }, number), title), lead ? h("p.soft", {}, lead) : null, ...kids);
 
@@ -191,4 +192,35 @@ function startStep() {
     h("p", {}, "Found something? The kit also has ", web(REPO + "#show-the-family-you-found", "optional pieces to show it"), ": a fan chart, a map with journeys, and old maps to compare with today."),
     h("h3", {}, "To come back to this page"), h("dl.form", {}, again.map(([name, text]) => h("div", {}, h("dt", {}, name), h("dd", {}, isWeb(text) ? web(text, hostOf(text) + new URL(text).pathname) : text), copyButton(text)))),
     h("p.small.soft", {}, web(REPO, "The kit on GitHub"), " · ", h("a", { href: "#/searches" }, "Your human desk")));
+}
+
+/* ---------- storage, only if somebody opens it. It looks, and it has no button that deletes. ---------- */
+const gib = (bytes) => `${Math.round(bytes / 1024 ** 3)} GiB`;
+const big = (bytes) => bytes < 1e6 ? `${Math.round(bytes / 1e3)} KB` : bytes < 1e9 ? `${Math.round(bytes / 1e6)} MB` : `${(bytes / 1e9).toFixed(1)} GB`;
+const TREE = { primary: ["Main copy", ""], dirty: ["Not committed", ".warn"], unmerged: ["Not merged", ".warn"], merged: ["Merged", ".ok"], missing: ["Not there", ".warn"] };
+async function loadStorage() {
+  if (U.busy.storage) return;
+  U.busy.storage = true; U.storageProblem = ""; draw();
+  try {
+    const res = await fetch("/storage");
+    if (!res.ok) throw new Error(await res.text());
+    U.storage = (await res.json()).storage; U.storageAt = Date.now();
+    clearTimeout(U.storageOld); U.storageOld = setTimeout(draw, 5 * 60000 + 500); // an old list must not offer commands
+  } catch (err) { U.storageProblem = err.message; }
+  delete U.busy.storage; draw();
+}
+function storagePart() {
+  const found = U.storage, old = Date.now() - U.storageAt > 5 * 60000;
+  const row = (r) => h("li", { style: "display:block" }, h("p", {}, h("b", {}, r.name), " ", h("span.pill" + TREE[r.kind][1], {}, TREE[r.kind][0]), h("span.soft.small", {}, " ", r.branch)),
+    r.keep.length ? h("p.small.soft", {}, h("b", {}, "Keep. "), r.keep.join(" ")) : null,
+    r.caches.map((c) => h("p.small.soft.num", {}, `${c.name}: ${big(c.bytes)}.`, c.free ? "" : ` ${c.why}`)),
+    old ? null : r.commands.map((c) => h("div", { style: "margin-top:6px" }, h("p.small", {}, c.does), h("dl.form", { style: "margin-top:6px" }, [["Look first", c.look], ["Then", c.run]].map(([name, text]) => h("div", {}, h("dt", {}, name), h("dd", {}, h("code", {}, text)), copyButton(text)))))));
+  return h("details.panel.step", { id: "s-storage", open: !!U.open.storage, ontoggle: (e) => { if (e.target !== e.currentTarget) return; U.open.storage = e.target.open; if (e.target.open && (!U.storage || Date.now() - U.storageAt > 30000)) loadStorage(); } },
+    h("summary", {}, h("b", {}, "Storage and worktrees"), h("span.soft.small", {}, " · optional")),
+    h("p.soft", {}, "Each agent works in a copy of your project, a worktree. Old copies take space. This list only looks: it deletes nothing. If something may go, copy the command and run it yourself."),
+    U.busy.storage ? h("p", { role: "status" }, "Looking…") : null, U.storageProblem ? [h("p.doubt", {}, U.storageProblem), h("button.ghost.tiny", { type: "button", onclick: loadStorage }, "Look again")] : null,
+    found && old && !U.busy.storage ? h("p.doubt", {}, "This list is more than 5 minutes old, and an agent may have started work since. Look again to see the commands.") : null,
+    found ? [h("p" + (found.disk.low ? ".doubt" : ""), {}, `${gib(found.disk.free)} of ${gib(found.disk.total)} are free.`, found.can_go ? ` About ${big(found.can_go)} of build files may go.` : ""),
+      found.worktrees.length ? h("ul.more", {}, found.worktrees.map(row)) : h("p", {}, "This folder has no worktrees."),
+      h("div.acts", {}, h("button.ghost.tiny", { type: "button", onclick: loadStorage }, "Look again"), copyButton("python3 tools/coord.py disk --scratch FOLDER", "Copy the command for a folder of downloads"), h("span.soft.small", {}, "Looked ", when(new Date(U.storageAt).toISOString())))] : null);
 }

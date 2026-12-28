@@ -679,13 +679,34 @@ def view() -> dict[str, Any]:
     return now
 
 
+def low_on_space() -> bool:
+    """Only for a short notice on the page. The demo never looks at this computer."""
+    try:
+        import disk_hygiene
+        return not demo() and disk_hygiene.free_space(root())["low"]
+    except (ImportError, OSError):
+        return False
+
+
+def storage() -> dict[str, Any]:
+    """What takes space, from disk_hygiene.py, which deletes nothing."""
+    if demo():
+        import desk_demo
+        return desk_demo.STORAGE
+    try:
+        import disk_hygiene
+    except ImportError as err:
+        raise SetupError("This copy of the kit has no tools/disk_hygiene.py.") from err
+    return disk_hygiene.audit(root())
+
+
 def page_view() -> dict[str, Any]:
     """The same for the page, which also shows the name of the folder. A problem here must not close the desk."""
     try:
-        now = {**view(), "folder": "" if demo() else root().name, "problem": ""}
+        now = {**view(), "folder": "" if demo() else root().name, "problem": "", "low": low_on_space()}
     except (ValueError, OSError) as err:
         now = {"areas": [], "keys": {k: {"state": "none", "at": ""} for k in KEYS}, "skills": [], "rules": "none", "demo": demo(),
-               "job": dict(JOB), "agents": str(err), "folder": "", "problem": str(err)}
+               "job": dict(JOB), "agents": str(err), "folder": "", "problem": str(err), "low": False}
     return {**now, "rev": hashlib.sha256(json.dumps(now, sort_keys=True).encode()).hexdigest()[:12]}
 
 
