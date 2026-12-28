@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A family for the fan and the tree",
+  "type": "object",
+  "required": [
+    "people"
+  ],
+  "properties": {
+    "about": {
+      "type": "string"
+    },
+    "lines": {
+      "type": "object",
+      "description": "Names and hues (0–360) of the four grandparent lines. The keys are 4, 5, 6 and 7.",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "name",
+          "hue"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "hue": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "regions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "hue"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "hue": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "people": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "n",
+          "name",
+          "evidence"
+        ],
+        "properties": {
+          "n": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Ahnentafel number: the father of n is 2n, the mother is 2n + 1"
+          },
+          "name": {
+            "type": "string"
+          },
+          "born": {
+            "type": "object",
+            "properties": {
+              "date": {
+                "type": "string"
+              },
+              "place": {
+                "type": "string"
+              },
+              "region": {
+                "type": "string",
+                "description": "The id of a region, for the color mode Birth region"
+              }
+            }
+          },
+          "died": {
+            "type": "object",
+            "properties": {
+              "date": {
+                "type": "string"
+              },
+              "place": {
+                "type": "string"
+              }
+            }
+          },
+          "evidence": {
+            "enum": [
+              "record",
+              "reported",
+              "family",
+              "lead"
+            ],
+            "description": "How well the link to the child is proved. A lead gets a dashed edge."
+          },
+          "records": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "origin": {
+            "$ref": "../medallions/schema.json#/properties/origin"
+          },
+          "crossing": {
+            "$ref": "../medallions/schema.json#/properties/crossing"
+          },
+          "service": {
+            "$ref": "../medallions/schema.json#/properties/service"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+.kit-medallion { display: block; flex: none; }
+.kit-medallions { display: inline-flex; align-items: center; gap: 3px; vertical-align: middle; }
+.kit-capsule { padding: 2px 3px; border: 1px solid var(--kit-line); border-radius: 99px; background: var(--kit-card); }
+.kit-pill { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px 4px 5px; border: 1px solid var(--kit-line);
+  border-radius: 99px; background: var(--kit-card); color: var(--kit-ink); font: 500 13px/1.35 var(--kit-sans); }
+.kit-pill[data-sure="false"] { border-style: dashed; color: var(--kit-soft); }

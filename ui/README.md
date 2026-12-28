@@ -1,0 +1,82 @@
+# UI engine (optional)
+
+Small pieces for showing a family on your own web page. Nothing else in this kit needs them.
+
+| Folder | What it draws |
+| --- | --- |
+| [`medallions/`](medallions/) | A flag for the birth country, a ship for a crossing, and a star for war service. Two or three share one capsule. |
+| [`fan/`](fan/) | A fan chart and a tree of the same family, with six ways to color them: family line, evidence, birth region, number of records, ocean crossing, and war service. |
+| [`core/`](core/) | The shared colors, and a small `Family` class for ancestor numbers. |
+| [`sample/`](sample/) | An invented family for the demo pages. |
+
+The code is plain JavaScript modules and CSS. There is no build step and no dependency, and the modules load only the files that you give them.
+
+## See the demos
+
+```bash
+python3 -m http.server 8000 -d ui
+```
+
+Then open <http://localhost:8000/medallions/demo.html> or <http://localhost:8000/fan/demo.html>. A page opened directly from the disk stays empty, because browsers do not load modules that way.
+
+## Solid means proved
+
+This rule is the same in every piece. Only `"status": "confirmed"` gets a solid ring or a solid line. Every other status is dashed, and so is a status that is missing or misspelled. A guess can never look like proof by accident.
+
+| Field | Allowed status |
+| --- | --- |
+| `origin` | `confirmed`, `inferred` |
+| `crossing` | `confirmed`, `tentative` |
+| `service` | `confirmed`, `probable` |
+
+For the link between a person and their child, use `evidence`: `record`, `reported`, `family`, or `lead`. A `lead` gets a dashed edge, and so does a person without a known grade.
+
+## Use your own family
+
+Copy `core/` and the folders that you want. `fan/` also needs `medallions/`. Then make a file like [`sample/family.json`](sample/family.json):
+
+```json
+{
+  "people": [
+    { "n": 1, "name": "Clara Solheim", "born": { "date": "4 May 1896" }, "died": { "date": "1983" }, "evidence": "record" },
+    { "n": 2, "name": "Anders Solheim", "evidence": "record",
+      "origin": { "code": "NO", "place": "Voss, Norway", "status": "confirmed" },
+      "crossing": { "from": "Bergen", "to": "New York", "when": "1889", "status": "confirmed" } }
+  ]
+}
+```
+
+`n` is the ancestor number (Ahnentafel): the father of person `n` is `2n`, and the mother is `2n + 1`. [`fan/schema.json`](fan/schema.json) and [`medallions/schema.json`](medallions/schema.json) describe every field.
+
+```html
+<link rel="stylesheet" href="core/theme.css">
+<link rel="stylesheet" href="medallions/medallions.css">
+<link rel="stylesheet" href="fan/fan.css">
+<svg id="fan" aria-label="Fan chart"></svg>
+<script type="module">
+  import { load } from './core/dom.js';
+  import { Family } from './core/family.js';
+  import { colorMode } from './fan/colors.js';
+  import { Fan } from './fan/fan.js';
+
+  const family = new Family(await load('family.json'));
+  const fan = new Fan(document.getElementById('fan'), family, { onPick: n => fan.draw(n) });
+  fan.recolor(colorMode('evidence', family).fill);
+  fan.draw(1);
+</script>
+```
+
+Every color is a `--kit-…` token in [`core/theme.css`](core/theme.css). Set a token again in your own CSS to change it. The theme follows the reader's system, and `data-theme="light"` or `data-theme="dark"` on `<html>` fixes it.
+
+## Keep living people out
+
+A page like this shows whatever is in its data file, and anyone who can open the page can also read that file. Hiding a person with CSS does not protect them. Leave living people out of the file, or put the whole page behind a login. The tree can start with someone who has died. See [`docs/PRIVACY_AND_ZERO_LEAKS.md`](../docs/PRIVACY_AND_ZERO_LEAKS.md).
+
+## Tests
+
+```bash
+node --test ui/tests/*.test.js                  # Node 22 or newer
+python3 -m unittest tests.test_ui_hygiene -v
+```
+
+The second one lets a sample file contain only names and places from a fixed list. To add a sample person, add the name to the list in the same change, so that a reviewer sees it.

@@ -1,0 +1,39 @@
+{
+  "about": "An invented family. Nobody here lived, and the ships and regiments are made up.",
+  "lines": {"4": {"name": "Solheim", "hue": 150}, "5": {"name": "Nygaard", "hue": 235}, "6": {"name": "Weber", "hue": 60}, "7": {"name": "MacRae", "hue": 330}},
+  "regions": [
+    {"id": "norway", "name": "Norway", "hue": 235},
+    {"id": "germany", "name": "Germany", "hue": 88},
+    {"id": "scotland", "name": "Scotland", "hue": 285},
+    {"id": "canada", "name": "Nova Scotia", "hue": 22},
+    {"id": "wisconsin", "name": "Wisconsin", "hue": 150}
+  ],
+  "people": [
+    {"n": 1, "name": "Clara Solheim", "born": {"date": "4 May 1896", "place": "Milwaukee, Wisconsin", "region": "wisconsin"}, "died": {"date": "1983"}, "evidence": "record", "records": 17, "service": {"war": "World War I", "unit": "Army Nurse Corps", "when": "1918", "status": "confirmed"}},
+    {"n": 2, "name": "Anders Solheim", "born": {"date": "12 Oct 1868", "place": "Voss, Norway", "region": "norway"}, "died": {"date": "1941"}, "evidence": "record", "records": 14, "origin": {"code": "NO", "place": "Voss, Norway", "status": "confirmed"}, "crossing": {"from": "Bergen", "to": "New York", "ship": "Nordlys", "when": "1889", "status": "confirmed"}},
+    {"n": 3, "name": "Helena Weber", "born": {"date": "30 Jan 1872", "place": "Milwaukee, Wisconsin", "region": "wisconsin"}, "died": {"date": "1955"}, "evidence": "record", "records": 11},
+    {"n": 4, "name": "Lars Solheim", "born": {"date": "1839", "place": "Voss, Norway", "region": "norway"}, "died": {"date": "1911"}, "evidence": "record", "records": 6, "origin": {"code": "NO", "place": "Voss, Norway", "status": "confirmed"}},
+    {"n": 5, "name": "Ingrid Nygaard", "born": {"date": "1843", "place": "Voss, Norway", "region": "norway"}, "died": {"date": "1919"}, "evidence": "record", "records": 5, "origin": {"code": "NO", "place": "Voss, Norway", "status": "confirmed"}},
+    {"n": 6, "name": "Karl Weber", "born": {"date": "1842", "place": "Freiburg, Germany", "region": "germany"}, "died": {"date": "1918"}, "evidence": "record", "records": 13, "origin": {"code": "DE", "place": "Freiburg, Germany", "status": "confirmed"}, "crossing": {"from": "Bremen", "to": "New York", "when": "1849", "status": "confirmed"}, "service": {"war": "Civil War", "unit": "an invented Wisconsin regiment", "when": "1862–1865", "status": "confirmed"}},
+    {"n": 7, "name": "Fiona MacRae", "born": {"date": "1850", "place": "Pictou, Nova Scotia", "region": "canada"}, "died": {"date": "1931"}, "evidence": "record", "records": 8, "origin": {"code": "CA", "place": "Pictou, Nova Scotia", "status": "confirmed"}},
+    {"n": 8, "name": "Ole Solheim", "born": {"date": "1811", "place": "Voss, Norway", "region": "norway"}, "died": {"date": "1879"}, "evidence": "record", "records": 3, "origin": {"code": "NO", "place": "Voss, Norway", "status": "confirmed"}},
+    {"n": 9, "name": "Marit Bakken", "born": {"date": "1814", "place": "Voss, Norway", "region": "norway"}, "died": {"date": "1888"}, "evidence": "record", "records": 3, "origin": {"code": "NO", "place": "Voss, Norway", "status": "confirmed"}},
+    {"n": 10, "name": "Nils Nygaard", "born": {"date": "1808", "place": "Voss, Norway", "region": "norway"}, "died": {"date": "1870"}, "evidence": "family", "records": 1, "origin": {"code": "NO", "place": "Voss, Norway", "status": "inferred"}},
+    {"n": 11, "name": "Brita Lunde", "born": {"date": "about 1812", "place": "Hardanger, Norway", "region": "norway"}, "evidence": "lead", "records": 1, "origin": {"code": "NO", "place": "Hardanger, Norway", "status": "inferred"}},
+    {"n": 12, "name": "Johann Weber", "born": {"date": "1810", "place": "Freiburg, Germany", "region": "germany"}, "died": {"date": "1884"}, "evidence": "record", "records": 7, "origin": {"code": "DE", "place": "Freiburg, Germany", "status": "confirmed"}, "crossing": {"from": "Bremen", "to": "New York", "when": "1849", "status": "confirmed"}, "service": {"war": "Baden Revolution", "when": "1849", "status": "probable"}},
+    {"n": 13, "name": "Anna Keller", "born": {"date": "1815", "place": "Offenburg, Germany", "region": "germany"}, "died": {"date": "1867"}, "evidence": "record", "records": 4, "origin": {"code": "DE", "place": "Offenburg, Germany", "status": "confirmed"}, "crossing": {"from": "Bremen", "to": "New York", "when": "1849", "status": "confirmed"}},
+    {"n": 14, "name": "Duncan MacRae", "born": {"date": "1818", "place": "Kintail, Scotland", "region": "scotland"}, "died": {"date": "1896"}, "evidence": "reported", "records": 4, "origin": {"code": "GB-SCT", "place": "Kintail, Scotland", "status": "confirmed"}, "crossing": {"from": "Greenock", "to": "Pictou", "when": "about 1841", "status": "tentative"}},
+    {"n": 15, "name": "Flora Matheson", "born": {"date": "1822", "place": "Lochalsh, Scotland", "region": "scotland"}, "died": {"date": "1901"}, "evidence": "reported", "records": 2, "origin": {"code": "GB-SCT", "place": "Lochalsh, Scotland", "status": "inferred"}},
+    {"n": 16, "name": "Knut Solheim", "born": {"date": "1780", "place": "Voss, Norway", "region": "norway"}, "died": {"date": "1851"}, "evidence": "record", "records": 2, "origin": {"code": "NO", "place": "Voss, Norway", "status": "confirmed"}},
+    {"n": 17, "name": "Sigrid Hauge", "born": {"date": "1786", "place": "Voss, Norway", "region": "norway"}, "died": {"date": "1849"}, "evidence": "reported", "records": 1, "origin": {"code": "NO", "place": "Voss, Norway", "status": "inferred"}},
+    {"n": 24, "name": "Georg Weber", "born": {"date": "1782", "place": "Freiburg, Germany", "region": "germany"}, "died": {"date": "1850"}, "evidence": "record", "records": 3, "origin": {"code": "DE", "place": "Freiburg, Germany", "status": "confirmed"}, "service": {"war": "Napoleonic Wars", "when": "1806–1813", "status": "probable"}},
+    {"n": 25, "name": "Magdalena Vogt", "born": {"date": "1788", "place": "Freiburg, Germany", "region": "germany"}, "died": {"date": "1843"}, "evidence": "record", "records": 2, "origin": {"code": "DE", "place": "Freiburg, Germany", "status": "confirmed"}},
+    {"n": 26, "name": "Matthias Keller", "born": {"date": "1779", "place": "Offenburg, Germany", "region": "germany"}, "died": {"date": "1840"}, "evidence": "family", "records": 1, "origin": {"code": "DE", "place": "Offenburg, Germany", "status": "inferred"}},
+    {"n": 28, "name": "Alexander MacRae", "born": {"date": "1790", "place": "Kintail, Scotland", "region": "scotland"}, "died": {"date": "1860"}, "evidence": "record", "records": 4, "origin": {"code": "GB-SCT", "place": "Kintail, Scotland", "status": "confirmed"}, "service": {"war": "Napoleonic Wars", "when": "1809–1815", "status": "confirmed"}},
+    {"n": 29, "name": "Isobel Munro", "born": {"date": "about 1794", "region": "scotland"}, "evidence": "lead", "records": 0},
+    {"n": 30, "name": "Angus Matheson", "born": {"date": "about 1791", "place": "Lochalsh, Scotland", "region": "scotland"}, "evidence": "lead", "records": 1, "origin": {"code": "GB-SCT", "place": "Lochalsh, Scotland", "status": "inferred"}},
+    {"n": 48, "name": "Jakob Weber", "born": {"date": "1751", "place": "Freiburg, Germany", "region": "germany"}, "died": {"date": "1822"}, "evidence": "record", "records": 1, "origin": {"code": "DE", "place": "Freiburg, Germany", "status": "confirmed"}},
+    {"n": 56, "name": "Farquhar MacRae", "born": {"date": "1755", "place": "Kintail, Scotland", "region": "scotland"}, "died": {"date": "1822"}, "evidence": "reported", "records": 2, "origin": {"code": "GB-SCT", "place": "Kintail, Scotland", "status": "confirmed"}, "service": {"war": "Revolutionary War", "when": "1777–1783", "status": "probable"}},
+    {"n": 57, "name": "Christina MacLennan", "born": {"date": "1762"}, "died": {"date": "1830"}, "evidence": "reported", "records": 1}
+  ]
+}
