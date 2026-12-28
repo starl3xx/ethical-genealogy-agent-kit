@@ -132,6 +132,9 @@ class SiteTests(unittest.TestCase):
                     if name == "dates":
                         continue
                     with self.subTest(site=key, fact=name, change=change):
+                        if key == "newspaperarchive" and name == "place":  # a number stands for the state
+                            self.assertIn(f"&psi={sites.NEWSPAPERARCHIVE_STATES[value.lower()]}&", url)
+                            continue
                         self.assertTrue(all(w in url for w in value.lower().replace(",", " ").split()), f"{value!r} is not in {url}")
         town = self.built("town-papers", **facts)
         self.assertIn(["surname", "Todd"], town["filled"])
@@ -162,6 +165,28 @@ class SiteTests(unittest.TestCase):
         got = self.built("fulton", given="Mary", surname="Lincoln", place="Albany, New York", **{"from": "1880", "to": "1885"})
         self.assertEqual(got["line"], "Mary w/4 Lincoln AND (Filename contains (Albany NY)) AND (Filename contains (1880~~1885))")
 
+    def test_newspaperarchive(self):
+        got = self.built("newspaperarchive", given="M. A.", surname="Lincoln", words="obituary", place="Springfield, Ohio", **{"from": "1882-07-16", "to": "1882-07-20"})
+        self.assertEqual(got["url"], "https://newspaperarchive.com/tags/?pci=7&pep=m-a-lincoln-obituary&psi=73&ndt=bd&pd=16&pm=7&py=1882&pe=20&pem=7&pey=1882/")
+        self.assertIn(["place", "Springfield, Ohio", "The link holds only Ohio. Choose Springfield beside the results."], got["left_out"])
+        town = self.built("newspaperarchive", surname="Lincoln", place="Springfield, Ohio", location_id="city_12")
+        self.assertEqual((asked(town["url"].rstrip("/"))["pc"], town["left_out"]), ("12", []))
+        iowa = self.built("newspaperarchive", surname="Lincoln", place="Iowa")
+        self.assertTrue(iowa["url"].startswith("https://access.newspaperarchive.com/tags/?") and iowa["url"].endswith("/"))
+        self.assertEqual(iowa["more"][0]["url"], "https://history.iowa.gov/research/collections/newspapers")
+        self.assertEqual(set(sites.NEWSPAPERARCHIVE_STATES), set(sites.US_STATES))
+        self.assertEqual(len(set(sites.NEWSPAPERARCHIVE_STATES.values())), 51)
+        self.assertTrue(self.built("newspaperarchive", place="Iowa")["problems"])
+        self.assertIn("&pep=jose-muller-sorensen&", self.built("newspaperarchive", given="José", surname="Müller", words="Sørensen", place="Ohio")["url"])
+
+    def test_state_collections_of_newspapers(self):
+        got = self.built("california-papers", given="Mary", surname="Lincoln", words="hotel", place="Sacramento, California", **{"from": "1865-04", "to": "1867"})
+        self.assertEqual(got["url"], "https://cdnc.ucr.edu/?a=q&hs=1&r=1&results=1&txq=Mary%20Lincoln%20hotel&dafyq=1865&datyq=1867")
+        self.assertEqual((asked(got["more"][0]["url"])["txq"], got["more"][0]["line"]), ('"Mary Lincoln" hotel',) * 2)
+        self.assertTrue(self.built("california-papers", place="California", **{"from": "1865"})["problems"])
+        self.assertEqual({name for name, _, _ in got["left_out"]}, {"dates", "place"})
+        self.assertEqual(asked(self.built("illinois-papers", surname="Lincoln")["url"]), {"a": "q", "hs": "1", "r": "1", "results": "1", "txq": "Lincoln"})
+
     def test_forms_give_the_values(self):
         got = self.built("illinois-marriages", **{**MARY, "event": "marriage", "from": "1842", "to": "1842"})
         self.assertEqual(got["fields"], [["Groom", "Lincoln, Abraham"], ["Bride", "Todd, Mary"], ["County", "Sangamon"]])
@@ -186,7 +211,9 @@ class SiteTests(unittest.TestCase):
         fits = lambda **facts: {k for k in sites.SITES if not sites.doubts(k, sites.clean(facts))}  # noqa: E731
         norway = fits(surname="Solheim", place="Voss, Norway")
         self.assertIn("familysearch", norway)
-        self.assertFalse(norway & {"freebmd", "antenati", "illinois-marriages", "genealogybank", "filae"})
+        self.assertFalse(norway & {"freebmd", "antenati", "illinois-marriages", "genealogybank", "filae", "newspaperarchive", "california-papers", "illinois-papers"})
+        self.assertFalse(fits(surname="Todd", place="Springfield, Ohio") & {"california-papers", "illinois-papers"})
+        self.assertLessEqual({"newspaperarchive", "illinois-papers"}, fits(surname="Todd", place="Springfield, Illinois"))
         self.assertIn("freebmd", fits(surname="Smith", place="Leeds, England", event="birth", **{"from": "1880"}))
         self.assertNotIn("freebmd", fits(surname="Smith", place="Leeds, England", **{"from": "1790"}))
         self.assertNotIn("illinois-marriages", fits(surname="Todd", place="Lexington, Kentucky"))
