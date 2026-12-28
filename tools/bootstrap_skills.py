@@ -81,6 +81,15 @@ UPSTREAM_SOURCES: dict[str, dict[str, Any]] = {
     },
 }
 
+# Parts of an outside skill that an agent must not run. The files stay as their author wrote them.
+SKILL_NOTES: dict[str, str] = {
+    "german-austrian-swiss-dach-genealogy": (
+        "Do not run its `matricula` command. The terms of Matricula prohibit retrieval by scripts and AI agents "
+        "(https://data.matricula-online.eu/en/nutzungsbedingungen/). Give a person this link instead: "
+        "https://data.matricula-online.eu/en/"
+    ),
+}
+
 STARTER_CUTH_SKILLS = [
     "evidence-citation-and-gps-proof-writer",
     "open-archives-and-books",
@@ -392,6 +401,8 @@ def cmd_sync(args: argparse.Namespace) -> int:
                 continue
             verb = "UPDATE" if changed else "OK    "
             print(f"  [{verb}] {src_key}/{name} ({len(files)} file(s))")
+            if name in SKILL_NOTES:
+                print(f"           NOTE: {SKILL_NOTES[name]}")
             if args.dry_run:
                 continue
             skills_record[name] = {

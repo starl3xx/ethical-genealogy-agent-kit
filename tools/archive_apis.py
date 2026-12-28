@@ -544,6 +544,14 @@ def _extract_nara_hits(data: dict[str, Any]) -> tuple[int | None, list[dict[str,
     return total, results
 
 
+# NARA asks every program that uses the API to show this sentence, and asks: "Please do not cache or store any
+# content returned by the API." https://www.archives.gov/research/catalog/help/api
+NARA_NOTICE = (
+    "This product uses the National Archives Catalog API but is not endorsed or certified by the "
+    "National Archives and Records Administration."
+)
+
+
 def cmd_nara(args: argparse.Namespace, client: PoliteApiClient, config: dict[str, str]) -> dict[str, Any]:
     api_key = config.get("NARA_API_KEY", "").strip()
     if not api_key and not args.fallback_v3:
@@ -577,6 +585,7 @@ def cmd_nara(args: argparse.Namespace, client: PoliteApiClient, config: dict[str
     return {
         "ok": True,
         "archive": "NARA Catalog",
+        "notice": NARA_NOTICE,
         "mode": mode,
         "query": args.query or f"naId:{args.naid}",
         "total": total,

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.5 — 2026-12-28
+
+- Ten more archives are now for people only, like FamilySearch: Matricula, FreeBMD, FreeCEN, FreeREG, ScotlandsPeople, Archion, Filae, Geneanet, Portale Antenati, and the Ellis Island database. Their terms or their servers refuse programs. `coord.py` locks each whole domain and shows the reason and the terms. A lock now covers every subdomain, also for FamilySearch. If you opened FamilySearch with `--force` before, do it again after this update.
+- `bootstrap_skills.py sync` warns about the `matricula` command of an outside skill, because the terms of Matricula prohibit it for scripts and AI agents.
+- `coord.py check` warns about images that say where they were taken (EXIF or XMP in JPEG, PNG, WebP, and TIFF). It now also reads files with accents in their names.
+- `archive_apis.py nara` shows the notice that the National Archives asks for.
+- README: a section on open-genealogy-kit, which reads GEDCOM files. Its archive list led us to the first change. Thanks to ParaProServices.
+
 ## UI engine, part 3 — 2026-12-28
 
 - `ui/overlays/`: old maps on top of today's map, with a blend slider and a line to compare the two. `georeference.py` lays a scan in the right place from a list of towns, and tells how many kilometers each town is off. The examples are two maps from the Library of Congress: Illinois in 1851, and the railroads of 1860.

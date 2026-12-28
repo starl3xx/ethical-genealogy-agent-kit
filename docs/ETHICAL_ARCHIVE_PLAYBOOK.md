@@ -36,11 +36,23 @@ Every AI agent researching family history faces the same failure modes: overconf
 1. **One agent per host at a time:** Wrap external fetches with `python3 tools/coord.py turn run <site> --gap 5 -- <cmd>`. Different agents can query *different* archives in parallel without hammering any single server.
 2. **Never bypass Cloudflare, Turnstile, Incapsula, CAPTCHAs, login walls, or paywalls:** Do not use stealth headless browsers, TLS fingerprint spoofing, proxy pools, or cookie extraction. When a host serves a challenge or `HTTP 429`, trip the shared breaker (`coord.py turn refused <site> --why "..."`) and stop cleanly.
 3. **FamilySearch is strictly human-only:** To honor FamilySearch's general-use license, `familysearch.org` and `www.familysearch.org` are hard-LOCKED in `tools/coord.py` by default. Never run automated queries, scripts, or MCP tools against FamilySearch. Instead, queue needed lookups onto a human researcher's **"Searches to run"** checklist with exact pre-filled search URLs or film/DGS/image numbers.
-4. **Escalation format for any gated archive:** When an agent cannot ethically open a resource, hand the human researcher:
+4. **Ten more archives are for people only.** `tools/coord.py` locks them by default, with all their subdomains. We read these pages on 28 December 2026. Terms change, so read them again before you unlock one with `turn clear <site> --force`, for example because the archive gave you written permission.
+
+   | Archive | Why a program may not search it |
+   | --- | --- |
+   | [Matricula](https://data.matricula-online.eu/en/nutzungsbedingungen/) (Catholic registers of Austria, Germany, Slovenia, Luxembourg and others) | “Any automated or systematic retrieval is prohibited, in particular by scripts, crawlers, scrapers, headless browsers or AI agents” |
+   | [FreeBMD](https://www.freebmd.org.uk/terms.html), [FreeCEN](https://www.freecen.org.uk/terms-and-conditions), [FreeREG](https://www.freereg.org.uk/terms-and-conditions) (England and Wales) | Access is “only permitted manually via the search page” |
+   | [ScotlandsPeople](https://www.scotlandspeople.gov.uk/content/terms-and-conditions) | No “robots, spiders, crawlers, scraping or other data extraction, data mining or automatic access tools” |
+   | [Archion](https://www.archion.de/en/terms-and-conditions) (Protestant registers of Germany) | No “systematic or automatic procedure” (5.1) |
+   | [Filae](https://www.filae.com/ressources/conditions-generales-de-vente/) (France) | Only a personal browser, and never a robot |
+   | [Geneanet](https://en.geneanet.org/legal/cgu/), [Portale Antenati](https://antenati.cultura.gov.it/) (Italy), [Ellis Island](https://www.statueofliberty.org/) | The server refuses programs (HTTP 403) |
+
+   An agent still helps here: it prepares the search link, the spelling variants, the years and the villages, and it reads the page that the person saved.
+5. **Escalation format for any gated archive:** When an agent cannot ethically open a resource, hand the human researcher:
    - The direct URL (pre-filled with query parameters when supported),
    - Exact dates, surname variants, film/volume/page numbers, and what fields to capture,
    - One-click clarity so the human spends 30 seconds instead of re-deriving the query.
-5. **Organizing archive correspondence (optional):** Multi-agent research often involves human-approved emails to county clerks, historical societies, libraries, FOIA/order portals, and API teams (such as Library of Congress `LOC_USER_AGENT` or DPLA keys). Keeping those threads under a dedicated label or folder makes replies easy to track without cluttering your main inbox — configure it however you wish, or omit it completely:
+6. **Organizing archive correspondence (optional):** Multi-agent research often involves human-approved emails to county clerks, historical societies, libraries, FOIA/order portals, and API teams (such as Library of Congress `LOC_USER_AGENT` or DPLA keys). Keeping those threads under a dedicated label or folder makes replies easy to track without cluttering your main inbox — configure it however you wish, or omit it completely:
    - **Configure your preferred name in `.env` (optional):** Set `GENEALOGY_EMAIL_LABEL="Genealogy"` (or any label, nested label like `Genealogy/Pending`, or IMAP folder name you prefer; leave unset to opt out).
    - **Gmail (CLI, MCP, or native filter):** Create the label in Gmail and either add a native Gmail filter for archive domains/subjects or let an authorized agent apply the label to approved inquiry, reply, FOIA, order, and API-access threads without enabling send access (for example, with a CLI such as `gog gmail thread modify --gmail-no-send <threadId> --add "$GENEALOGY_EMAIL_LABEL"`, or via a Gmail MCP server).
    - **Fastmail, IMAP, Apple Mail, or Outlook:** Route matching threads into a dedicated folder via a Sieve/client rule or an IMAP CLI (such as `himalaya`), or track sent inquiries in a git-ignored local note (`family-notes/`).
@@ -108,7 +120,7 @@ Every AI agent researching family history faces the same failure modes: overconf
 - **Regional Naming Patterns:** Watch traditional equivalents (e.g., in Ulster/Donegal: `Condy` = `Conrad`/`Cornelius`, `Biddy` = `Bridget`, `Paddy` = `Patrick`) and heavy surname phonetic drift across townlands.
 
 ### Great Britain
-- **Free Primary Indexes:** **FreeBMD** (`freebmd.org.uk`, 1837–1992, supports Soundex), **Official UK Gazettes** (`thegazette.co.uk` JSON API, 1665–present for statutory estate/probate and military notices), and **UK Probate Search** (`probatesearch.service.gov.uk` — note that multi-word given names OR-match, so filter results strictly).
+- **Free Primary Indexes:** **FreeBMD** (`freebmd.org.uk`, 1837–1992, supports Soundex, for people only: see section 2), **Official UK Gazettes** (`thegazette.co.uk` JSON API, 1665–present for statutory estate/probate and military notices), and **UK Probate Search** (`probatesearch.service.gov.uk` — note that multi-word given names OR-match, so filter results strictly).
 
 ---
 

@@ -6,6 +6,7 @@ import contextlib
 import io
 import os
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -44,6 +45,71 @@ class CoordTests(unittest.TestCase):
         rc, _, err = self.run_cmd(["turn", "clear", "familysearch.org"])
         self.assertEqual(rc, 2)
         self.assertIn("--force", err)
+
+    def test_people_only_archives_are_locked_with_every_subdomain(self):
+        for site in ("matricula-online.eu", "https://data.matricula-online.eu/en/", "www.freebmd.org.uk", "archion.de", "WWW.ScotlandsPeople.gov.uk", "api.familysearch.org",
+                     "https://www.filae.com?q=martin", "www.filae.com.", "https://en.geneanet.org:443/", "iiif-antenati.cultura.gov.it", "dam-antenati.cultura.gov.it"):
+            rc, out, _ = self.run_cmd(["turn", "status", site])
+            self.assertEqual((rc, "hard lock" in out), (2, True), site)
+        rc, _, err = self.run_cmd(["turn", "run", "data.matricula-online.eu", "--", sys.executable, "-c", "raise SystemExit(7)"])
+        self.assertEqual(rc, 2)
+        self.assertIn("AI agents", err)
+        for site in ("notfilae.com", "archion.de.example.org", "archive.org", "www.cultura.gov.it"):
+            self.assertEqual(self.run_cmd(["turn", "status", site])[0], 0, site)
+        for domain, (_, _, terms) in coord.PEOPLE_ONLY.items():
+            self.assertIn(domain, terms)
+
+    def test_a_person_can_open_a_lock_and_old_records_get_one(self):
+        self.assertEqual(self.run_cmd(["turn", "clear", "www.freereg.org.uk"])[0], 2)
+        self.assertEqual(self.run_cmd(["turn", "clear", "www.freereg.org.uk", "--force"])[0], 0)
+        self.assertEqual(self.run_cmd(["turn", "status", "freereg.org.uk"])[0], 0, "the choice of a person stays")
+        turns = coord.coord_dir() / "research-log" / "turns"
+        for before in ('"refusals": 0', '"refusals": 0, "hard_lock": false'):  # an ordinary "turn clear" also wrote false
+            (turns / "filae.com.json").write_text('{"site": "filae.com", "last": 5, "until": 0, %s}' % before, encoding="utf-8")
+            self.assertEqual(self.run_cmd(["turn", "status", "filae.com"])[0], 2, "a record from before the list gets the lock")
+        (turns / "www.filae.com.json").write_text('{"site": "www.filae.com", "refusals": 0, "last": 5}', encoding="utf-8")
+        self.assertNotIn("www.filae.com", self.run_cmd(["turn", "list"])[1].replace("https://www.filae.com", ""), "one line for one lock")
+        self.run_cmd(["turn", "clear", "familysearch.org", "--force"])
+        self.assertEqual(self.run_cmd(["turn", "status", "www.familysearch.org"])[0], 0, "all hosts open together")
+
+    def test_an_image_with_a_location_gives_a_warning(self):
+        def tiff(order: str, degrees: int) -> bytes:
+            mark = b"II*\x00" if order == "<" else b"MM\x00*"
+            ifd0 = struct.pack(order + "HHHIII", 1, 0x8825, 4, 1, 26, 0)  # one field: where the GPS block is
+            gps = struct.pack(order + "HHHIII", 1, 2, 5, 3, 44, 0)  # one field: the latitude
+            return mark + struct.pack(order + "I", 8) + ifd0 + gps + struct.pack(order + "6I", degrees, 1, 0, 1, 0, 1)
+
+        def jpeg(block: bytes) -> bytes:
+            return b"\xff\xd8\xff\xe0\x00\x04ab\xff\xe1" + struct.pack(">H", len(block) + 2) + block + b"\xff\xda\x00\x02\xff\xd9"
+
+        def png(kind: bytes, block: bytes) -> bytes:
+            return b"\x89PNG\r\n\x1a\n" + struct.pack(">I4s", len(block), kind) + block + b"\x00" * 4
+
+        def webp(block: bytes) -> bytes:
+            return b"RIFF" + struct.pack("<I", 100) + b"WEBPVP8 " + struct.pack("<I", 3) + b"abc\x00EXIF" + struct.pack("<I", len(block)) + block
+
+        xmp = b'http://ns.adobe.com/xap/1.0/\x00<rdf:Description exif:GPSLatitude="41,52.5N"/>'
+        for order in "<>":
+            here, empty = tiff(order, 41), tiff(order, 0)
+            for name, raw in {"jpeg": jpeg(b"Exif\x00\x00" + here), "png": png(b"eXIf", here), "webp": webp(here), "tiff": here, "xmp": jpeg(xmp),
+                              "fill bytes": jpeg(b"Exif\x00\x00" + here).replace(b"\xff\xe1", b"\xff\xff\xff\xe1", 1)}.items():
+                self.assertTrue(coord.image_has_location(raw), name)
+            for name, raw in {"empty": jpeg(b"Exif\x00\x00" + empty), "none": jpeg(b"Exif\x00\x00"), "cut off": here[:40], "text": b"GPSLatitude=41"}.items():
+                self.assertFalse(coord.image_has_location(raw), name)
+
+        box = Path(self.tmp.name) / "photos"
+        box.mkdir()
+        (box / "home.jpg").write_bytes(jpeg(b"Exif\x00\x00" + tiff("<", 41)))
+        rc, out, _ = self.run_cmd(["check", "--root", str(box)])
+        self.assertEqual(rc, 0, "a warning, not an error: a photo of a grave may need its place")
+        self.assertIn("1 image(s) say where they were taken", out)
+        self.assertIn("home.jpg", out)
+
+        for argv in (["init", "-q"], ["add", "-A"]):
+            (box / "José.jpg_original").write_bytes((box / "home.jpg").read_bytes())
+            subprocess.run(["git", *argv], cwd=box, check=True, capture_output=True)
+        out = self.run_cmd(["check", "--root", str(box)])[1]
+        self.assertIn("2 image(s) say where they were taken", out, "names with accents, and the copy that exiftool keeps")
 
     def test_claim_overlap_and_release(self):
         rc, out, _ = self.run_cmd(["claim", "1880 Dubuque Census", "--people", "14,15", "--who", "agent-a"])

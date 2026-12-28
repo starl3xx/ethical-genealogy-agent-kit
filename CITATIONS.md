@@ -16,6 +16,8 @@ When you run `python3 tools/bootstrap_skills.py`, upstream skills are fetched di
 | [`autoresearch-genealogy`](https://github.com/mattprusak/autoresearch-genealogy) | Matt Prusak | MIT | Regional archive checklists (US, Netherlands, Ireland, England & Wales, Scotland), verification checklists, archive manners, source hierarchy, and confidence tiers. |
 
 ### Additional Open-Source Community Skills Worth Exploring
+- GEDCOM files: [`open-genealogy-kit`](https://github.com/ParaProServices/open-genealogy-kit) (ParaProServices, MIT). Its archive list showed us which sites refuse programs. We then read the terms of each site ourselves. It also gave us the idea to check photos for a GPS location.
+
 Referenced by the `paper-trail` community for specialized regions:
 - Jewish genealogy: [`anihakutin/genealogy-research-skill`](https://github.com/anihakutin/genealogy-research-skill)
 - Former USSR archives: [`kravtsovd/agentic-genealogy`](https://github.com/kravtsovd/agentic-genealogy)

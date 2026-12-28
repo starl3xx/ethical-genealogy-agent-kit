@@ -35,6 +35,7 @@ If this skill is loaded from the Grok plugin and the current repository has no `
    python3 tools/coord.py turn run archive.org --gap 5 -- <command>
    ```
    - `familysearch.org` and `www.familysearch.org` are **hard-LOCKED** by default (human-only). Never run scripts against FamilySearch; queue those lookups for the human researcher.
+   - Ten more archives are **hard-LOCKED** because their terms or their servers refuse programs, such as Matricula, FreeBMD, ScotlandsPeople, and Archion. `python3 tools/coord.py turn list` shows them all with the reason and the terms. Give the person a search link.
    - If any archive serves a Cloudflare challenge, CAPTCHA, or `HTTP 429`, stop immediately and trip the shared breaker:
      ```bash
      python3 tools/coord.py turn refused <host> --why "<reason>"
