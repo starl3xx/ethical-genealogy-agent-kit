@@ -39,6 +39,8 @@ Several practical multi-agent engineering patterns documented in [`docs/ETHICAL_
 - **grod220:** Strict separation of literal transcription vs. translation/interpretation, preserving biological/adoptive/step edge fidelity, sweeping one contiguous archival band per session, local pre-filtering of register spreads before spending LLM tokens, and cross-provider blind verification.
 - **Denyse Allen (`@denyse__allen`):** The **Making Log** practice — explicitly tracking what an AI or online tree suggested versus what a primary archival scan confirmed.
 - **steveruizok:** Practical open-archive API patterns (NARA 1950 U.S. Census JSON & IIIF parameters, Find a Grave `locationId=` & `--fuzz` quirks), mandatory magic-byte verification on downloaded images, preferring direct archive APIs over general search engines, and salvage-resume recovery on worker timeouts.
+- **Margarita Geleta (`@geletavc`):** Parish books as incomplete paper databases — composite identity, missing foreign keys across birth/marriage/death books, clerk-specific Latinizations, and the cascade that follows one misread field. Public thread: [tracing one Galician ancestor](https://x.com/geletavc/status/2137331843963707802).
+- **Greg Baumann (`@glbaumann`):** Test the line before writing a family narrative; rate each parent link; invent nothing; end with what is known and what is not. The order of work in [`docs/NARRATIVE_HISTORY.md`](docs/NARRATIVE_HISTORY.md). Public prompt: [family-history book prompt](https://x.com/glbaumann/status/2135505141876797487).
 
 ---
 
@@ -56,6 +58,7 @@ Several practical multi-agent engineering patterns documented in [`docs/ETHICAL_
 - **National Archives of Ireland:** Live JSON APIs for the 1901, 1911 (`api-census.nationalarchives.ie`), and 1926 (`c26-api.nationalarchives.ie`) Censuses of Ireland.
 - **OpenArchieven.nl & Koninklijke Bibliotheek (KB) Delpher:** Open Dutch/Belgian civil & church registers (`api.openarch.nl`) and historic Dutch newspapers 1618–1995 (`jsru.kb.nl`).
 - **State Archives Referenced in the Playbook:** Pennsylvania State Archives (open death indices PDFs), Library of Virginia (Chancery Records Index), State Historical Society of Missouri, Ohio Memory, and Vermont Digital Newspaper Project (UVM).
+- **Galicia finding aids:** [PGSA, history of Polish church records](https://pgsa.org/history-of-polish-church-records/); [AGAD Warsaw, guide for genealogists](https://agad.gov.pl/wp-content/uploads/2021/02/GuideEN.pdf); [TsDIAL Lviv](https://tsdial.archives.gov.ua/) register catalogs; [Routes to Roots](https://www.rtrfoundation.org/search.php) town-by-town survival lists; [Gesher Galicia](https://www.geshergalicia.org/) Jewish Galicia research.
 - **Natural Earth 5.1.2** ([naturalearthdata.com](https://www.naturalearthdata.com/), public domain): coastlines, lakes, borders, states and U.S. counties for [`ui/maps/`](ui/maps/).
 - **1860 census page with the household of Abraham Lincoln**, [published by the U.S. National Archives](https://www.archives.gov/research/census/presidents/lincoln) (public domain): the three handwritten words in the demo of the [human desk](tools/desk.py).
 - **How each archive reads a search:** the help pages and guides that [`tools/desk_sites.py`](tools/desk_sites.py) names for each archive. `python3 tools/desk.py sites --json` lists them.
