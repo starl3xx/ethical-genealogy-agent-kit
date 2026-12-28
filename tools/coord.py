@@ -1149,6 +1149,7 @@ def build_parser() -> argparse.ArgumentParser:
     sn.add_argument("--out", default="RESEARCH_BOARD.md")
 
     sub.add_parser("desk", help="The human desk: searches and handwriting for a person (ask, inbox, open, demo, sites, ...)")
+    sub.add_parser("disk", help="Free space, worktrees, and old downloads: what to keep and what may go (it deletes nothing)")
     sub.add_parser("uncertain", help="Word-level uncertain-handwriting human verification queue (add, page, list, sheet, resolve)")
 
     return p
@@ -1156,8 +1157,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
-    if raw and raw[0] in ("uncertain", "desk"):
-        script = ROOT / "tools" / {"uncertain": "handwriting_queue.py", "desk": "desk.py"}[raw[0]]
+    if raw and raw[0] in ("uncertain", "desk", "disk"):
+        script = ROOT / "tools" / {"uncertain": "handwriting_queue.py", "desk": "desk.py", "disk": "disk_hygiene.py"}[raw[0]]
         if not script.exists():
             print(f"Missing script: {script}", file=sys.stderr)
             return 1

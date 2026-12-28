@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.18 — 2026-12-28
+
+- `coord.py disk` shows what takes space: worktrees, their `dist/` and `.cache/` folders, and with `--scratch` a folder of downloads, with pictures apart from transcripts. For each one it says what to keep and why. If something may go, it prints a command to look first and a command to run. The tool itself deletes nothing.
+- It protects work that is not committed or not merged, worktrees that are new or in use, files that only this computer has (such as `.env` or private notes, which `git worktree remove` would delete without a word), and worktrees that an app manages.
+- The setup page has the same list in an optional section, with copy buttons. The demo shows an invented list.
+
 ## 1.0.17 — 2026-12-28
 
 - Playbook: one generation at a time, what makes two records the same person, three forms of a name, and a section on the registers of Galicia. Ideas from a public thread by Margarita Geleta (@geletavc).

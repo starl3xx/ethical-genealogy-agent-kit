@@ -696,6 +696,8 @@ class Desk(BaseHTTPRequestHandler):
             return self.send_json(view())
         if url.path == "/setup":
             return self.send_json({"setup": setup.page_view()})
+        if url.path == "/storage":
+            return self.send_json({"storage": setup.storage()})
         if url.path == "/copy":
             with tempfile.TemporaryDirectory() as tmp:
                 out = Path(tmp) / "desk.html"
@@ -779,7 +781,7 @@ class Desk(BaseHTTPRequestHandler):
 def code_mark() -> str:
     """Changes when the desk's own files change, so that `open` can replace a desk that runs older code."""
     here = Path(__file__).resolve().parent
-    return hashlib.sha256(b"".join((here / f).read_bytes() for f in ("desk.py", "desk_sites.py", "desk.html", "setup.py", "setup.js"))).hexdigest()[:12]
+    return hashlib.sha256(b"".join((here / f).read_bytes() if (here / f).is_file() else b"" for f in ("desk.py", "desk_sites.py", "desk.html", "setup.py", "setup.js", "disk_hygiene.py"))).hexdigest()[:12]
 
 
 CODE = code_mark()  # of the code that runs, also after an update on the disk

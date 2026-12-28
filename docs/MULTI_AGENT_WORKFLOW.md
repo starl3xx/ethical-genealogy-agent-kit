@@ -135,6 +135,22 @@ python3 tools/coord.py release C001 --status done --note "Verified and pushed"
 ```
 One dedicated **Coordinator** merges finished branches into `main` sequentially (resolving any shared data-file touches cleanly), refreshes `RESEARCH_BOARD.md` via `python3 tools/coord.py snapshot`, and lets workers remove their temporary worktrees.
 
+### 9. Keep the disk clean
+Worktrees with their build folders, and the raw downloads of a county search, take gigabytes. This command shows them, with what to keep and why:
+
+```bash
+python3 tools/coord.py disk                                  # free space, worktrees, dist/ and .cache/
+python3 tools/coord.py disk --scratch /tmp/census-downloads  # also a folder of downloads
+```
+
+It only looks. If something may go, it prints a command to look first and a command to run, and a person decides.
+
+- **After you save the final scan** in the archive, the raw downloads may go: census PDFs, JP2 files, page strips. Keep every transcript (`.txt`, `.md`, `.json`): it is small, and it saves the next agent a day.
+- **Do not copy gigabytes of `.cache/`** into a new worktree. On a Mac, `cp -Rc` makes a copy that shares its space until it changes. On Linux with Btrfs or XFS, use `cp -r --reflink=auto`.
+- **Delete nothing without a yes from a person**, unless you made it yourself in this task. First see when it last changed, and if a program uses it (`lsof +D <folder>`).
+- **`git worktree remove` also deletes files that Git ignores**, such as `.env` or private notes. The command above looks for them. An app that made a worktree also removes it: do that in the app.
+- **A squash merge hides that a branch is merged.** Git still calls it unmerged. Look at the pull request before you decide.
+
 ---
 
 ## Multi-Agent Operational Tips
