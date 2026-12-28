@@ -1,0 +1,8 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+.cache/
+__pycache__/
+*.py[cod]
+*.part
