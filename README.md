@@ -9,10 +9,11 @@
   <a href="https://github.com/starl3xx/ethical-genealogy-agent-kit/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/starl3xx/ethical-genealogy-agent-kit?style=social"></a>
   <a href="https://github.com/starl3xx/ethical-genealogy-agent-kit/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/starl3xx/ethical-genealogy-agent-kit/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/github/license/starl3xx/ethical-genealogy-agent-kit?color=blue"></a>
+  <a href="https://github.com/starl3xx/ethical-genealogy-agent-kit/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/starl3xx/ethical-genealogy-agent-kit?color=informational"></a>
+  <br>
   <img alt="Python 3.10 or newer" src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&amp;logoColor=white">
   <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-none-2ea44f">
   <img alt="Works with Claude Code, Codex, Gemini and Grok Build" src="https://img.shields.io/badge/agents-Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20Gemini%20%C2%B7%20Grok%20Build-8250df">
-  <a href="https://github.com/starl3xx/ethical-genealogy-agent-kit/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/starl3xx/ethical-genealogy-agent-kit?color=informational"></a>
 </p>
 
 <p align="center">
