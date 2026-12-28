@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.20 — 2026-12-28
+
+- Three more newspaper archives on the human desk, each with a link that opens the results and not the home page: NewspaperArchive, the California Digital Newspaper Collection, and the Illinois Digital Newspaper Collections. The desk now knows 24 archives.
+- NewspaperArchive: the link holds the words, the state and the days. For Iowa papers it uses the free access of the State Historical Society of Iowa, and says how to go in the first time.
+
 ## 1.0.19 — 2026-12-28
 
 - The desk and the setup page open the browser through the system itself. In the shell of some agents, `$BROWSER` is a program that only catches links, so nothing opened and nothing said so. If the browser still does not open, the command says it.
