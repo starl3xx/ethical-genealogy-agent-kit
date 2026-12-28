@@ -200,6 +200,13 @@ python3 tools/loc_bridge.py doctor --probe
 ```
 
 ### 4. Start researching cleanly
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/guardrails-dark.webp">
+    <img alt="Real output from tools/coord.py: a second agent is warned that another agent already claimed the same person, two agents receive different source numbers, a “not found” result without a control search is refused, and a FamilySearch request is blocked" src="docs/assets/guardrails-light.webp" width="760">
+  </picture>
+</p>
 ```bash
 # Claim a line in a dedicated worktree & reserve collision-free source IDs
 python3 tools/coord.py claim "1880 Dubuque County Census" --people 14,15 --who agent-a
