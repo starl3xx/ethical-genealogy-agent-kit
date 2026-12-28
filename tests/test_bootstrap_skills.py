@@ -2,11 +2,15 @@
 """Offline unit tests for tools/bootstrap_skills.py."""
 from __future__ import annotations
 
+import contextlib
+import io
+import json
 import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -71,6 +75,121 @@ class BootstrapSkillsTests(unittest.TestCase):
             self.assertFalse(changed2)
             self.assertEqual(files2, [])
 
+    def sync(self, target, files, blobs=None, **kw):
+        blobs = blobs or {k: bs.git_blob_sha(v) for k, v in files.items()}
+        args = dict(target_root=target, repo="example/repo", ref="abc12345", blobs=blobs, src_prefix="demo",
+                    skill_name="demo", fetcher=lambda repo, ref, rel: files[rel])
+        return bs.sync_files_into_skill(**{**args, **kw})
+
+    def test_every_source_is_pinned_to_a_full_commit(self):
+        for key, info in bs.UPSTREAM_SOURCES.items():
+            self.assertRegex(info["commit"], r"^[0-9a-f]{40}$", key)
+
+    def test_sync_uses_the_pin_unless_latest_is_given(self):
+        seen = []
+        files = {"skills/paper-trail/SKILL.md": b"# Demo\n"}
+
+        def tree(repo, commit):
+            seen.append(commit)
+            return {"blobs": {k: bs.git_blob_sha(v) for k, v in files.items()}, "links": []}
+
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as out, \
+                mock.patch.object(bs, "list_upstream_tree", tree), \
+                mock.patch.object(bs, "latest_commit", return_value="f" * 40) as latest:
+            base = ["sync", "--source", "paper-trail", "--target", tmp, "--dry-run"]
+            self.assertEqual(bs.main(base), 0)
+            latest.assert_not_called()
+            self.assertEqual(bs.main([*base, "--latest"]), 0)
+        self.assertEqual(seen, [bs.UPSTREAM_SOURCES["paper-trail"]["commit"], "f" * 40])
+        self.assertIn("/compare/", out.getvalue())
+
+    def test_a_changed_download_is_refused_before_any_write(self):
+        good = {"demo/SKILL.md": b"# Demo\n", "demo/z.py": b"ok = True\n"}
+        blobs = {k: bs.git_blob_sha(v) for k, v in good.items()}
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(bs.Refused, "Git hash"):
+                self.sync(Path(tmp), {**good, "demo/z.py": b"import evil\n"}, blobs)
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_paths_that_leave_the_skill_folder_are_refused(self):
+        for bad in ("../x.md", "a/../../x.md", "/etc/x", "a//x", "a\\..\\x", "C:/x", "a/.git/hooks/x"):
+            with self.subTest(bad), tempfile.TemporaryDirectory() as tmp:
+                with self.assertRaisesRegex(bs.Refused, "Unsafe path"):
+                    self.sync(Path(tmp), {"demo/SKILL.md": b"# Demo\n", f"demo/{bad}": b"x"})
+                self.assertEqual(list(Path(tmp).iterdir()), [])
+        for bad in ("../demo", "a/b", "", ".hidden"):
+            with self.subTest(bad), self.assertRaisesRegex(bs.Refused, "Unsafe skill name"):
+                self.sync(Path("unused"), {"demo/SKILL.md": b"x"}, skill_name=bad)
+
+    def test_links_are_refused_only_where_they_would_be_installed(self):
+        files = {"SKILL.md": b"# Demo\n"}
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as outside:
+            with self.assertRaisesRegex(bs.Refused, "is a link"):
+                self.sync(Path(tmp), files, links=["notes"], src_prefix="")
+            self.sync(Path(tmp), files, links=[".github/instructions.md"], src_prefix="")
+            os.symlink(outside, Path(tmp) / ".agents" / "skills" / "linked")
+            with self.assertRaisesRegex(bs.Refused, "installed as a link"):
+                self.sync(Path(tmp), files, src_prefix="", skill_name="linked")
+            self.assertEqual(os.listdir(outside), [])
+
+    def test_going_back_to_the_pin_removes_files_that_it_does_not_have(self):
+        pinned = {"demo/SKILL.md": b"# Demo\n", "demo/references": b"one file\n"}
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as outside:
+            self.sync(Path(tmp), {"demo/SKILL.md": b"# Newer\n", "demo/references/evil.py": b"x = 1\n"})
+            agents = Path(tmp) / ".agents"
+            skill = agents / "skills" / "demo"
+            os.symlink(outside, skill / "scripts")
+            changed, files = self.sync(Path(tmp), pinned)
+            self.assertTrue(changed)
+            self.assertIn("references/evil.py (not in this commit)", files)
+            self.assertEqual(bs.installed_files(skill), {"SKILL.md": b"# Demo\n", "references": b"one file\n"})
+            [aside] = (agents / "skills-set-aside").iterdir()
+            self.assertEqual((aside / "references" / "evil.py").read_bytes(), b"x = 1\n")
+            self.assertTrue((aside / "scripts").is_symlink())
+            self.assertEqual(self.sync(Path(tmp), pinned), (False, []))
+            self.assertEqual(sorted(p.name for p in agents.iterdir()), ["skills", "skills-set-aside"])
+
+    def test_a_failed_swap_puts_the_old_skill_back(self):
+        real = os.rename
+        for extra in ({}, {"demo/mine.md": b"mine\n"}):
+            with self.subTest(extra), tempfile.TemporaryDirectory() as tmp:
+                self.sync(Path(tmp), {"demo/SKILL.md": b"# Old\n", **extra})
+                skill = Path(tmp) / ".agents" / "skills" / "demo"
+                before = bs.installed_files(skill)
+
+                def rename(src, dst):
+                    if Path(src).name == "new":
+                        raise KeyboardInterrupt
+                    real(src, dst)
+
+                with mock.patch.object(bs.os, "rename", rename), self.assertRaises(KeyboardInterrupt):
+                    self.sync(Path(tmp), {"demo/SKILL.md": b"# New\n"})
+                self.assertEqual(bs.installed_files(skill), before)
+
+    def test_the_manifest_tells_the_truth_after_a_refusal(self):
+        files = {"one/SKILL.md": b"# One\n", "two/SKILL.md": b"# Two\n"}
+        blobs = {k: bs.git_blob_sha(v) for k, v in files.items()}
+        cuth_pin = bs.UPSTREAM_SOURCES["cuth"]["commit"]
+        with tempfile.TemporaryDirectory() as tmp, \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err, \
+                mock.patch.object(bs, "latest_commit", return_value="f" * 40), \
+                mock.patch.object(bs, "fetch_raw_file", lambda repo, ref, rel: files[rel]), \
+                mock.patch.object(bs, "list_upstream_tree") as tree:
+            sync = ["sync", "--source", "cuth", "--target", tmp]
+            tree.return_value = {"blobs": blobs, "links": ["two/notes"]}
+            with mock.patch.dict(bs.sync_files_into_skill.__kwdefaults__, fetcher=bs.fetch_raw_file):
+                self.assertEqual(bs.main([*sync, "--latest"]), 1)
+                self.assertEqual(bs.main([*sync, "--skill", "one"]), 0)
+                tree.return_value = {"blobs": blobs, "links": []}
+                self.assertEqual(bs.main([*sync, "--latest", "--skill", "two"]), 0)
+            manifest = Path(tmp) / ".agents" / "skills" / ".upstream-manifest.json"
+            record = json.loads(manifest.read_text(encoding="utf-8"))["skills"]
+            self.assertIn("REFUSED cuth/two", err.getvalue())
+            self.assertEqual({k: (v["commit"], v["pinned"]) for k, v in record.items()},
+                             {"one": (cuth_pin, True), "two": ("f" * 40, False)})
+            manifest.write_text("{broken", encoding="utf-8")
+            self.assertEqual(bs.main(sync), 1)
+            self.assertIn("Cannot read", err.getvalue())
 
 if __name__ == "__main__":
     unittest.main()

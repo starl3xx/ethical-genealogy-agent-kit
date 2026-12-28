@@ -19,7 +19,11 @@ jobs:
         run: python3 -m unittest discover -s skills/library-of-congress-ethical-access/tests -v
       - name: Validate Grok plugin manifests
         run: python3 tools/validate_plugin.py
-      - name: Dry-run sync against all upstream open-source skill repositories
+      - name: Install every pinned skill and check its hashes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 tools/bootstrap_skills.py sync --preset all --target /tmp/upstream-dry-run --dry-run
+        run: python3 tools/bootstrap_skills.py sync --preset all --target "$RUNNER_TEMP/pinned"
+      - name: Show which outside repositories moved past their pinned commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 tools/bootstrap_skills.py sync --preset all --target "$RUNNER_TEMP/latest" --dry-run --latest
