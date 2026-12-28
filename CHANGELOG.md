@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.11 — 2026-12-28
+
+- The human desk knows a 21st archive: Castle Garden, the passengers of the port of New York from 1820 to 1892. Its rules for programs turn away the ones of AI companies, so a person runs the search.
+- Find a Grave now gets a range of years. It takes one year and then 1, 3, 5, 10 or 25 years before and after it, so the desk chooses the smallest range that fits.
+- For passenger lists, the desk also tries a surname such as De Vries as one word, and only its last part.
+
 ## 1.0.9 — 2026-12-28
 
 - The human desk now also holds letters, calls and visits (`desk.py ask --task letter` or `--task visit`). A letter has the office and the text to copy. After “I sent it”, it waits for the reply and leaves everybody’s list.

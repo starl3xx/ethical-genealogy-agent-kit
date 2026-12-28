@@ -346,19 +346,28 @@ def _film(s: dict[str, Any]) -> Built:
 
 
 def _findagrave(s: dict[str, Any]) -> Built:
-    span = years(s)
-    one_year = span[0] if span and span[0] == span[1] else ""
-    event = s.get("event", "death")
-    year = {f"{event}year": one_year} if event in ("birth", "death") else {}
+    span, event = years(s), s.get("event", "death")
     base = "https://www.findagrave.com/memorial/search"
     if "cemetery_id" in s:
         base = f"https://www.findagrave.com/cemetery/{s['cemetery_id']}/memorial-search"
-    used = {"given", "surname", "cemetery_id", "location_id"} | ({"event", "from", "to"} if year and one_year else set())
-    more = [("Without the year: stones and typists get years wrong", with_name(s, **{"from": ""}))] \
-        if one_year else []
-    more += _married(s)
-    return {"partly": _years_only(s, "The link holds only the year.") if year and one_year else {}, "url": link(base, firstname=s.get("given"), lastname=s.get("surname"), **year,
-                        locationId=s.get("location_id")), "used": used, "more": more}
+
+    def one(**year: Any) -> str:
+        return link(base, firstname=s.get("given"), lastname=s.get("surname"), **year, locationId=s.get("location_id"))
+
+    used = {"given", "surname", "cemetery_id", "location_id"}
+    if not span or event not in ("birth", "death"):
+        return {"url": one(), "used": used, "more": _married(s)}
+    # The site takes one year, and then exactly 1, 3, 5, 10 or 25 years before and after it.
+    middle = (span[0] + span[1]) // 2
+    around = next((n for n in (0, 1, 3, 5, 10, 25) if n >= span[1] - middle), None)
+    if around is None:
+        return {"url": one(), "used": used, "more": _married(s)}
+    year = {f"{event}year": middle, f"{event}yearfilter": around or None}
+    more: list[Any] = [] if around else [{"label": "Up to 5 years earlier or later: stones and typists get years wrong", "url": one(**{**year, f"{event}yearfilter": 5})}]
+    held = f"{middle - around} to {middle + around}" if around else str(middle)
+    exact = whole_years(s) and span == (middle - around, middle + around)
+    return {"partly": {} if exact else {"from": (held, f"The link holds {held}. Look for the date in the list.")}, "url": one(**year),
+            "used": used | {"event", "from", "to"}, "more": [*more, ("Without the year", with_name(s, **{"from": ""})), *_married(s)]}
 
 
 def _name_line(s: dict[str, Any]) -> str:
@@ -499,6 +508,23 @@ def _fulton(s: dict[str, Any]) -> Built:
     return {"url": "https://fultonhistory.com/", "line": line, "more": _in_print(s),
             "used": {"given", "surname", "also", "words", "from", "to"} | ({"place"} if town and state else set()),
             "partly": _years_only(s, "The line holds only the years. The file name shows no day.")}
+
+
+def _together(s: dict[str, Any]) -> list[tuple[str, str]]:
+    """How a clerk at the harbor may have written "De Vries" or "van der Berg"."""
+    parts = s.get("surname", "").split()
+    return [("The name as one word, as clerks often wrote it", "".join(parts)), ("Only the last part of the name", parts[-1])] if len(parts) > 1 else []
+
+
+def _castle_garden(s: dict[str, Any]) -> Built:
+    span, country = years(s), country_of(s)
+    words = {"netherlands": "NETHERLAND"}.get(country, "")  # the site's own word. We know only this one.
+    held = {"place": (words.title(), "The link holds only the country.")} if words and "," in s.get("place", "") else {}
+    names = [(f"The spelling “{name}”", name) for name in s.get("also", [])] + _together(s)
+    return {"url": link("https://www.castlegarden.org/search", country=words, year_from=span and span[0], year_to=span and span[1], sort="date"),
+            "line": s.get("surname", ""), "more": [{"label": label, "line": name} for label, name in names],
+            "partly": {**_years_only(s, "The link holds only the year."), **held},
+            "used": {"surname", "also", "from", "to"} | ({"place"} if words else set())}
 
 
 def _form(home: str, *labels: tuple[str, str], **extra: Any) -> Callable[[dict[str, Any]], Built]:
@@ -839,12 +865,26 @@ SITES: dict[str, dict[str, Any]] = {
         "name": "Ellis Island passenger search", "host": "statueofliberty.org", "kind": "Ships", "cost": "Free",
         "open": "form", "link": "none",
         "build": _form("https://heritage.statueofliberty.org/passenger", ("First name", "given"), ("Last name", "surname"),
-                       ("Year of arrival", "years"), ("Last residence", "place")),
+                       ("Year of arrival", "years"), ("Last residence", "place"),
+                       more=lambda s: [{"label": label, "fields": [["Last name", name]]} for label, name in _together(s)]),
         "signs": None, "save": "Save the ship's list, both pages. Write down the ship, the date, the frame and the line.",
         "facts": ["It holds the port of New York from 1820 to 1957, with Castle Garden.",
                   "Clerks wrote names as they heard them. Try the spelling of the old country."],
         "tell": {"also": "Search each spelling by itself."},
         "source": "https://www.statueofliberty.org/wp-content/uploads/2021/12/Tips-Tricks-Guide.pdf",
+    },
+    "castle-garden": {
+        "span": (1820, 1892), "holds": (),
+        "name": "Castle Garden", "host": "castlegarden.org", "kind": "Ships", "cost": "Free", "open": "link", "link": "in use",
+        "why": "Its rules for programs turn away the ones of AI companies.",
+        "build": _castle_garden, "signs": None,
+        "save": "Save the line of the passenger, and the name of the ship and the date. Then look for the ship's list itself.",
+        "facts": ["It is a list of names from the port of New York, 1820 to 1892. The ship's list is the source.",
+                  "The link holds the years, and the country if we know the site's own word for it. Type the name on the page.",
+                  "Clerks wrote names as they heard them, and often joined the parts: De Vries can be DEVRIES.",
+                  "An age can be in months or weeks although the list does not say so."],
+        "tell": {"given": "Type the first name too, or leave it out if the list is short.", "place": "Choose the country on the page."},
+        "source": "https://www.castlegarden.org/faq",
     },
     "other": {
         "name": "Another site", "host": "", "kind": "Other", "cost": "", "why": "", "open": "link", "link": "in use",
