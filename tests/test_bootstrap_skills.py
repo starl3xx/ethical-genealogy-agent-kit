@@ -141,13 +141,30 @@ class BootstrapSkillsTests(unittest.TestCase):
             os.symlink(outside, skill / "scripts")
             changed, files = self.sync(Path(tmp), pinned)
             self.assertTrue(changed)
-            self.assertIn("references/evil.py (set aside)", files)
+            self.assertIn("references/evil.py (not in this commit)", files)
             self.assertEqual(bs.installed_files(skill), {"SKILL.md": b"# Demo\n", "references": b"one file\n"})
             [aside] = (agents / "skills-set-aside").iterdir()
             self.assertEqual((aside / "references" / "evil.py").read_bytes(), b"x = 1\n")
             self.assertTrue((aside / "scripts").is_symlink())
             self.assertEqual(self.sync(Path(tmp), pinned), (False, []))
             self.assertEqual(sorted(p.name for p in agents.iterdir()), ["skills", "skills-set-aside"])
+
+    def test_a_failed_swap_puts_the_old_skill_back(self):
+        real = os.rename
+        for extra in ({}, {"demo/mine.md": b"mine\n"}):
+            with self.subTest(extra), tempfile.TemporaryDirectory() as tmp:
+                self.sync(Path(tmp), {"demo/SKILL.md": b"# Old\n", **extra})
+                skill = Path(tmp) / ".agents" / "skills" / "demo"
+                before = bs.installed_files(skill)
+
+                def rename(src, dst):
+                    if Path(src).name == "new":
+                        raise KeyboardInterrupt
+                    real(src, dst)
+
+                with mock.patch.object(bs.os, "rename", rename), self.assertRaises(KeyboardInterrupt):
+                    self.sync(Path(tmp), {"demo/SKILL.md": b"# New\n"})
+                self.assertEqual(bs.installed_files(skill), before)
 
     def test_the_manifest_tells_the_truth_after_a_refusal(self):
         files = {"one/SKILL.md": b"# One\n", "two/SKILL.md": b"# Two\n"}

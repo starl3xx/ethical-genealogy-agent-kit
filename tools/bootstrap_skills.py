@@ -16,8 +16,8 @@ A skill is code and instructions that an agent will follow, so `sync` is strict:
   - Every downloaded file must match its Git hash in that commit.
   - A path that leaves the skill folder, or a link, is refused.
   - Each skill is built in a new folder and swapped in whole. One refused file leaves
-    the old skill as it was, and files that the commit does not have are moved out to
-    `.agents/skills-set-aside/`.
+    the old skill as it was. An old copy with files that the commit does not have is
+    moved to `.agents/skills-set-aside/`.
 """
 from __future__ import annotations
 
@@ -249,7 +249,7 @@ def sync_files_into_skill(
         if rel in wanted and data is not None and git_blob_sha(data) == wanted[rel][1]
     }
     stale = sorted(set(wanted) - set(content))
-    changed = stale + [f"{rel} (set aside)" for rel in extra]
+    changed = stale + [f"{rel} (not in this commit)" for rel in extra]
     if dry_run:
         return bool(changed), changed
     if changed:
@@ -271,7 +271,10 @@ def sync_files_into_skill(
 
 
 def swap_in(agents_dir: Path, skill_dir: Path, content: dict[str, bytes], extra: list[str]) -> None:
-    """Build the whole skill in a new folder, then put it in place of the old one."""
+    """Build the whole skill in a new folder, then put it in place of the old one.
+
+    The old copy is kept in `skills-set-aside` if it holds files that the new one does not have.
+    """
     skill_dir.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".skill-", dir=agents_dir) as tmp:
         new, old = Path(tmp) / "new", Path(tmp) / "old"
@@ -279,15 +282,19 @@ def swap_in(agents_dir: Path, skill_dir: Path, content: dict[str, bytes], extra:
             dest = new / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(data)
+        old = Path(tmp) / "old"
         if extra:
             stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-            aside = agents_dir / "skills-set-aside" / f"{skill_dir.name}-{stamp}"
-            for rel in extra:
-                (aside / rel).parent.mkdir(parents=True, exist_ok=True)
-                os.rename(skill_dir / rel, aside / rel)
-        if skill_dir.exists():
-            os.rename(skill_dir, old)
-        os.rename(new, skill_dir)
+            old = agents_dir / "skills-set-aside" / f"{skill_dir.name}-{stamp}"
+            old.parent.mkdir(exist_ok=True)
+        try:
+            if skill_dir.exists():
+                os.rename(skill_dir, old)
+            os.rename(new, skill_dir)
+        except BaseException:  # Ctrl-C too: the old skill must not be lost with the temporary folder
+            if old.exists() and not skill_dir.exists():
+                os.rename(old, skill_dir)
+            raise
 
 
 def cmd_list_sources(_: argparse.Namespace) -> int:

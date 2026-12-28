@@ -2,7 +2,7 @@
 
 ## 1.0.3 — 2026-12-28
 
-- `bootstrap_skills.py sync`: install outside skills from a pinned commit, check every file against its Git hash before writing anything, and refuse links and paths that leave the skill folder. Each skill is now swapped in whole, and files that the commit does not have move to `.agents/skills-set-aside/`. `--latest` takes the newest commit instead. Thanks to [@JustServingHim](https://x.com/JustServingHim) for the report.
+- `bootstrap_skills.py sync`: install outside skills from a pinned commit, check every file against its Git hash before writing anything, and refuse links and paths that leave the skill folder. Each skill is now swapped in whole, and an old copy with files that the commit does not have moves to `.agents/skills-set-aside/`. `--latest` takes the newest commit instead. Thanks to [@JustServingHim](https://x.com/JustServingHim) for the report.
 
 ## 1.0.2 — 2026-12-28
 
