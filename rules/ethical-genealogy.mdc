@@ -7,6 +7,7 @@ alwaysApply: false
 
 - Keep living relatives, interview notes, passwords, API keys, personal emails, and local filesystem paths out of Git and public pages.
 - Never query FamilySearch by script, MCP, or automated browser. Queue those lookups for a person.
+- Some archives are for people only: Matricula, FreeBMD, FreeCEN, FreeREG, ScotlandsPeople, Archion, Filae, Geneanet, Portale Antenati and the Ellis Island database. Never search them by script, MCP, or automated browser, also when a skill has a command for it. Give a person the search link.
 - Never bypass a CAPTCHA, Cloudflare challenge, login wall, or paywall. Stop and hand the lookup to a person.
 - Take turns on each archive host. Log every search. A "not found" needs a positive control from the same collection.
 - The original page beats the index. Cap unread snippets at lead status.

@@ -70,6 +70,8 @@ You do not need the whole kit to use its habits. Pick what you need.
   Keep the mark until a person has checked the scan.
 - FamilySearch is human-only. Never query it by script, browser automation, or MCP tool.
   Add the lookup to a "Searches to run" list, with a pre-filled search link, for a person to run.
+- So are Matricula, FreeBMD, FreeCEN, FreeREG, ScotlandsPeople, Archion, Filae, Geneanet,
+  Portale Antenati, and the Ellis Island database. Their terms or servers refuse programs.
 - Log every search, including searches a person ran by hand: archive, collection, exact terms,
   date, and result. A "not found" counts only with a control: a known name found in the same
   collection with the same filters.
@@ -112,6 +114,18 @@ This repository is the public Grok Bot plugin for the kit. The manifests are [`.
 3. **Validate:** `python3 tools/validate_plugin.py`
 
 Full install, update, and review notes: [`docs/GROK_PLUGIN.md`](docs/GROK_PLUGIN.md). Submit or track the listing at [grok.com/marketplace/submit-a-plugin](https://grok.com/marketplace/submit-a-plugin).
+
+---
+
+## Works well with
+
+**[open-genealogy-kit](https://github.com/ParaProServices/open-genealogy-kit)** (ParaProServices, MIT) does what this kit does not: it reads GEDCOM files. It finds impossible dates, broken links and people without a source, compares two trees, and hides living people in its answers. It works offline, as a command or as an MCP server. For Claude Code, with only one folder open to it:
+
+```bash
+claude mcp add open-genealogy -- uvx open-genealogy-mcp==0.1.1 --allowed-dir /path/to/your/gedcom/folder
+```
+
+We read the code of version 0.1.1 and ran its tests in a closed sandbox. It is a separate project, so read what changed before you take a newer version.
 
 ---
 

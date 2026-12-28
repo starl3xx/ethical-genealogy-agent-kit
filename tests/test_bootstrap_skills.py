@@ -103,6 +103,15 @@ class BootstrapSkillsTests(unittest.TestCase):
         self.assertEqual(seen, [bs.UPSTREAM_SOURCES["paper-trail"]["commit"], "f" * 40])
         self.assertIn("/compare/", out.getvalue())
 
+    def test_sync_warns_about_a_command_that_an_archive_forbids(self):
+        name = "german-austrian-swiss-dach-genealogy"
+        tree = {"blobs": {f"{name}/SKILL.md": bs.git_blob_sha(b"# Demo\n"), "other/SKILL.md": bs.git_blob_sha(b"# Demo\n")}, "links": []}
+        for skill, warned in ((name, True), ("other", False)):
+            with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as out, \
+                    mock.patch.object(bs, "list_upstream_tree", return_value=tree):
+                self.assertEqual(bs.main(["sync", "--source", "cuth", "--skill", skill, "--target", tmp, "--dry-run"]), 0)
+            self.assertEqual("Do not run its `matricula` command" in out.getvalue(), warned)
+
     def test_a_changed_download_is_refused_before_any_write(self):
         good = {"demo/SKILL.md": b"# Demo\n", "demo/z.py": b"ok = True\n"}
         blobs = {k: bs.git_blob_sha(v) for k, v in good.items()}

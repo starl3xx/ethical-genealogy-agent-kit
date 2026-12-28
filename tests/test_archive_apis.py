@@ -123,6 +123,7 @@ class ArchiveApisTests(unittest.TestCase):
         self.assertEqual(seen["headers"].get("X-Api-Key"), "test-nara-key")
         res = json.loads(out)
         self.assertEqual(res["mode"], "v2_authenticated")
+        self.assertIn("not endorsed or certified by the National Archives", res["notice"])
         self.assertEqual(res["results"][0]["naId"], 123456)
         self.assertEqual(res["results"][0]["digitalObjects"][0]["url"], "https://s3.amazonaws.com/nara/img.jpg")
 

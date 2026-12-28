@@ -22,6 +22,7 @@ Use this skill for family-history research, archive lookups, transcription, and 
 - Work in a dedicated Git worktree. Leave `main` to the coordinator.
 - Wrap archive requests in `python3 tools/coord.py turn run <site> --gap 5 -- <command>`.
 - Keep FamilySearch human-only.
+- Keep these archives human-only too, because their terms or their servers refuse programs: Matricula, FreeBMD, FreeCEN, FreeREG, ScotlandsPeople, Archion, Filae, Geneanet, Portale Antenati and the Ellis Island database. This includes the `matricula` command of the outside skill `german-austrian-swiss-dach-genealogy`. Give the person a search link, the name variants and the years. `coord.py turn status <site>` shows the reason.
 - Log searches and every page actually read.
 - Mark uncertain handwriting instead of guessing.
 - Keep living people and secrets out of Git.

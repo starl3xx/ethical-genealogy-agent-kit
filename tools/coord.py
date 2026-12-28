@@ -50,6 +50,55 @@ DEFAULT_HARD_LOCKS: dict[str, str] = {
     ),
 }
 
+# Archives that a person may search and a program may not. Each entry covers the whole domain, so
+# `data.matricula-online.eu` is locked too. Read on 2026-12-28. To change an entry, read the terms again.
+PEOPLE_ONLY: dict[str, tuple[str, str, str]] = {
+    "matricula-online.eu": (
+        "Matricula", "the terms prohibit retrieval by scripts, crawlers, scrapers, headless browsers or AI agents",
+        "https://data.matricula-online.eu/en/nutzungsbedingungen/",
+    ),
+    "freebmd.org.uk": (
+        "FreeBMD", "the terms permit access only by hand, on the search page",
+        "https://www.freebmd.org.uk/terms.html",
+    ),
+    "freecen.org.uk": (
+        "FreeCEN", "the terms permit access only by hand, on the search page",
+        "https://www.freecen.org.uk/terms-and-conditions",
+    ),
+    "freereg.org.uk": (
+        "FreeREG", "the terms permit access only by hand, on the search page",
+        "https://www.freereg.org.uk/terms-and-conditions",
+    ),
+    "scotlandspeople.gov.uk": (
+        "ScotlandsPeople", "the terms prohibit robots, crawlers, scraping and automatic access tools",
+        "https://www.scotlandspeople.gov.uk/content/terms-and-conditions",
+    ),
+    "archion.de": (
+        "Archion", "the terms (5.1) prohibit any systematic or automatic procedure",
+        "https://www.archion.de/en/terms-and-conditions",
+    ),
+    "filae.com": (
+        "Filae", "the terms permit only a personal browser and prohibit every robot",
+        "https://www.filae.com/ressources/conditions-generales-de-vente/",
+    ),
+    "geneanet.org": (
+        "Geneanet", "the site answers programs with a browser check (HTTP 403)",
+        "https://en.geneanet.org/legal/cgu/",
+    ),
+    "antenati.cultura.gov.it": (
+        "Portale Antenati", "the site refuses programs (HTTP 403)",
+        "https://antenati.cultura.gov.it/note-legali/",
+    ),
+    "statueofliberty.org": (
+        "the Ellis Island database", "the site refuses programs (HTTP 403)",
+        "https://www.statueofliberty.org/",
+    ),
+}
+DEFAULT_HARD_LOCKS.update({
+    domain: f"HOLD (hard lock): {name} is for people only: {why}. Give a person the search link. Terms: {terms}"
+    for domain, (name, why, terms) in PEOPLE_ONLY.items()
+})
+
 COOLDOWN_SECONDS = 3600
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".tif", ".tiff"}
@@ -112,7 +161,9 @@ def coord_dir() -> Path:
 def _seed_default_locks(turns_dir: Path) -> None:
     for site, why in DEFAULT_HARD_LOCKS.items():
         fp = turns_dir / f"{site}.json"
-        if not fp.exists():
+        # A record from before the site was on the list has no "hard_lock". False means that a person opened it.
+        known = read_json(fp, None) if fp.exists() else None
+        if not isinstance(known, dict) or "hard_lock" not in known:
             payload = {
                 "site": site,
                 "refusals": 99,
@@ -182,7 +233,10 @@ def sanitize_site(site: str) -> str:
     s = re.sub(r"[^a-z0-9._-]", "_", s)
     if not s:
         raise ValueError(f"Invalid site name: {site!r}")
-    return s
+    if s in DEFAULT_HARD_LOCKS:
+        return s
+    # Every host of a locked domain shares the lock of that domain.
+    return next((domain for domain in DEFAULT_HARD_LOCKS if s.endswith(f".{domain}")), s)
 
 
 def read_site_turns() -> list[dict[str, Any]]:
@@ -699,7 +753,62 @@ def is_valid_image_bytes(header: bytes) -> bool:
     )
 
 
-def scan_files_for_issues(repo_root: Path) -> list[str]:
+def _exif_has_location(tiff: bytes) -> bool:
+    """True when an EXIF block holds a latitude that is not empty. Many cameras write an empty one."""
+    order = {b"II": "<", b"MM": ">"}.get(tiff[:2])
+    if order is None or len(tiff) < 8:
+        return False
+
+    def fields(offset: int) -> dict[int, bytes]:
+        count = struct.unpack_from(order + "H", tiff, offset)[0]
+        rows = (offset + 2 + 12 * i for i in range(count))
+        return {struct.unpack_from(order + "H", tiff, at)[0]: tiff[at + 8 : at + 12] for at in rows if at + 12 <= len(tiff)}
+
+    def number(raw: bytes) -> int:
+        return struct.unpack(order + "I", raw)[0]
+
+    try:
+        gps = fields(number(tiff[4:8])).get(0x8825)
+        latitude = fields(number(gps)).get(2) if gps else None
+        if latitude is None:
+            return False
+        at = number(latitude)
+        return any(struct.unpack_from(order + "6I", tiff, at)[::2])  # degrees, minutes, seconds
+    except struct.error:
+        return False
+
+
+def image_has_location(raw: bytes) -> bool:
+    """True when a JPEG, PNG, WebP or TIFF says where it was taken (EXIF or XMP)."""
+    blocks: list[bytes] = []
+    if raw.startswith(b"\xff\xd8"):
+        pos = 2
+        while pos + 4 <= len(raw) and raw[pos] == 0xFF and raw[pos + 1] not in (0xDA, 0xD9):
+            length = struct.unpack_from(">H", raw, pos + 2)[0]
+            if raw[pos + 1] == 0xE1:
+                blocks.append(raw[pos + 4 : pos + 2 + length])
+            pos += 2 + length
+    elif raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        pos = 8
+        while pos + 8 <= len(raw):
+            length, kind = struct.unpack_from(">I4s", raw, pos)
+            if kind in (b"eXIf", b"iTXt"):
+                blocks.append(raw[pos + 8 : pos + 8 + length])
+            pos += 12 + length
+    elif raw.startswith(b"RIFF") and raw[8:12] == b"WEBP":
+        pos = 12
+        while pos + 8 <= len(raw):
+            kind, length = struct.unpack_from("<4sI", raw, pos)
+            if kind in (b"EXIF", b"XMP "):
+                blocks.append(raw[pos + 8 : pos + 8 + length])
+            pos += 8 + length + length % 2
+    elif raw[:4] in (b"II*\x00", b"MM\x00*"):
+        blocks.append(raw)
+    return any(_exif_has_location(b.removeprefix(b"Exif\x00\x00")) or re.search(rb"GPSLatitude\s*(?:=\s*[\"']|>)\s*\d", b) for b in blocks)
+
+
+def scan_files_for_issues(repo_root: Path, located: list[str] | None = None) -> list[str]:
+    """Errors in the files of the repository. Images with a GPS location are added to `located`."""
     errors: list[str] = []
     # 1. Tracked text files via git ls-files (or walk if outside git)
     rc, tracked = git_out("ls-files", cwd=repo_root)
@@ -717,11 +826,14 @@ def scan_files_for_issues(repo_root: Path) -> list[str]:
         # Magic-byte validation for image assets
         if ext in IMAGE_EXTENSIONS:
             try:
-                head = fp.read_bytes()[:16]
+                raw = fp.read_bytes()
             except OSError:
                 continue
+            head = raw[:16]
             if not is_valid_image_bytes(head):
                 errors.append(f"INVALID IMAGE MAGIC BYTES: {rel} (starts with {head[:12]!r})")
+            elif located is not None and image_has_location(raw):
+                located.append(rel)
             continue
 
         # Text scan for conflict markers and accidental secret/path leaks
@@ -756,8 +868,16 @@ def cmd_check(args: argparse.Namespace) -> int:
     if args.strict_branch and branch in ("main", "master"):
         errors.append(f"Running on protected branch '{branch}'; switch to a dedicated worktree/branch.")
 
-    errors.extend(scan_files_for_issues(repo_root))
+    located: list[str] = []
+    errors.extend(scan_files_for_issues(repo_root, located))
 
+    if located:
+        print(f"WARNING: {len(located)} image(s) say where they were taken. A photo can give away the home of a living person:")
+        for rel in located[:20]:
+            print(f"  {rel}")
+        if len(located) > 20:
+            print(f"  … and {len(located) - 20} more")
+        print("  To remove only the location, for example: exiftool -gps:all= -xmp:gps*= FILE")
     print(f"Check summary on branch '{branch}': {len(errors)} error(s)")
     for e in errors:
         print(f"  ERROR: {e}")
