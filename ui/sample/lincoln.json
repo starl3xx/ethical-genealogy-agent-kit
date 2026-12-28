@@ -23,7 +23,7 @@
     {"id": "homes", "name": "Moves, 1809–1837", "stops": [
         {"name": "Sinking Spring Farm, Kentucky", "lon": -85.738, "lat": 37.531, "status": "confirmed", "when": "12 February 1809", "source": "life", "note": "Born in a one-room log cabin, near what is now Hodgenville."},
         {"name": "Knob Creek Farm, Kentucky", "lon": -85.638, "lat": 37.612, "status": "confirmed", "when": "1811", "trip": "reconstructed", "source": "life", "note": "The family moved several miles away."},
-        {"name": "Little Pigeon Creek, Indiana", "lon": -86.997, "lat": 38.118, "status": "approximate", "when": "December 1816", "trip": "reconstructed", "source": "life", "note": "The family settled near present-day Gentryville."},
+        {"name": "Little Pigeon Creek, Indiana", "lon": -86.997, "lat": 38.118, "status": "confirmed", "when": "December 1816", "trip": "reconstructed", "source": "life", "note": "The family settled near present-day Gentryville."},
         {"name": "Macon County, Illinois", "lon": -89.101, "lat": 39.803, "status": "approximate", "when": "March 1830", "trip": "reconstructed", "source": "life", "note": "The family settled near what is now Decatur."},
         {"name": "New Salem, Illinois", "lon": -89.844, "lat": 39.979, "status": "confirmed", "when": "July 1831", "trip": "reconstructed", "source": "life", "note": "He left his family at 22 and worked as a clerk, postmaster and surveyor."},
         {"name": "Springfield, Illinois", "lon": -89.645, "lat": 39.797, "status": "confirmed", "when": "15 April 1837", "trip": "reconstructed", "source": "life", "note": "He arrived with all of his belongings in two saddlebags."}
