@@ -6,6 +6,7 @@ import argparse
 import io
 import json
 import sys
+import tarfile
 import tempfile
 import unittest
 import urllib.error
@@ -34,6 +35,36 @@ class FakeResponse:
 
     def __exit__(self, *exc):
         return False
+
+
+class AmericanStoriesSearchTests(unittest.TestCase):
+    def test_search_reads_real_scan_layout(self):
+        page = {
+            "lccn": {"title": "The Example news.", "lccn": "sn00000000", "state": "Ohio"},
+            "edition": {"date": "1955-03-03", "edition": "ed-01"},
+            "page_number": "na",
+            "full articles": [{"headline": "BRIDGE OPENS", "article": "The new bridge opened."}],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            tar_dir = Path(tmp) / "american_stories"
+            tar_dir.mkdir()
+            body = json.dumps(page).encode()
+            with tarfile.open(tar_dir / "faro_1955.tar.gz", "w:gz") as tf:
+                info = tarfile.TarInfo("faro_1955/1955-03-03_p7_sn00000000_1_1_1.json")
+                info.size = len(body)
+                tf.addfile(info, io.BytesIO(body))
+            args = argparse.Namespace(
+                list_years=False, year=1955, year_from=None, year_to=None, download_year=False,
+                query="bridge", newspaper="example", limit=5,
+            )
+            client = argparse.Namespace(cache_dir=Path(tmp))
+            out = cli.cmd_american_stories(args, client, {})
+        self.assertEqual(out["returned"], 1)
+        hit = out["hits"][0]
+        self.assertEqual(
+            (hit["date"], hit["newspaper"], hit["lccn"], hit["page"]),
+            ("1955-03-03", "The Example news.", "sn00000000", 7),
+        )
 
 
 class LocArchiveCliTests(unittest.TestCase):
