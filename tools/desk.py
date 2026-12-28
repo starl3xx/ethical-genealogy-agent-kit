@@ -435,13 +435,11 @@ def scan_of(word: dict[str, Any]) -> Path | None:
     return None
 
 
-def _page_of(word: dict[str, Any]) -> str:
-    """Where the page finds the whole scan of a word: the best copy that an agent added, or else the scan itself."""
-    if not word.get("box"):
-        return ""
+def _page_of(word: dict[str, Any]) -> dict[str, Any]:
+    """The whole scan of a word, with the place of the word on it: the best copy that an agent added, or else the scan itself."""
     if word.get("page_crop") and (handwriting.crops_dir() / word["page_crop"]).is_file():
-        return "/crop/" + word["page_crop"]
-    return "/scan/" + word["id"] if scan_of(word) else ""
+        return {"page": "/crop/" + word["page_crop"], "page_box": word.get("page_box")}
+    return {"page": "/scan/" + word["id"] if word.get("box") and scan_of(word) else "", "page_box": word.get("box")}
 
 
 def _hand_view(word: dict[str, Any], record: dict[str, Any], since: str) -> dict[str, Any]:
@@ -458,7 +456,7 @@ def _hand_view(word: dict[str, Any], record: dict[str, Any], since: str) -> dict
         "id": word["id"], "kind": "hand", "title": f"One word in {word['source_id']}", "source": word["source_id"],
         "path": word.get("path", ""), "line": word.get("line", ""), "tokens": word.get("tokens", []), "readings": readings,
         "why": word.get("note", ""), "word": word.get("word_crop", ""), "strip": word.get("line_crop", ""),
-        "box": word.get("box"), "page": _page_of(word), "page_box": word.get("page_box") if word.get("page_crop") else word.get("box"),
+        "box": word.get("box"), **_page_of(word),
         "branch": record.get("branch", ""), "priority": record.get("priority", 2), "who": word.get("who", "agent"),
         "created": word.get("created_at", ""), "status": status, "taken": record.get("taken"),
         "question": record.get("question", False), "files": record.get("files", []), "thread": [asked, *thread],

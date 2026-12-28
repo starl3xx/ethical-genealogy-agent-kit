@@ -319,7 +319,12 @@ def cmd_page(args: argparse.Namespace) -> int:
                 Image.MAX_IMAGE_PIXELS = 400_000_000  # a page of microfilm at full size
                 with Image.open(source) as raw:
                     im = ImageOps.exif_transpose(raw)
-                    im.convert("L" if im.mode in ("1", "L", "LA", "I;16") else "RGB").save(tmp, "JPEG", quality=95)
+                    if im.mode.startswith("I"):  # 16 bits: a plain conversion would turn nearly everything white
+                        im = im.convert("I")
+                        if im.getextrema()[1] > 255:
+                            im = im.point(lambda v: v * (1 / 257) + 0)
+                        im = im.convert("L")
+                    im.convert("L" if im.mode in ("1", "L", "LA") else "RGB").save(tmp, "JPEG", quality=95)
             except ImportError:
                 magick = shutil.which("magick") or shutil.which("convert")
                 if not magick:

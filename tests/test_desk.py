@@ -572,6 +572,25 @@ class ServerTests(BoardCase):
             desk.export(out)
             self.assertNotIn("/crop/U001-page.jpg", out.read_text(encoding="utf-8").split('id="data">')[1].split("</script>")[0])
 
+    def test_a_better_copy_of_the_page(self):
+        with handwriting.queue_lock(write=True) as items:
+            items.append({"id": "U009", "source_id": "x", "path": "", "line": "[?a]", "status": "open", "created_at": "2026-01-01"})
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("needs Pillow")
+        deep = Image.new("I", (300, 60))
+        deep.putdata([x * 218 for _ in range(60) for x in range(300)])
+        deep.convert("I;16").save(self.folder / "deep.tif")  # 16 bits, as archives keep their originals
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(handwriting.main(["page", "U009", str(self.folder / "deep.tif"), "--box", "0.1,0.1,0.2,0.2"]), 0)
+        with Image.open(handwriting.crops_dir() / "U009-page.jpg") as page:
+            self.assertAlmostEqual(page.convert("L").getpixel((150, 30)), 127, delta=3, msg="a middle tone must stay in the middle")
+        shown = self.item("U009")
+        self.assertEqual((shown["page"], shown["page_box"]), ("/crop/U009-page.jpg", [0.1, 0.1, 0.2, 0.2]), "also for a word without a box of its own")
+        (handwriting.crops_dir() / "U009-page.jpg").unlink()
+        self.assertEqual((self.item("U009")["page"], self.item("U009")["page_box"]), ("", None))
+
     def test_the_page_asks_no_other_site(self):
         code, body, headers = self.call("GET", "/")
         self.assertEqual(code, 200)
