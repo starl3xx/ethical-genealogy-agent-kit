@@ -15,7 +15,7 @@ import threading
 import unittest
 from pathlib import Path
 from unittest import mock
-from urllib.parse import parse_qs, quote, urlsplit
+from urllib.parse import parse_qs, quote, unquote_plus, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "tools"
@@ -118,11 +118,32 @@ class SiteTests(unittest.TestCase):
         self.assertEqual((one["left_out"], self.built("findagrave", surname="Lincoln", **{"from": "1815", "to": "1821"})["left_out"]), ([], []))
         self.assertIn("1809 to 1819", str(self.built("findagrave", surname="Lincoln", event="birth", **{"from": "1810", "to": "1819"})["left_out"]))
 
+    def test_the_card_names_only_what_the_link_holds(self):
+        facts = {"given": "Mary", "surname": "De Todd", "also": "Tod, Todde", "sex": "woman", "from": "1882", "to": "1886", "place": "Springfield, Sangamon, Illinois",
+                 "spouse_given": "Abraham", "spouse_surname": "Lincoln", "father_given": "Robert", "father_surname": "Parker", "words": "funeral",
+                 "film": "111", "collection": "123", "paper_id": "77", "cemetery_id": "55", "location_id": "county_9", "host": "example.historyarchives.online"}
+        for key, site in sites.SITES.items():
+            if site["open"] != "link" or key == "other":
+                continue
+            for change in ({"event": "death"}, {"event": "birth", "place": "Leiden, Netherlands"}, {"surname": "", "also": ""}, {"surname": "", "also": "", "given": ""}):
+                got = self.built(key, **{**facts, **change})
+                url = unquote_plus(got["url"]).lower()
+                for name, value in got["filled"]:
+                    if name == "dates":
+                        continue
+                    with self.subTest(site=key, fact=name, change=change):
+                        self.assertTrue(all(w in url for w in value.lower().replace(",", " ").split()), f"{value!r} is not in {url}")
+        town = self.built("town-papers", **facts)
+        self.assertIn(["surname", "Todd"], town["filled"])
+        self.assertEqual([m["label"] for m in town["more"]], ["Only “Tod”", "Only “Todde”", "Only “Mary”"])
+
     def test_passenger_lists(self):
         got = self.built("castle-garden", given="Jan", surname="De Vries", also="Fries", place="Leiden, Netherlands", **{"from": "1857"})
         self.assertEqual(got["url"], "https://www.castlegarden.org/search?country=NETHERLAND&year_from=1857&year_to=1857&sort=date")
         self.assertEqual((got["line"], [m["line"] for m in got["more"]]), ("De Vries", ["Fries", "DeVries", "Vries"]))
-        self.assertEqual({name for name, _, _ in got["left_out"]}, {"first name", "place"})
+        self.assertEqual({name for name, _, _ in got["left_out"]}, {"surname", "first name", "place"})
+        self.assertIn(["surname", "De Vries", "Paste it into the name box."], got["left_out"])
+        self.assertEqual(got["filled"], [["place", "Netherland"], ["dates", "1857"]])
         norway = self.built("castle-garden", surname="Solheim", place="Norway", **{"from": "1867"})
         self.assertNotIn("country", asked(norway["url"]), "we do not know the site's word for Norway")
         self.assertIn("Choose the country", str(norway["left_out"]))

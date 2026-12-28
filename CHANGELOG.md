@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.16 — 2026-12-28
+
+- “In the link” on a desk card names only what the link really holds. For Castle Garden the card said that the surname was in the link, and for the town papers it named the first name and the other spellings too. A test now checks this for every archive.
+
 ## 1.0.15 — 2026-12-28
 
 - The Library of Congress closed its web form for API requests for now (“This form is temporarily unavailable”, 28 December 2026). The README, the playbook, the skill, the setup page and the error messages now say: send one email, wait, and use the channels that need no permit. No agent should reload the form, repeat the email, or probe www.loc.gov.
