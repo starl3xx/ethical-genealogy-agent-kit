@@ -181,7 +181,7 @@ def crop_word_and_line(
         try:
             with Image.open(image_path) as raw:
                 im = ImageOps.exif_transpose(raw)  # turn a phone photo upright
-                if im.mode not in ("1", "L", "RGB"):  # PNG cannot hold CMYK
+                if im.mode in ("CMYK", "YCbCr", "LAB", "HSV"):  # PNG cannot hold these
                     im = im.convert("RGB")
                 for out, rect in zip((word_out, line_out), crop_rects(box, *im.size)):
                     im.crop(rect).save(out, format="PNG")
