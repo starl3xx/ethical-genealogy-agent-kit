@@ -19,7 +19,9 @@ As documented in [`LibraryOfCongress/data-exploration#88`](https://github.com/Li
 
 The Library of Congress **Computational Data Services** team issues official `User-Agent` allowlist exceptions for legitimate non-commercial and scholarly research (confirmed on `LibraryOfCongress/data-exploration#88` and in live responses from the team):
 
-### Option A: Email Computational Data Services directly (fastest)
+> **Status on 28 December 2026:** the web form says “This form is temporarily unavailable. Please check back later.” That is only the request form, not the Library’s collections. Send **one** email (option A) and wait for the answer. Do not reload the form, send the email again, or probe `www.loc.gov` to see if something changed. The channels in section 1 that need no permit work in the meantime. If you have a `LOC_USER_AGENT` already, nothing changes: stay at 1 request in 5 seconds or slower.
+
+### Option A: Email Computational Data Services directly
 Send an email to **`compdataservices@ask.loc.gov`** from your real email address:
 
 - **Subject:** `Request for loc.gov JSON API User-Agent allowlist exception (non-commercial research)`
@@ -32,7 +34,7 @@ Send an email to **`compdataservices@ask.loc.gov`** from your real email address
   >
   > Thank you!
 
-### Option B: Submit via the Ask a Librarian web form
+### Option B: Submit via the Ask a Librarian web form, when it is open again
 1. Open **`https://ask.loc.gov/dataservices`** and start a new question.
 2. Under **"I have a question about"**, select **`loc.gov JSON/YAML API`**.
 3. Paste a concise version of the request above (the web form enforces a character limit) and include your email address.

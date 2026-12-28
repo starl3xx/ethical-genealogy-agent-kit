@@ -18,7 +18,7 @@ Instead of fighting bot defenses or scraping around gates, this skill gives huma
    - **Harvard `AmericanStories`** on Hugging Face (`dell-research-harvard/AmericanStories`, ~20M Chronicling America pages 1770–1964, CC-BY-4.0)
 2. **Sanctioned authenticated/allowlisted channels** loaded safely from a git-ignored `.env`:
    - **Digital Public Library of America (`api.dp.la`)** via a free 10-second `DPLA_API_KEY`
-   - **Direct `www.loc.gov` JSON API & Chronicling America** via an official Library of Congress **`LOC_USER_AGENT`** allowlist exception requested by emailing `compdataservices@ask.loc.gov` or submitting at [`https://ask.loc.gov/dataservices`](https://ask.loc.gov/dataservices) (strictly gated off until configured, paced at `>= 5s/request`, with an automatic 1-hour circuit breaker on `403`/`429`).
+   - **Direct `www.loc.gov` JSON API & Chronicling America** via an official Library of Congress **`LOC_USER_AGENT`** allowlist exception requested by one email to `compdataservices@ask.loc.gov` (the [web form](https://ask.loc.gov/dataservices) was closed on 28 December 2026; strictly gated off until configured, paced at `>= 5s/request`, with an automatic 1-hour circuit breaker on `403`/`429`).
 
 ---
 
@@ -49,7 +49,7 @@ No `pip install`, virtual environment, or external packages are required — `sc
    ```
    Paste the emailed 32-character key into `.env` as `DPLA_API_KEY=...`.
 3. **Optional — Official LoC `User-Agent` Allowlist (unlocks `www.loc.gov` & Chronicling America):**
-   Email `compdataservices@ask.loc.gov` or use the web form at `https://ask.loc.gov/dataservices` with the template in [`references/ethical-access-guide.md`](references/ethical-access-guide.md). Once LoC emails your issued `User-Agent` (`you@example.com <token>`), treat it like a secret and add `LOC_USER_AGENT="..."` to `.env`.
+   Email `compdataservices@ask.loc.gov` once (its web form (`https://ask.loc.gov/dataservices`) was closed on 28 December 2026) with the template in [`references/ethical-access-guide.md`](references/ethical-access-guide.md). Once LoC emails your issued `User-Agent` (`you@example.com <token>`), treat it like a secret and add `LOC_USER_AGENT="..."` to `.env`.
 4. **Verify your setup:**
    ```bash
    python3 scripts/loc_archive_cli.py doctor --probe
