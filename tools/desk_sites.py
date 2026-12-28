@@ -456,9 +456,12 @@ def _advantage(s: dict[str, Any]) -> Built:
 
     names = [s.get("surname", ""), *s.get("also", []), s.get("given", "")]
     names = [n for n in names if n] or [s.get("words", "")]
+    # The link holds one word. The other names have a link of their own.
+    first = next((k for k in ("surname", "also", "given") if s.get(k)), "words")
+    held = {**dict.fromkeys(("given", "surname", "also"), ""), first: max(names[0].split(), key=len, default="")}
     more = [{"label": f"Only “{max(n.split(), key=len)}”", "url": one(n)} for n in names[1:]]
     return {"url": one(names[0]), "used": {"given", "surname", "also", "from", "to", "host", *(
-        ["words"] if names == [s.get("words")] else [])}, "more": more}
+        ["words"] if names == [s.get("words")] else [])}, "held": held, "more": more}
 
 
 def _ancestry(s: dict[str, Any]) -> Built:
@@ -524,7 +527,7 @@ def _castle_garden(s: dict[str, Any]) -> Built:
     return {"url": link("https://www.castlegarden.org/search", country=words, year_from=span and span[0], year_to=span and span[1], sort="date"),
             "line": s.get("surname", ""), "more": [{"label": label, "line": name} for label, name in names],
             "partly": {**_years_only(s, "The link holds only the year."), **held},
-            "used": {"surname", "also", "from", "to"} | ({"place"} if words else set())}
+            "held": {"also": ""}, "used": {"also", "from", "to"} | ({"place"} if words else set())}  # the name is not in the link
 
 
 def _form(home: str, *labels: tuple[str, str], **extra: Any) -> Callable[[dict[str, Any]], Built]:
@@ -883,7 +886,7 @@ SITES: dict[str, dict[str, Any]] = {
                   "The link holds the years, and the country if we know the site's own word for it. Type the name on the page.",
                   "Clerks wrote names as they heard them, and often joined the parts: De Vries can be DEVRIES.",
                   "An age can be in months or weeks although the list does not say so."],
-        "tell": {"given": "Type the first name too, or leave it out if the list is short.", "place": "Choose the country on the page."},
+        "tell": {"surname": "Paste it into the name box.", "given": "Type the first name too, or leave it out if the list is short.", "place": "Choose the country on the page."},
         "source": "https://www.castlegarden.org/faq",
     },
     "other": {
@@ -978,10 +981,13 @@ def _left_out(key: str, s: dict[str, Any], built: Built) -> list[list[str]]:
 
 
 def _filled(s: dict[str, Any], built: Built) -> list[list[str]]:
-    """The facts that the link or line holds already, so that the person can check them at a glance."""
-    out = []
+    """The facts that the link or line holds already, so that the person can check them at a glance.
+    `held` is what it holds of a fact, if that is only a part of it. Empty: the fact has a search of its own."""
+    out, held = [], built.get("held", {})
     for fact in s:
-        if fact in built["used"] and fact not in ("sex", "to", "url", "line"):
+        if held.get(fact):
+            out.append([FIELDS[fact], held[fact]])
+        elif fact not in held and fact in built["used"] and fact not in ("sex", "to", "url", "line"):
             value = built["partly"][fact][0] if fact in built.get("partly", {}) else ", ".join(s[fact]) \
                 if isinstance(s[fact], list) else in_words(s) if fact == "from" else s[fact]
             out.append(["dates" if fact == "from" else FIELDS[fact], value])
