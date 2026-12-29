@@ -177,7 +177,16 @@ function rulesStep() {
     U.now.rules === "unread" ? [h("p", {}, "The rules are in AGENTS.md. But Claude reads CLAUDE.md, and yours does not name that file."), h("div.acts", {}, h("button.btn", { type: "button", disabled: U.busy.rules, onclick: () => ask("rules", {}, "rules") }, "Add the line @AGENTS.md to CLAUDE.md"))]
       : U.now.rules === "kit" ? h("p.said", {}, h("b", {}, "The rules are in place."), " You can change them: they are in AGENTS.md.")
       : U.now.rules === "own" ? [h("p", {}, "This folder has its own AGENTS.md, so this page does not touch it. Your agent can add the rules to it."), copyButton(sentence, "Copy a sentence for the chat", "ghost")]
-        : h("div.acts", {}, h("button.btn", { type: "button", disabled: U.busy.rules, onclick: () => ask("rules", {}, "rules") }, U.now.folder ? `Put the rules in “${U.now.folder}”` : "Put the rules in my folder"), web(REPO + "/blob/main/AGENTS.template.md", "Read them first", ".ghost")));
+        : h("div.acts", {}, h("button.btn", { type: "button", disabled: U.busy.rules, onclick: () => ask("rules", {}, "rules") }, U.now.folder ? `Put the rules in “${U.now.folder}”` : "Put the rules in my folder"), web(REPO + "/blob/main/AGENTS.template.md", "Read them first", ".ghost")),
+    guardPart());
+}
+/* A hook of Claude Code. Other agents have no such hook, so the text says for whom it is. */
+function guardPart() {
+  const on = U.now.guard === "on";
+  return h("div.guard", {}, h("h3", {}, "A guard for Claude Code"),
+    h("p.small.soft", {}, "The rules ask your agent to leave an archive alone if it is for people only. The guard also checks: it looks at each web request of Claude Code in this folder and stops one that goes to such an archive. It sends nothing anywhere."),
+    on ? h("p.said", { role: "status" }, h("b", {}, "The guard is on."), " It works in new sessions of Claude Code.") : null,
+    h("div.acts", {}, h("button" + (on ? ".ghost" : ".btn"), { type: "button", disabled: U.busy.guard, onclick: () => ask("guard", { on: !on }, "guard") }, on ? "Switch the guard off" : "Switch the guard on")));
 }
 function startStep() {
   const first = [

@@ -8,6 +8,7 @@ alwaysApply: false
 - Keep living relatives, interview notes, passwords, API keys, personal emails, and local filesystem paths out of Git and public pages.
 - Never query FamilySearch by script, MCP, or automated browser. Queue those lookups for a person. This rule wins over an installed skill that says something else, such as “use the connected FamilySearch MCP server” or “use the person's signed-in browser”.
 - Some archives are for people only: Matricula, FreeBMD, FreeCEN, FreeREG, ScotlandsPeople, Archion, Filae, Geneanet, Portale Antenati, the Ellis Island database, Find a Grave, Ancestry and MyHeritage. Never search them by script, MCP, or automated browser, also when a skill has a command for it. Give a person the search link.
+- For any other archive, ask first: `python3 tools/coord.py who HOST`. An archive that nobody has checked is for a person, until you have read its `robots.txt` (`--look`) and its terms.
 - Put each search that a person must run on the human desk, with `python3 tools/desk.py ask --site SITE ...`. Do not write search links into a chat or a second list. Read the answers with `python3 tools/desk.py inbox` when you start work, and close each one with what you did.
 - Never ask for an archive key in the chat, and never read `.env`. The person enters keys on the setup page: `python3 tools/setup.py open --background`. `python3 tools/setup.py status` shows which ones work.
 - Never bypass a CAPTCHA, Cloudflare challenge, login wall, or paywall. Stop and hand the lookup to a person.

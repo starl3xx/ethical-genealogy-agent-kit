@@ -73,6 +73,26 @@ python3 tools/coord.py turn run archive.org --gap 5 -- curl -sSL "https://archiv
   ```
   After 2 refusals, the host automatically locks across all worktrees so no sibling agent wastes retries.
 
+**Who may search here?** [`tools/archives.json`](../tools/archives.json) says it for 206 archives: `program`, `person` or `letter` (it answers only a written request). Each entry has the reason, the day on which somebody read the rules, and who that was.
+```bash
+python3 tools/coord.py who digitalarkivet.no               # what the register says, and what to do instead
+python3 tools/coord.py who www.example.org --look          # read its robots.txt once, and keep the answer
+python3 tools/coord.py who www.example.org --says person --why "The terms prohibit robots" --terms https://www.example.org/terms
+```
+- An archive that nobody has checked is for a person. `turn run` stops there and names the command for one look. One look is one request.
+- A site is for a person if its `robots.txt` turns away the program of any AI company, or closes the site to all programs. `turn run` also stops an address that `robots.txt` closes, and it keeps the pause that the site asks for.
+- `robots.txt` is only half of the rules. Read the terms too, and write down what they say.
+- If two entries disagree, the stricter one wins. Your own entry can close an archive, and it can never open one that the kit has closed. Only a person with permission from the archive runs `turn clear HOST --force`.
+- 116 entries come from [flip-genealogy](https://github.com/lavallee/flip-genealogy) (MIT), which read them on 26 December 2026. They keep its words, so “our script” is theirs. Rules change: if an entry is wrong, open an issue.
+
+**The guard (optional, Claude Code).** `turn run` stops only the commands that go through it. The guard also looks at the agent's own web fetch, its browser tools, and commands such as `curl`. It stops a request to an archive that is for people only, or to one that refused you not long ago, and it tells the agent how to put the search on the desk.
+```bash
+python3 tools/setup.py guard on       # or the button on the setup page; `guard off` removes it
+```
+- The plugin for Claude Code brings the guard itself. It works only in a folder where the kit is in use, and `guard off` switches it off there.
+- It reads two small files, sends nothing anywhere, and writes nothing.
+- It is a reminder and not a wall. It cannot see what a script does that an agent wrote before.
+
 ### 5. Give a person what only a person may do
 FamilySearch and many other archives do not permit programs, and other sites need a login. Those searches go on the **human desk**, one page that the person opens with `python3 tools/desk.py open`:
 ```bash

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.26 — 2026-12-28
+
+- One register says who may search an archive: `tools/archives.json`, with 206 archives. 145 are for a person, 57 are open to a program, and 4 answer only a letter. Each entry has the reason, the day, and who read the rules. `coord.py who HOST` shows it. The coordinator, the human desk and the guard all read this one file.
+- An archive that nobody has checked is now for a person. `turn run` stops at such a site once, and `coord.py who HOST --look` reads its `robots.txt` with one request. If the site lets programs in, the work goes on. A site that your project used before goes on with a note.
+- `turn run` keeps the pause that a site asks for, and stops an address that its `robots.txt` closes.
+- New and optional: a guard for Claude Code. It stops a web fetch, a browser tool or a command such as `curl` before it opens an archive that is for people only, and tells the agent to use the human desk. Switch it on with the button on the setup page or with `setup.py guard on`. The plugin for Claude Code brings it, and `setup.py guard off` switches it off.
+- Fixed: `coord.py turn run SITE --gap 5 -- COMMAND`, the form that the guides show, stopped with an error. The pause can now stand before or after the site.
+
 ## 1.0.25 — 2026-12-28
 
 - Find a Grave, Ancestry and MyHeritage are now for people only. `coord.py` locks each of them with all its subdomains and country sites. Ancestry and MyHeritage changed their terms for AI agents in spring 2026, and the `robots.txt` of Find a Grave turns AI tools away, also the ones that act for a person. The desk still makes your searches for these sites.

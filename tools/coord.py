@@ -8,6 +8,7 @@ worktrees one shared, conflict-free runtime directory at
   - where / status                 Inspect active claims, reservations, locks & logs
   - claim / release                Claim ancestral lines with person-ID overlap alerts
   - reserve / release-reservation  Mint collision-free source/scan ID ranges
+  - who                            Who may search this archive: a program, or only a person? (archives.py)
   - turn run|refused|status|list|clear  Per-host pacing & shared circuit breaker
   - log seen|search|read|recent    Deduplicated search/page log (positive control required!)
   - dead-end / tactic              Permanent ruled-out namesakes & shared archive tips
@@ -29,7 +30,6 @@ import struct
 import subprocess
 import sys
 import time
-import urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -40,83 +40,14 @@ except ImportError:  # Windows fallback
     fcntl = None  # type: ignore[assignment]
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import archives  # noqa: E402
 
+# The archives that are closed from the start. The list, the reasons and the terms are in archives.json.
 DEFAULT_HARD_LOCKS: dict[str, str] = {
-    "familysearch.org": (
-        "HOLD (hard lock): FamilySearch general-use license prohibits bulk/automated "
-        "harvesting — keep FamilySearch strictly human-only: python3 tools/desk.py ask --site familysearch ..."
-    ),
-}
-
-# Archives that a person may search and a program may not. Each entry covers the whole domain, so
-# `data.matricula-online.eu` is locked too. Read on 2026-12-28. To change an entry, read the terms again.
-PEOPLE_ONLY: dict[str, tuple[str, str, str]] = {
-    "matricula-online.eu": (
-        "Matricula", "the terms prohibit retrieval by scripts, crawlers, scrapers, headless browsers or AI agents",
-        "https://data.matricula-online.eu/en/nutzungsbedingungen/",
-    ),
-    "freebmd.org.uk": (
-        "FreeBMD", "the terms permit access only by hand, on the search page",
-        "https://www.freebmd.org.uk/terms.html",
-    ),
-    "freecen.org.uk": (
-        "FreeCEN", "the terms permit access only by hand, on the search page",
-        "https://www.freecen.org.uk/terms-and-conditions",
-    ),
-    "freereg.org.uk": (
-        "FreeREG", "the terms permit access only by hand, on the search page",
-        "https://www.freereg.org.uk/terms-and-conditions",
-    ),
-    "scotlandspeople.gov.uk": (
-        "ScotlandsPeople", "the terms prohibit robots, crawlers, scraping and automatic access tools",
-        "https://www.scotlandspeople.gov.uk/content/terms-and-conditions",
-    ),
-    "archion.de": (
-        "Archion", "the terms (5.1) prohibit any systematic or automatic procedure",
-        "https://www.archion.de/en/terms-and-conditions",
-    ),
-    "filae.com": (
-        "Filae", "the terms permit only a personal browser and prohibit every robot",
-        "https://www.filae.com/ressources/conditions-generales-de-vente/",
-    ),
-    "geneanet.org": (
-        "Geneanet", "the site answers programs with a browser check (HTTP 403)",
-        "https://en.geneanet.org/legal/cgu/",
-    ),
-    "antenati.cultura.gov.it": (
-        "Portale Antenati", "the site refuses programs (HTTP 403)",
-        "https://antenati.cultura.gov.it/note-legali/",
-    ),
-    "statueofliberty.org": (
-        "the Ellis Island database", "the site refuses programs (HTTP 403)",
-        "https://www.statueofliberty.org/",
-    ),
-    # For these three we have the words of the terms from others, and no person has read the whole terms for the kit yet.
-    "findagrave.com": (
-        "Find a Grave", "its robots.txt turns AI tools away, also the ones that act for a person",
-        "https://www.findagrave.com/terms",
-    ),
-    "ancestry.com": (
-        "Ancestry", "the terms (1.3, 12 May 2026) prohibit every automated method that goes beyond normal use by a human",
-        "https://www.ancestry.com/c/legal/termsandconditions",
-    ),
-    "myheritage.com": (
-        "MyHeritage", "the terms (16 April 2026) prohibit AI agents and bots, also in your own account",
-        "https://www.myheritage.com/terms-and-conditions",
-    ),
-}
-DEFAULT_HARD_LOCKS.update({
-    domain: f"HOLD (hard lock): {name} is for people only: {why}. Give a person the search link. Terms: {terms}"
-    for domain, (name, why, terms) in PEOPLE_ONLY.items()
-})
-# Other hosts of the same archive that are not under its main domain: the scans, an old address, other countries.
-SAME_ARCHIVE = {
-    "dam-antenati.cultura.gov.it": "antenati.cultura.gov.it",
-    "iiif-antenati.cultura.gov.it": "antenati.cultura.gov.it",
-    "antenati.san.beniculturali.it": "antenati.cultura.gov.it",
-    **{f"ancestry.{end}": "ancestry.com" for end in ("ca", "co.uk", "com.au", "de", "fr", "ie", "it", "mx", "se")},
-    "ancestrylibrary.com": "ancestry.com",
-    **{f"myheritage.{end}": "myheritage.com" for end in ("com.br", "com.pt", "de", "dk", "es", "fi", "fr", "it", "nl", "no", "pl", "pt", "se")},
+    site: f"HOLD (hard lock): {entry['name']} is for people only. {archives.reason(entry)} "
+          f"Give a person the search: python3 tools/desk.py ask. Terms: {entry['terms']}"
+    for site, entry in archives.people_only().items()
 }
 
 COOLDOWN_SECONDS = 3600
@@ -247,14 +178,16 @@ def read_jsonl(path: Path) -> list[dict[str, Any]]:
 
 
 def sanitize_site(site: str) -> str:
-    s = site.strip()
-    host = urllib.parse.urlsplit(s if "://" in s else f"//{s}").hostname or ""
-    s = re.sub(r"[^a-z0-9._-]", "_", host.rstrip("."))
+    s = archives.host_of(site)
     if not s:
         raise ValueError(f"Invalid site name: {site!r}")
-    # Every host of a locked archive shares one lock.
-    archives = {**{domain: domain for domain in DEFAULT_HARD_LOCKS}, **SAME_ARCHIVE}
-    return next((lock for domain, lock in archives.items() if s == domain or s.endswith(f".{domain}")), s)
+    return archives.lock_name(s)  # every host of a closed archive shares one lock
+
+
+def own_archives() -> dict[str, dict[str, Any]]:
+    """What this project found out about archives that the kit does not know. All worktrees share it."""
+    found = read_json(coord_dir() / "archives.json", {})
+    return found if isinstance(found, dict) else {}
 
 
 def read_site_turns() -> list[dict[str, Any]]:
@@ -410,6 +343,81 @@ def cmd_release_reservation(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 # Per-Site Turn-Taking & Shared Circuit Breaker
 # ---------------------------------------------------------------------------
+def cmd_who(args: argparse.Namespace) -> int:
+    """0: a program may search it. 2: only a person, or a letter. 3: nobody has checked it."""
+    if args.list or not args.archive:
+        rows = {e["hosts"][0]: e for e in archives.register().values()} | own_archives()
+        for host in sorted(rows):
+            print(f"{rows[host]['who']:<8} {host:<38} {rows[host]['name']}")
+        return 0
+    if "." not in args.archive:  # a name, not a host
+        found = [e for e in {id(e): e for e in archives.register().values()}.values() if args.archive.lower() in e["name"].lower()]
+        for e in found:
+            print("\n".join(archives.in_words(e, e["hosts"][0])))
+        if not found:
+            print(f"No archive with the name {args.archive!r}. Give its address, such as www.example.org.", file=sys.stderr)
+        return 0 if found else 3
+    host = archives.host_of(args.archive)
+    if not host:
+        print(f"Invalid site name: {args.archive!r}", file=sys.stderr)
+        return 2
+    entry = archives.who(host, own_archives())
+    if args.says:
+        if not (args.why.strip() and args.terms.startswith("https://")):
+            print("Say what the rules say, and where you read it: --why \"...\" --terms https://...", file=sys.stderr)
+            return 2
+        new = {"who": args.says, "why": " ".join(args.why.split()), "terms": args.terms}
+    elif args.look and entry["who"] in ("unknown", "program"):
+        state = read_json(coord_dir() / "research-log" / "turns" / f"{sanitize_site(host)}.json", {})
+        if int(state.get("refusals", 0) or 0) > 1 or float(state.get("until", 0) or 0) > time.time():
+            print(f"{host} refused requests not long ago ({state.get('why', '')}). Leave it alone for now.", file=sys.stderr)
+            return 2
+        looked = archives.look(host)
+        if looked is None:
+            print(f"{host} gave no clear answer, so nobody knows its rules yet. Try again later, or let a person look.", file=sys.stderr)
+            return 3
+        new = {**looked, "terms": f"https://{host}/robots.txt"}
+    else:
+        new = {}
+    if new:
+        path = coord_dir() / "archives.json"
+        with file_lock(path.with_suffix(".lock")):
+            mine = own_archives()
+            old = mine.get(host, {})
+            if archives.STRICT[new["who"]] < archives.STRICT.get(old.get("who", ""), 0) and args.look:
+                new = old  # robots.txt says nothing about the terms that somebody read
+            if args.says:  # and the terms say nothing about the paths that robots.txt closes
+                new.update({k: old[k] for k in ("closed", "open", "gap") if k in old})
+            mine[host] = {"hosts": [host], "name": host, "read": now_iso()[:10], "by": args.who_reads or "this project", **new}
+            write_json(path, mine)
+        entry = archives.who(host, own_archives())
+        if archives.STRICT[entry["who"]] > archives.STRICT[mine[host]["who"]]:
+            print("The kit has a stricter entry, and that one counts:")
+    print("\n".join(archives.in_words(entry, host)))
+    if entry["who"] != "program":
+        print("  " + archives.next_step(entry, host))
+    elif new and "robots.txt" in entry.get("why", ""):
+        print("  robots.txt is only half of the rules. Read the terms of the site too. If they keep programs out, say so with --says person.")
+    return {"program": 0, "unknown": 3}.get(entry["who"], 2)
+
+
+def no_entry(host: str, cmd: list[str], state: dict[str, Any]) -> str:
+    """Why this command may not run on this site, or nothing."""
+    entry = archives.who(host, own_archives())
+    if state.get("opened_by_person"):
+        return ""
+    if entry["who"] == "unknown" and state.get("last"):  # in use before the register came
+        print(f"NOTE: nobody has read the rules of {host} yet. {archives.next_step(entry, host)}", file=sys.stderr)
+        return ""
+    if entry["who"] != "program":
+        return f"{entry['name']} is for a person. {archives.reason(entry)} {archives.next_step(entry, host)}"
+    if entry.get("through") and not any(entry["through"] in word for word in cmd):
+        return f"{entry['name']}: use only {entry['tool']}. {archives.reason(entry)}"
+    shut = [u for word in cmd for u in re.findall(r"https?://[^\s'\"<>\\)]+", word)
+            if archives.nearest(archives.host_of(u), {host: entry}) and archives.closed_path(u, entry)]
+    return f"The robots.txt of {host} closes this address to programs: {shut[0]}. Give it to a person: python3 tools/desk.py ask." if shut else ""
+
+
 def cmd_turn(args: argparse.Namespace) -> int:
     turns_dir = coord_dir() / "research-log" / "turns"
     if args.turn_cmd == "list":
@@ -425,11 +433,16 @@ def cmd_turn(args: argparse.Namespace) -> int:
     fp = turns_dir / f"{site}.json"
     lck = turns_dir / f"{site}.lock"
 
+    entry = archives.who(archives.host_of(args.site), own_archives())
+
     if args.turn_cmd == "status":
-        s = read_json(fp, None)
-        if not s:
-            print("open")
-            return 0
+        s = read_json(fp, None) or {}
+        if entry["who"] in ("person", "letter") and not s.get("hard_lock") and not s.get("opened_by_person"):
+            print(f"LOCKED ({entry['name']} is for a person: {archives.reason(entry)})")
+            return 2
+        if entry["who"] == "unknown" and not s.get("last") and not s.get("opened_by_person"):
+            print(f"NOT CHECKED ({archives.next_step(entry, archives.host_of(args.site))})")
+            return 2
         refusals = int(s.get("refusals", 0) or 0)
         until = float(s.get("until", 0) or 0)
         if refusals > 1:
@@ -444,17 +457,18 @@ def cmd_turn(args: argparse.Namespace) -> int:
     if args.turn_cmd == "clear":
         with file_lock(lck):
             s = read_json(fp, {"site": site})
-            if s.get("hard_lock") and not args.force:
+            closed = s.get("hard_lock") or entry["who"] in ("person", "letter") and not s.get("opened_by_person")
+            if closed and not args.force:
                 print(
                     f"Refused to clear hard-locked site '{site}' without --force. "
-                    f"Reason: {s.get('why', '')}",
+                    f"Reason: {s.get('why') or archives.reason(entry)}",
                     file=sys.stderr,
                 )
                 return 2
             s["refusals"] = 0
             s["until"] = 0
             s["why"] = ""
-            if s.get("hard_lock"):
+            if closed:
                 s["opened_by_person"] = now_iso()
             s["hard_lock"] = False
             write_json(fp, s)
@@ -475,6 +489,12 @@ def cmd_turn(args: argparse.Namespace) -> int:
 
     if args.turn_cmd == "run":
         cmd = list(args.command)
+        if cmd and (cmd[0] == "--gap" and len(cmd) > 1 or cmd[0].startswith("--gap=")):  # argparse leaves it here when it stands after the site
+            given = cmd.pop(0).partition("=")[2] or cmd.pop(0)
+            if not re.fullmatch(r"\d+(\.\d+)?", given):
+                print(f"--gap needs a number of seconds, not {given!r}", file=sys.stderr)
+                return 2
+            args.gap = float(given)
         if cmd and cmd[0] == "--":
             cmd = cmd[1:]
         if not cmd:
@@ -490,7 +510,11 @@ def cmd_turn(args: argparse.Namespace) -> int:
                 rem = int(float(s["until"]) - now)
                 print(f"BLOCKED: {site} is CLOSED for {rem}s ({s.get('why', '')})", file=sys.stderr)
                 return 2
-            wait_s = (float(s.get("last", 0) or 0) + float(args.gap)) - now
+            stop = no_entry(archives.host_of(args.site), cmd, s)
+            if stop:
+                print(f"BLOCKED: {stop}", file=sys.stderr)
+                return 2
+            wait_s = (float(s.get("last", 0) or 0) + max(float(args.gap), float(entry.get("gap", 0)))) - now
             if wait_s > 0:
                 time.sleep(wait_s)
             proc = subprocess.run(cmd)
@@ -1089,6 +1113,15 @@ def build_parser() -> argparse.ArgumentParser:
     a = sub.add_parser("release-reservation", help="Release a source/scan ID reservation")
     a.add_argument("reservation_id")
 
+    w = sub.add_parser("who", help="Who may search this archive: a program, or only a person?")
+    w.add_argument("archive", nargs="?", default="", help="its address or its name; nothing: the whole list")
+    w.add_argument("--look", action="store_true", help="read its robots.txt once, and keep the answer for this project")
+    w.add_argument("--says", choices=["person", "program", "letter"], help="what its terms say, after you read them")
+    w.add_argument("--why", default="", help="the sentence that says so")
+    w.add_argument("--terms", default="", help="the page where it stands")
+    w.add_argument("--by", dest="who_reads", default="", help="who read it")
+    w.add_argument("--list", action="store_true")
+
     # turn
     t = sub.add_parser("turn", help="Per-host turn-taking and shared circuit breaker")
     tsub = t.add_subparsers(dest="turn_cmd", required=True)
@@ -1189,6 +1222,7 @@ def main(argv: list[str] | None = None) -> int:
         "reserve": cmd_reserve,
         "release-reservation": cmd_release_reservation,
         "turn": cmd_turn,
+        "who": cmd_who,
         "log": cmd_log,
         "dead-end": cmd_dead_end,
         "tactic": cmd_tactic,

@@ -202,9 +202,9 @@ def ask(site: str, facts: dict[str, Any], *, title: str = "", why: str = "", sav
     built = built_for(given)
     if built["problems"]:
         raise DeskError(" ".join(built["problems"]))
-    if role == "agent" and not because.strip() and (site == "other" or desk_sites.SITES[site].get("agents")):
-        host = (urlsplit(built["url"]).hostname or "").removeprefix("www.")
-        tool = desk_sites.SITES[site].get("agents") or next((t for h, t in desk_sites.AGENTS_CAN.items() if host == h or host.endswith("." + h)), "")
+    host = desk_sites.SITES[site]["host"] or (urlsplit(built["url"]).hostname or "").removeprefix("www.")
+    tool = desk_sites.agents_can(host)
+    if role == "agent" and not because.strip() and (site == "other" or tool):
         raise DeskError("Say why a person must do this (--human-because)."
                         + (f" An agent may search {host} itself: use {tool}." if tool else ""))
     if priority not in (1, 2, 3):
@@ -814,7 +814,7 @@ class Desk(BaseHTTPRequestHandler):
 
 
 CODE_FILES = ("desk.py", "desk_sites.py", "desk.html", "setup.py", "setup.js", "disk_hygiene.py", "bootstrap_skills.py", "archive_apis.py",
-              "handwriting_queue.py", "coord.py")
+              "handwriting_queue.py", "coord.py", "archives.py", "archives.json", "guard.py")
 
 
 def code_mark() -> str:
