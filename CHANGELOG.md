@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.25 — 2026-12-28
+
+- Find a Grave, Ancestry and MyHeritage are now for people only. `coord.py` locks each of them with all its subdomains and country sites. Ancestry and MyHeritage changed their terms for AI agents in spring 2026, and the `robots.txt` of Find a Grave turns AI tools away, also the ones that act for a person. The desk still makes your searches for these sites.
+- MyHeritage is new on the human desk. It has no link that holds a search, so the desk gives each answer to copy.
+- Two outside skills moved to a newer version, after we read each change. `genealogy-research` now finds more details of living people in a tree file, such as recent births in notes and identity numbers. `archive-checklists` has new guides for Romania, Brazil, the Upper Rhine and US newspapers, and a tree export that hides living people.
+
 ## 1.0.24 — 2026-12-28
 
 - Seven outside skills have a guide that lets an agent use FamilySearch, through an MCP server or the person's signed-in browser. The kit does not permit that. The installer and the setup page now say so for each of them, and the agent rules say that the kit's rule wins over an installed skill.

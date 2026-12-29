@@ -48,13 +48,14 @@ class CoordTests(unittest.TestCase):
 
     def test_people_only_archives_are_locked_with_every_subdomain(self):
         for site in ("matricula-online.eu", "https://data.matricula-online.eu/en/", "www.freebmd.org.uk", "archion.de", "WWW.ScotlandsPeople.gov.uk", "api.familysearch.org",
-                     "https://www.filae.com?q=martin", "www.filae.com.", "https://en.geneanet.org:443/", "iiif-antenati.cultura.gov.it", "dam-antenati.cultura.gov.it"):
+                     "https://www.filae.com?q=martin", "www.filae.com.", "https://en.geneanet.org:443/", "iiif-antenati.cultura.gov.it", "dam-antenati.cultura.gov.it",
+                     "images.findagrave.com", "www.ancestry.co.uk", "https://www.ancestrylibrary.com/search", "www.myheritage.nl"):
             rc, out, _ = self.run_cmd(["turn", "status", site])
             self.assertEqual((rc, "hard lock" in out), (2, True), site)
         rc, _, err = self.run_cmd(["turn", "run", "data.matricula-online.eu", "--", sys.executable, "-c", "raise SystemExit(7)"])
         self.assertEqual(rc, 2)
         self.assertIn("AI agents", err)
-        for site in ("notfilae.com", "archion.de.example.org", "archive.org", "www.cultura.gov.it"):
+        for site in ("notfilae.com", "archion.de.example.org", "myancestry.com", "archive.org", "www.cultura.gov.it"):
             self.assertEqual(self.run_cmd(["turn", "status", site])[0], 0, site)
         for domain, (_, _, terms) in coord.PEOPLE_ONLY.items():
             self.assertIn(domain, terms)

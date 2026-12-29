@@ -267,6 +267,10 @@ class SiteTests(unittest.TestCase):
         got = self.built("illinois-marriages", **{**MARY, "event": "marriage", "from": "1842", "to": "1842"})
         self.assertEqual(got["fields"], [["Groom", "Lincoln, Abraham"], ["Bride", "Todd, Mary"], ["County", "Sangamon"]])
         self.assertEqual(got["doubts"], [])
+        heritage = {event: self.built("myheritage", **{**MARY, "event": event, "from": "1842", "to": "1842"}) for event in ("birth", "marriage")}
+        self.assertIn(["Birth year", "1842"], heritage["birth"]["fields"])
+        self.assertNotIn("1842", str(heritage["marriage"]["fields"]), "the box is for a birth")
+        self.assertIn("Add another event", str(heritage["marriage"]["left_out"]))
         early = self.built("freebmd", surname="Smith", mother_surname="Jones", event="birth", place="Kent, England", **{"from": "1890"})
         self.assertNotIn("Mother surname", [f[0] for f in early["fields"]])
         self.assertTrue(any("1911" in tip for _, _, tip in early["left_out"]))

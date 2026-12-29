@@ -74,7 +74,7 @@ python3 tools/coord.py turn run archive.org --gap 5 -- curl -sSL "https://archiv
   After 2 refusals, the host automatically locks across all worktrees so no sibling agent wastes retries.
 
 ### 5. Give a person what only a person may do
-FamilySearch and ten more archives do not permit programs, and other sites need a login. Those searches go on the **human desk**, one page that the person opens with `python3 tools/desk.py open`:
+FamilySearch and many other archives do not permit programs, and other sites need a login. Those searches go on the **human desk**, one page that the person opens with `python3 tools/desk.py open`:
 ```bash
 # The desk makes the link or the search line that this archive understands, and says what it cannot hold
 python3 tools/desk.py ask --site proquest --given John --surname Smith --also "Smyth" \

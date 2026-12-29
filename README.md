@@ -115,7 +115,7 @@ Much works without a key: Sanborn maps, the text of old American newspapers, the
 | Component | Path | Purpose |
 | --- | --- | --- |
 | **Multi-Agent Coordinator CLI** | [`tools/coord.py`](tools/coord.py) & [`tools/handwriting_queue.py`](tools/handwriting_queue.py) | Zero-dependency Python 3.10+ coordinator shared across all Git worktrees via `<git-common-dir>/genealogy-coord/`: line claims, atomic source/scan ID reservations, per-site turn-taking & circuit breakers (with `familysearch.org` human-only lock out of the box), positive-control search/page logs, verified dead ends, cross-provider blind review (`blind-prep` strips PNG/JPEG metadata), **word-level uncertain-handwriting human verification queue** (`coord.py uncertain add\|list\|sheet\|resolve` with cropped word + line HTML review sheets), pre-merge magic-byte & secret/PII leak checks, and a read-only [disk and worktree audit](docs/MULTI_AGENT_WORKFLOW.md#9-keep-the-disk-clean) (`coord.py disk`). |
-| **Human desk** | [`tools/desk.py`](tools/desk.py) & [`tools/desk_sites.py`](tools/desk_sites.py) | One local page for the work that only a person may do: searches on 62 archives such as FamilySearch, each in the form that the archive understands, and words that no agent could read. The person answers on the page, and every agent reads the same answers (`desk.py inbox`). See [The Human Desk](#the-human-desk). |
+| **Human desk** | [`tools/desk.py`](tools/desk.py) & [`tools/desk_sites.py`](tools/desk_sites.py) | One local page for the work that only a person may do: searches on 63 archives such as FamilySearch, each in the form that the archive understands, and words that no agent could read. The person answers on the page, and every agent reads the same answers (`desk.py inbox`). See [The Human Desk](#the-human-desk). |
 | **Setup page** | [`tools/setup.py`](tools/setup.py) | One local page to begin with: choose from 37 places and 13 subjects, add the matching skills, get the free archive keys, and add the rules for your agents. Agents can do the same with `choose`, `skills`, `rules` and `status`, but only a person can enter a key. See [Start here](#start-here). |
 | **Official Archive APIs CLI** | [`tools/archive_apis.py`](tools/archive_apis.py) | Unified zero-dependency CLI & `.env` key auditor (`doctor`) for official free archive API keys that avoid anonymous throttling: **National Archives Catalog API v2** (`NARA_API_KEY`, 10k req/mo), **GovInfo / `api.data.gov`** (`GOVINFO_API_KEY` for Private Relief Laws `PLAW` & Congressional Serial Set `SERIALSET`), **NYPL Digital Collections** (`NYPL_API_TOKEN`), and **Europeana** (`EUROPEANA_API_KEY`). |
 | **Library of Congress Ethical Bridge** | [`tools/loc_bridge.py`](tools/loc_bridge.py) & [`skills/library-of-congress-ethical-access/`](skills/library-of-congress-ethical-access/SKILL.md) | Zero-Cloudflare Library of Congress access across **Sanborn Maps AWS Open Data S3** (50,600 maps / 440k JPEGs), **LC Labs Open Data Packages** (90k books, 3.5k phone directory reels, city directory holdings, 39k stereographs, free-to-use sets), **LoC MARC21 SRU** (`lx2.loc.gov`), **LoC Linked Data** (`id.loc.gov`), **LoC IIIF Images** (`tile.loc.gov/image-services/iiif`), **DPLA API v2**, **Internet Archive LoC mirror** (166k+ items), **Harvard `AmericanStories`** (Chronicling America OCR 1770–1964), and **official User-Agent allowlisted `www.loc.gov` access** (a permit that you ask for by email). |
@@ -130,7 +130,7 @@ Much works without a key: Sanborn maps, the text of old American newspapers, the
 
 ## The Human Desk
 
-Some work belongs to a person. FamilySearch and ten more archives do not permit programs, other sites need your login, and some words only a human eye can settle. Your agents put that work on one page. You do it there, and they read what you found.
+Some work belongs to a person. FamilySearch and many other archives do not permit programs, other sites need your login, and some words only a human eye can settle. Your agents put that work on one page. You do it there, and they read what you found.
 
 <p align="center">
   <picture>
@@ -168,7 +168,7 @@ git clone https://github.com/starl3xx/ethical-genealogy-agent-kit.git
 python3 ethical-genealogy-agent-kit/tools/desk.py demo
 ```
 
-- **Each archive gets the search in its own form.** ProQuest reads `NEAR/3` and `?`. The FamilySearch full-text search wants `+` before a word. Chronicling America has no signs for unsure letters. The desk knows this for 62 archives, and says where it learned it. It fills in the link where the archive has one, gives a line to copy where it has none, and tells you what is left to do by hand.
+- **Each archive gets the search in its own form.** ProQuest reads `NEAR/3` and `?`. The FamilySearch full-text search wants `+` before a word. Chronicling America has no signs for unsure letters. The desk knows this for 63 archives, and says where it learned it. It fills in the link where the archive has one, gives a line to copy where it has none, and tells you what is left to do by hand.
 - **One person, every archive.** Write a name, a place and a year under *Build a search*, and get the search for every archive that can hold the record. The archives of that state or country come first.
 - **Click, and you are there.** For 49 archives the link opens the finished search, not the home page: words, dates and often the place.
 
@@ -177,7 +177,7 @@ python3 ethical-genealogy-agent-kit/tools/desk.py demo
 
   | Where | Archives |
   | --- | --- |
-  | **Every U.S. state** | FamilySearch, Find a Grave, Ancestry, Chronicling America, NewspaperArchive, Newspapers.com, GenealogyBank, ProQuest and more |
+  | **Every U.S. state** | FamilySearch, Find a Grave, Ancestry, MyHeritage, Chronicling America, NewspaperArchive, Newspapers.com, GenealogyBank, ProQuest and more |
   | **Newspapers of one state** | California, Colorado, Georgia, Illinois, Indiana, Michigan, Nebraska, North Carolina, Ohio, Oklahoma, Oregon, South Carolina, Texas, Utah, Virginia, Washington |
   | **Newspapers of other countries** | Australia, Austria, Belgium, Canada, Denmark, Estonia, Finland, France, Germany, Ireland, Luxembourg, the Netherlands, New Zealand, Norway, Spain, Sweden, Switzerland, the United Kingdom |
   | **People and records** | Geneteka (Poland, Ukraine, Belarus, Lithuania), Open Archives (the Netherlands, Belgium), Digitalarkivet (Norway), the Swedish censuses, the Irish census of 1901 and 1911, the German casualty lists of the First World War, FreeBMD, FreeCEN, FreeREG, ScotlandsPeople, Matricula, Archion, Filae, Geneanet, Portale Antenati |
@@ -234,7 +234,8 @@ You do not need the whole kit to use its habits. Pick what you need.
 - FamilySearch is human-only. Never query it by script, browser automation, or MCP tool.
   Add the lookup to one list of searches, with a pre-filled search link, for a person to run.
 - So are Matricula, FreeBMD, FreeCEN, FreeREG, ScotlandsPeople, Archion, Filae, Geneanet,
-  Portale Antenati, and the Ellis Island database. Their terms or servers refuse programs.
+  Portale Antenati, the Ellis Island database, Find a Grave, Ancestry, and MyHeritage.
+  Their terms or servers refuse programs, also in your own account.
 - Log every search, including searches a person ran by hand: archive, collection, exact terms,
   date, and result. A "not found" counts only with a control: a known name found in the same
   collection with the same filters.

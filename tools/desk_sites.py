@@ -519,6 +519,12 @@ def _ancestry(s: dict[str, Any]) -> Built:
             "more": _married(s), "partly": _years_only(s, "The link holds only the year.") if year else {}}
 
 
+def _myheritage(s: dict[str, Any]) -> Built:
+    """The year box on the page is for a birth, so a year of another event does not go there."""
+    boxes = [("First and middle name", "given"), ("Last name", "surname"), ("Birth year", "years"), ("Place", "place")]
+    return _form("https://www.myheritage.com/research", *(b for b in boxes if b[1] != "years" or s.get("event") == "birth"))(s)
+
+
 def plain_letters(text: str) -> str:
     """Müller → muller, Sørensen → sorensen: the letters that an American newspaper had."""
     text = text.lower().translate(str.maketrans({"ß": "ss", "ø": "o", "æ": "ae", "œ": "oe", "ł": "l", "đ": "d", "ð": "d", "þ": "th", "’": "'"}))
@@ -943,7 +949,6 @@ SITES: dict[str, dict[str, Any]] = {
     "findagrave": {
         "holds": ("birth", "death"),
         "name": "Find a Grave", "host": "findagrave.com", "kind": "Graves", "cost": "Free",
-        "why": "The site asks visitors to prove that they are human.",
         "open": "link", "link": "in use", "build": _findagrave,
         "signs": {"one": "?", "many": "*"},
         "save": "Save the photo of the stone. Open the other photos too: people add death certificates and obituaries there.",
@@ -993,7 +998,6 @@ SITES: dict[str, dict[str, Any]] = {
     },
     "ancestry": {
         "name": "Ancestry", "host": "ancestry.com", "kind": "Records", "cost": "Paid, or a library card",
-        "why": "The records open only for subscribers.",
         "open": "link", "link": "in use", "build": _ancestry,
         "signs": {"one": "?", "many": "*", "plain": 1, "plain_many": 3},
         "save": "Open the image. Save it, and copy the source citation under it.",
@@ -1003,6 +1007,16 @@ SITES: dict[str, dict[str, Any]] = {
                  "event": "Choose the event on the page.", "from": "Fill in the years on the page.",
                  "father_given": "Add the parents on the page, under “Add family member”."},
         "source": "https://proquest.libguides.com/ancestrylibraryedition/tips",
+    },
+    "myheritage": {
+        "name": "MyHeritage", "host": "myheritage.com", "kind": "Records", "cost": "Paid", "open": "form", "link": "none",
+        "build": _myheritage,
+        "signs": None, "save": "Open the image. Save it, and write down the collection and its source.",
+        "facts": ["The search is free, and most records need a subscription.",
+                  "Results from other people's trees stand between the records. A tree is a lead, not a source.",
+                  "For fewer results, choose “Match all terms exactly” under “+ More”."],
+        "tell": {"also": "Search each spelling by itself.", "from": "The box on the page is for a birth year. Add another event under “+ More”."},
+        "source": "https://education.myheritage.com/article/how-to-find-records-with-the-new-myheritage-search-engine/",
     },
     "genealogybank": {
         "area": ("united states",),
