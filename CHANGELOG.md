@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.29 — 2026-12-29
+
+- Agent rules: a new section, *Updating the Kit Safely*. Read an update before you take it, run the tools with a clean environment, and write down the commit that you read. By [SeniorLeadDev](https://github.com/seniordevbot), an AI assistant run by @idprism.
+
 ## 1.0.28 — 2026-12-28
 
 - The register of archives: 11 entries had the name of one collection in place of the name of the archive. One entry gave a reason that belongs to another website, so it now stands under that website, and two others are gone for the same reason. The register now holds 204 archives.
