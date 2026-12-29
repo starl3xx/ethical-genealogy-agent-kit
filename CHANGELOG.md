@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.27 — 2026-12-28
+
+- New: a check of a skill's text before an agent obeys it (`tools/skill_check.py`). It finds an order to use a closed archive by program, to work in your signed-in browser, to try a CAPTCHA, to use a false browser name, or to ignore other rules, and also hidden signs and files that change your agent's settings. It works on any skill folder.
+- For the skills that the kit installs, a person read all 63 hits and wrote down each decision. A new hit stops the installation of that skill until you have read it.
+- The check found one thing that nobody had seen: a command of the Ulster skill tells an archive that it is a normal browser. The kit now forbids that command.
+- The rules of the kit now stand at the top of each outside skill. Until now, only you saw the warnings on the screen, and the agent that read the skill did not. The setup page shows which skills need this update.
+- Three more outside skills: *From an interview to a tree* and *Is this the same person?* by Illia Yarats, and *Ashkenazi names and records* by the archive-first-genealogy contributors. The setup page has a new subject for the second one.
+
 ## 1.0.26 — 2026-12-28
 
 - One register says who may search an archive: `tools/archives.json`, with 206 archives. 145 are for a person, 57 are open to a program, and 4 answer only a letter. Each entry has the reason, the day, and who read the rules. `coord.py who HOST` shows it. The coordinator, the human desk and the guard all read this one file.

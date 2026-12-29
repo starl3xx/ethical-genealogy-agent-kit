@@ -61,6 +61,9 @@ class SetupError(ValueError):
 # ---------------------------------------------------------------------------
 # The skills come from the projects that bootstrap_skills.py pins to one commit.
 SKILLS: dict[str, tuple[str, str]] = {
+    "family-interview-to-tree": ("From an interview to a tree", "Turns what a relative said into proposals, each with its source."),
+    "genealogy-evidence-review": ("Is this the same person?", "Weighs the records for one question, and says what is still open."),
+    "ashkenazi-genealogy": ("Ashkenazi names and records", "Names that changed at each border, and records before 1835."),
     "paper-trail": ("Paper trail", "Asks you first, then keeps a log of every search."),
     "genealogy-research": ("Proof and old handwriting", "How sure is a link between two people? And no guessed words."),
     "archive-checklists": ("Checklists by country", "Which records to look at, and in which order."),
@@ -125,7 +128,8 @@ SKILLS: dict[str, tuple[str, str]] = {
     "amish-mennonite-quaker-huguenot-and-religious-minorities-genealogy": ("Quakers, Mennonites and Huguenots", "Meeting books and church letters."),
 }
 ALWAYS = ["paper-trail", "genealogy-research", "archive-checklists", "evidence-citation-and-gps-proof-writer", "open-archives-and-books"]
-NOT_CUTH = {"paper-trail": "paper-trail", "genealogy-research": "genealogy-research", "archive-checklists": "autoresearch-genealogy"}
+NOT_CUTH = {"paper-trail": "paper-trail", "genealogy-research": "genealogy-research", "archive-checklists": "autoresearch-genealogy",
+            "family-interview-to-tree": "interview-and-evidence", "genealogy-evidence-review": "interview-and-evidence", "ashkenazi-genealogy": "ashkenazi-method"}
 
 _US, _UK = "us-vital-census-bridge", "uk-england-wales-scotland-genealogy"
 # key: (label, group, skills)
@@ -153,7 +157,7 @@ AREAS: dict[str, tuple[str, str, list[str]]] = {
     "pl": ("Poland, Czechia, Slovakia", "Europe", ["polish-ukrainian-czech-central-european-genealogy"]),
     "hu": ("Hungary, Romania, Moldova", "Europe", ["hungarian-romanian-moldovan-and-carpathian-genealogy"]),
     "ru": ("Russia, Ukraine, the Baltics", "Europe", ["russian-ukrainian-belarusian-and-baltic-genealogy"]),
-    "ashkenazi": ("Ashkenazi Jewish", "Peoples in many countries", ["ashkenazi-pale-galicia-litvak-jewish-genealogy", "jewish-holocaust-and-diaspora-genealogy"]),
+    "ashkenazi": ("Ashkenazi Jewish", "Peoples in many countries", ["ashkenazi-pale-galicia-litvak-jewish-genealogy", "ashkenazi-genealogy", "jewish-holocaust-and-diaspora-genealogy"]),
     "sephardic": ("Sephardic and Mizrahi Jewish", "Peoples in many countries", ["sephardic-maghrebi-mizrahi-jewish-genealogy", "persian-azerbaijani-caucasus-jewish-genealogy", "jewish-holocaust-and-diaspora-genealogy"]),
     "roma": ("Roma, Sinti and Travellers", "Peoples in many countries", ["romani-sinti-and-irish-traveller-genealogy"]),
     "arab": ("Arab countries", "Middle East and Africa", ["arab-levantine-egyptian-gulf-and-maghreb-genealogy"]),
@@ -174,7 +178,8 @@ AREAS: dict[str, tuple[str, str, list[str]]] = {
     "graves": ("Graves", "Subjects", ["cemetery-headstone-and-burial-forensics"]),
     "script": ("Old handwriting and dates", "Subjects", ["paleography-calendar-and-historical-currency"]),
     "borders": ("Places that changed country", "Subjects", ["historical-geopolitics-and-place-name-resolver"]),
-    "photos": ("Photos and family stories", "Subjects", ["oral-history-heirloom-and-photo-dating"]),
+    "photos": ("Photos and family stories", "Subjects", ["oral-history-heirloom-and-photo-dating", "family-interview-to-tree"]),
+    "proof": ("Is this the same person?", "Subjects", ["genealogy-evidence-review"]),
     "dna": ("DNA matches", "Subjects", ["dna-genetic-genealogy-methodology"]),
     "adopted": ("Adoption and unknown parents", "Subjects", ["adoptee-foundling-orphan-train-and-unknown-parentage-genealogy"]),
     "slavery": ("Slavery and forced labor", "Subjects", ["slavery-indenture-convict-and-forced-labor-genealogy"]),
@@ -389,11 +394,12 @@ def wanted(areas: list[str]) -> list[str]:
 
 
 def outdated() -> set[str]:
-    """Skills from an older version of the kit, which pinned another commit. A person can also choose the newest
+    """Skills from an older version of the kit, which pinned another commit or had other rules. A person can also choose the newest
     version (`sync --latest`), and that one stays."""
     try:
         record = json.loads((root() / ".agents" / "skills" / ".upstream-manifest.json").read_text(encoding="utf-8"))["skills"]
-        return {n for n, r in record.items() if n in SKILLS and r.get("pinned", True) and r.get("commit") != bootstrap.UPSTREAM_SOURCES[NOT_CUTH.get(n, "cuth")]["commit"]}
+        return {n for n, r in record.items() if n in SKILLS and r.get("pinned", True) and (
+            r.get("commit") != bootstrap.UPSTREAM_SOURCES[NOT_CUTH.get(n, "cuth")]["commit"] or r.get("rules") != bootstrap.rules_mark(n))}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return set()
 
@@ -406,7 +412,7 @@ def installed(names: list[str]) -> set[str]:
 
 def skill_link(name: str) -> str:
     source = bootstrap.UPSTREAM_SOURCES[NOT_CUTH.get(name, "cuth")]
-    inside = {"multi-dir": "/" + name, "subpath": "/" + source.get("subpath", "")}.get(source["layout"], "")
+    inside = {"multi-dir": "/" + name, "subpath": "/" + source.get("subpath", ""), "listed": "/" + source.get("skills", {}).get(name, "")}.get(source["layout"], "")
     return f"https://github.com/{source['repo']}/tree/{source['commit']}{inside}"
 
 
@@ -419,10 +425,10 @@ def install(names: list[str], say: Callable[[str], None] = lambda _: None, dry_r
     tool, target, problems = str(KIT / "tools" / "bootstrap_skills.py"), str(root()), []
     # A plugin brings the kit's own skills itself, and a copy of only tools/ does not have them.
     runs = [["install-local"]] if (KIT / "skills").is_dir() and "plugins" not in KIT.parts else []
-    for source in ("paper-trail", "genealogy-research", "autoresearch-genealogy", "cuth"):
+    for source, info in bootstrap.UPSTREAM_SOURCES.items():
         mine = [n for n in names if NOT_CUTH.get(n, "cuth") == source]
         if mine:
-            runs.append(["sync", "--source", source] + ([x for n in mine for x in ("--skill", n)] if source == "cuth" else []))
+            runs.append(["sync", "--source", source] + ([x for n in mine for x in ("--skill", n)] if info["layout"] in ("multi-dir", "listed") else []))
     for run in runs:
         command = [sys.executable, "-u", tool, *run, "--target", target, *(["--dry-run"] if dry_run else [])]
         with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8") as job:

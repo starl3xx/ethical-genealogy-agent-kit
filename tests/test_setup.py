@@ -312,8 +312,9 @@ class SetupTests(FamilyCase):
             (skills / name / "SKILL.md").touch()
         self.assertTrue(all(there for _, there in setup.view()["skills"]))
         pinned = setup.bootstrap.UPSTREAM_SOURCES["paper-trail"]["commit"]
-        for commit, by_kit, there in (("0" * 40, True, False), (pinned, True, True), ("f" * 40, False, True)):  # the last one: --latest
-            (skills / ".upstream-manifest.json").write_text(json.dumps({"skills": {"paper-trail": {"commit": commit, "pinned": by_kit}}}), encoding="utf-8")
+        now = setup.bootstrap.rules_mark("paper-trail")
+        for commit, by_kit, rules, there in (("0" * 40, True, now, False), (pinned, True, now, True), (pinned, True, "older", False), ("f" * 40, False, now, True)):  # the last one: --latest
+            (skills / ".upstream-manifest.json").write_text(json.dumps({"skills": {"paper-trail": {"commit": commit, "pinned": by_kit, "rules": rules}}}), encoding="utf-8")
             self.assertEqual(dict(setup.view()["skills"])["paper-trail"], there)
 
     def test_choose_and_status(self):
@@ -358,8 +359,8 @@ class SetupTests(FamilyCase):
             self.assertEqual(problems, ["REFUSED cuth/x: no"])
             here = str(self.family)
             self.assertEqual([x for x in lines if x.startswith(("install", "sync"))],
-                             [f"install-local --target {here}", f"sync --source paper-trail --target {here}", f"sync --source autoresearch-genealogy --target {here}",
-                              f"sync --source cuth --skill thai-lineage-genealogy --target {here}"])
+                             [f"install-local --target {here}", f"sync --source cuth --skill thai-lineage-genealogy --target {here}",
+                              f"sync --source paper-trail --target {here}", f"sync --source autoresearch-genealogy --target {here}"])
             setup.choose(["th"])
             setup.JOB.update(running=True, done=0, of=6, now="", problems=[])
             setup.install_job(["thai-lineage-genealogy"])

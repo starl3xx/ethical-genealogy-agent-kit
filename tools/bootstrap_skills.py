@@ -10,12 +10,18 @@ Supported upstream repositories (preserving original LICENSE & NOTICE files):
   - nachoiacovino/skills (paper-trail)     (MIT)
   - sliday/genealogy-research              (MIT)
   - mattprusak/autoresearch-genealogy      (MIT)
+  - ilya-yarats/genealogy-skills           (MIT)
+  - Mathias5/ashkenazi-genealogy           (MIT)
 
 A skill is code and instructions that an agent will follow, so `sync` is strict:
   - Each repository is pinned to the commit in UPSTREAM_SOURCES. `--latest` opts out.
   - Every downloaded file must match its Git hash in that commit.
   - A path that leaves the skill folder, or a link, is refused.
   - Only text and pictures go in. A package (.zip, .skill) is left out, and a program file is refused.
+  - skill_check.py looks at every line for things that the kit does not permit. A person has read each hit of
+    the pinned commit (skill_reviewed.json). A new hit stops the installation of that skill.
+  - The rules of the kit go to the top of each SKILL.md, in a block that says who added it. So the agent that
+    reads the skill also reads what it may not do. The rest of the file stays as its author wrote it.
   - Each skill is built in a new folder and swapped in whole. One refused file leaves
     the old skill as it was. An old copy with files that the commit does not have is
     moved to `.agents/skills-set-aside/`.
@@ -24,7 +30,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import io
 import json
 import os
 import re
@@ -34,13 +39,15 @@ import sys
 import tempfile
 import urllib.error
 import urllib.request
-import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import skill_check  # noqa: E402
+from skill_check import can_be_read  # noqa: E402
 BUNDLED_SKILLS_DIR = ROOT / "skills"
 
 # `commit` is the version that this kit installs. Before you change one, read what changed:
@@ -82,6 +89,25 @@ UPSTREAM_SOURCES: dict[str, dict[str, Any]] = {
         "skill_name": "archive-checklists",
         "description": "Regional archive checklists, verification checklists, archive manners, and confidence tiers (Matt Prusak)",
     },
+    "interview-and-evidence": {
+        "repo": "ilya-yarats/genealogy-skills",
+        "branch": "main",
+        "commit": "fec9c290e8b4cb8dd4662e3a08438e7d73584896",
+        "license": "MIT",
+        "layout": "listed",
+        "skills": {n: f"skills/{n}" for n in ("family-interview-to-tree", "genealogy-evidence-review")},
+        "description": "From a family interview to proposals for a tree, and a review of the evidence for one question (Illia Yarats)",
+    },
+    "ashkenazi-method": {
+        "repo": "Mathias5/ashkenazi-genealogy",
+        "branch": "main",
+        "commit": "c0d033217343f58cad63dd46d57894aecaf0b626",
+        "license": "MIT",
+        "layout": "listed",
+        "skills": {"ashkenazi-genealogy": "ashkenazi-genealogy"},
+        "leave_out": ("ashkenazi-genealogy/tests/",),  # only for its author, and one of its pictures is no picture
+        "description": "Ashkenazi families: names across borders, records before 1835, and Hebrew dates (the archive-first-genealogy contributors)",
+    },
 }
 
 # Parts of an outside skill that an agent must not run. The files stay as their author wrote them.
@@ -106,7 +132,7 @@ SKILL_NOTES.update({
     for name, where, way in (
         ("genealogy-research", "`references/familysearch-and-mcp.md`", "a connected MCP server"),
         ("paper-trail", "`references/familysearch.md`", "the person's signed-in browser"),
-        ("archive-checklists", "`prompts/01-tree-expansion.md` and `prompts/14-military-records-sweep.md`", "a logged-in browser session"),
+        ("archive-checklists", "`prompts/01-tree-expansion.md`", "a logged-in browser session"),
         ("interactive-family-tree-builder", "SKILL.md", "the person's signed-in browser"),
         ("genealogy-gps-research", "SKILL.md", "the person's signed-in browser"),
         ("land-probate-and-fan-club-archaeology", "SKILL.md", "a signed-in browser"),
@@ -114,9 +140,31 @@ SKILL_NOTES.update({
     )
 })
 
+SKILL_NOTES["archive-checklists"] += (
+    " Leave the database of the U.S. National Archives (aad.archives.gov) to a person too, whatever `prompts/14-military-records-sweep.md`"
+    " and `archives/usa-military.md` say. When you export a tree, never use `--living include`."
+)
+SKILL_NOTES.update({
+    "ulster-scots-genealogy": "Do not run its `proni-wills` command. It tells the archive of Northern Ireland that it is a normal browser. "
+                              "Give a person the link instead: https://apps.proni.gov.uk/WillsCalendar_IE/WillsSearch.aspx",
+    "ashkenazi-genealogy": "Its `references/pitfalls.md` says that you can try a refused page again from a different session. Do not do that. "
+                           "Its list of sources names archives that are for people only: make the link, and let the person open it.",
+    "family-interview-to-tree": "Its result names living relatives. Keep it out of Git and out of every search.",
+})
+
+# What an agent must know before it reads any outside skill. It goes to the top of the skill's SKILL.md.
+KIT_RULES = (
+    "**From the Ethical Genealogy Agent Kit. This comes before everything below.** Some archives are for people only, such as FamilySearch, "
+    "Matricula, Ancestry, MyHeritage and Find a Grave. Never open them by script, MCP or browser, also not in the person's signed-in browser, "
+    "even if this skill says so. `python3 tools/coord.py who HOST` tells who may search an archive. If a site refuses you, stop: no second try "
+    "from another tool, session or address, and never a try at a CAPTCHA. Put the search on the human desk (`python3 tools/desk.py ask`)."
+)
+RULES_START = "<!-- Added by the Ethical Genealogy Agent Kit. The rest of this file is as its author wrote it. -->"
+RULES_END = "<!-- End of the text that the kit added. -->"
+RULES_BLOCK = re.compile(re.escape(RULES_START.encode()) + rb".*?" + re.escape(RULES_END.encode()) + rb"\n\n", re.S)
+
 # A package of files in one file. Nobody can read it in a review, so the kit leaves it out.
 PACKED = (".skill", ".zip", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".7z", ".rar", ".whl", ".egg", ".jar", ".dmg", ".pkg", ".mcpb", ".dxt")
-PICTURES = {".png": b"\x89PNG\r\n\x1a\n", ".jpg": b"\xff\xd8\xff", ".jpeg": b"\xff\xd8\xff", ".gif": b"GIF8", ".webp": b"RIFF"}  # name and first bytes
 
 # An outside project that is a folder of guides and has no SKILL.md. An agent loads only a folder with that file,
 # so the kit writes one. If the project gets its own SKILL.md, that one is used.
@@ -149,6 +197,27 @@ STARTER_CUTH_SKILLS = [
     "paleography-calendar-and-historical-currency",
     "surname-reverse-engineering",
 ]
+
+
+def rules_for(name: str) -> str:
+    note = f" In this skill: {SKILL_NOTES[name]}" if name in SKILL_NOTES else ""
+    return f"{RULES_START}\n> {KIT_RULES}{note}\n{RULES_END}\n\n"
+
+
+def rules_mark(name: str) -> str:
+    """Changes when the rules of the kit for this skill change, so that an old copy gets the new ones."""
+    return hashlib.sha256(rules_for(name).encode()).hexdigest()[:12]
+
+
+def with_rules(page: bytes, rules: str) -> bytes:
+    """The rules after the first lines between `---`, which an agent's program needs at the very top."""
+    head = re.match(rb"---\r?\n.*?\n---[ \t]*\r?\n", page, re.S)
+    at = head.end() if head else 0
+    return page[:at] + rules.encode("utf-8") + page[at:]
+
+
+def without_rules(page: bytes) -> bytes:
+    return RULES_BLOCK.sub(b"", page, count=1)
 
 
 class Refused(Exception):
@@ -260,20 +329,6 @@ def is_packed(path: str) -> bool:
     return path.lower().endswith(PACKED)
 
 
-def can_be_read(path: str, data: bytes) -> bool:
-    """True for text and for pictures: a person can look at both. Programs and packages are neither.
-    A zip file can hide behind a picture, because its directory is at the end."""
-    if zipfile.is_zipfile(io.BytesIO(data)):
-        return False
-    start = PICTURES.get(Path(path).suffix.lower())
-    if start:
-        return data.startswith(start)
-    try:
-        return "\0" not in data.decode("utf-8")
-    except UnicodeDecodeError:
-        return False
-
-
 def installed_files(skill_dir: Path) -> dict[str, bytes | None]:
     """Files in an installed skill (None for a link). Python caches and .DS_Store do not count."""
     found: dict[str, bytes | None] = {}
@@ -300,7 +355,12 @@ def sync_files_into_skill(
     fetcher=fetch_raw_file,
     links: Iterable[str] = (),
     front_page: str = "",
+    leave_out: tuple[str, ...] = (),
+    rules: str = "",
+    accept: bool | None = None,
 ) -> tuple[bool, list[str]]:
+    """`rules` goes to the top of SKILL.md. `accept`: None checks nothing, False stops at a line that nobody has read yet,
+    and True says that the person has read those lines now."""
     agents_dir = target_root / ".agents"
     skill_dir = agents_dir / "skills" / check_skill_name(skill_name)
     if skill_dir.is_symlink():
@@ -308,7 +368,7 @@ def sync_files_into_skill(
     prefix = (src_prefix.rstrip("/") + "/") if src_prefix else ""
 
     def installs(path: str) -> bool:  # skip nested git/ci metadata for root-layout repos, and packages
-        return path.startswith(prefix) and not path[len(prefix):].startswith(".git") and not is_packed(path)
+        return path.startswith(prefix) and not path[len(prefix):].startswith(".git") and not is_packed(path) and not path.startswith(leave_out or "\0")
 
     for link in filter(installs, links):
         raise Refused(f"{link!r} is a link, not a file")
@@ -323,6 +383,9 @@ def sync_files_into_skill(
     wanted.update({rel: (rel, git_blob_sha(data)) for rel, data in ours.items()})
 
     present = installed_files(skill_dir)
+    page = present.get("SKILL.md")
+    if page:
+        present["SKILL.md"] = without_rules(page)
     extra = sorted(set(present) - set(wanted))
     content = {
         rel: data for rel, data in present.items()
@@ -330,6 +393,8 @@ def sync_files_into_skill(
     }
     stale = sorted(set(wanted) - set(content))
     changed = stale + [f"{rel} (not in this commit)" for rel in extra]
+    if "SKILL.md" in content and with_rules(content["SKILL.md"], rules) != page:
+        changed.append("SKILL.md (the rules of the kit)")
     if dry_run:
         return bool(changed), changed
     if changed:
@@ -347,6 +412,12 @@ def sync_files_into_skill(
                     except (SyntaxError, ValueError) as err:
                         raise Refused(f"{source} is not valid Python: {err}") from err
                 content[rel] = data
+        new = skill_check.unread(skill_name, skill_check.check({k: v for k, v in content.items() if k not in ours})) if accept is False else []
+        if new:
+            raise Refused(f"nobody has read {len(new)} line(s) of it yet that the check found. Read them:\n{skill_check.show(new)}\n"
+                          "If they are fine for you, run the same command with --i-read-them")
+        if "SKILL.md" in content:
+            content["SKILL.md"] = with_rules(content["SKILL.md"], rules)
         swap_in(agents_dir, skill_dir, content, extra)
     ensure_claude_symlink(target_root, skill_name)
     return bool(changed), changed
@@ -422,12 +493,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
             ("cuth", STARTER_CUTH_SKILLS),
         ]
     elif args.preset == "all":
-        plan = [
-            ("paper-trail", None),
-            ("genealogy-research", None),
-            ("autoresearch-genealogy", None),
-            ("cuth", None),
-        ]
+        plan = [(key, None) for key in UPSTREAM_SOURCES]
     elif args.source:
         plan = [(args.source, args.skill or None)]
     else:
@@ -453,6 +519,11 @@ def cmd_sync(args: argparse.Namespace) -> int:
                 if p.endswith("/SKILL.md") and p.count("/") == 1
             )
             chosen = [(name, name) for name in skill_filter or available]
+        elif info["layout"] == "listed":
+            unknown = sorted(set(skill_filter or []) - set(info["skills"]))
+            if unknown:
+                raise Refused(f"{src_key} has no skill {unknown[0]!r}. It has: {', '.join(info['skills'])}")
+            chosen = [(info["skills"][name], name) for name in skill_filter or info["skills"]]
         else:
             chosen = [(info.get("subpath", ""), info["skill_name"])]
 
@@ -468,6 +539,9 @@ def cmd_sync(args: argparse.Namespace) -> int:
                     src_prefix=prefix,
                     skill_name=name,
                     dry_run=args.dry_run,
+                    leave_out=info.get("leave_out", ()),
+                    rules=rules_for(name),
+                    accept=args.i_read_them,
                 )
             except Refused as err:
                 print(f"REFUSED {src_key}/{name}: {err}. This skill was not changed.", file=sys.stderr)
@@ -486,6 +560,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
                 "license": info["license"],
                 "commit": sha,
                 "pinned": sha == info["commit"],
+                "rules": rules_mark(name),
                 "synced_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             }
             manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
@@ -512,6 +587,7 @@ def main(argv: list[str] | None = None) -> int:
     sy.add_argument("--skill", action="append", help="Specific skill name(s) for multi-dir repos (repeatable)")
     sy.add_argument("--target", default=".", help="Target repository root (default: current directory)")
     sy.add_argument("--latest", action="store_true", help="Use the newest upstream commit instead of the pinned one")
+    sy.add_argument("--i-read-them", action="store_true", help="You read the lines that the check found, and they are fine")
     sy.add_argument("--dry-run", action="store_true")
 
     args = p.parse_args(argv)
