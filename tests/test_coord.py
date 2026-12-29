@@ -180,6 +180,26 @@ class CoordTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("[D001]", out)
 
+    def test_the_grid_shows_what_was_read_and_the_gaps(self):
+        for page in ("12", "13", "14", "18", "flyleaf", "13"):
+            self.run_cmd(["log", "read", "Kampen baptisms 1829", page, "x"])
+        self.run_cmd(["log", "read", "Zwolle marriages 1830", "4", "x"])
+        self.run_cmd(["log", "search", "Open Archives", "Kampen", "Weber 1829", "--result", "found"])
+        self.run_cmd(["log", "search", "Open Archives", "Kampen", "Weber 1830", "--result", "refused", "--kind", "captcha"])
+        rc, out, _ = self.run_cmd(["log", "grid"])
+        self.assertEqual(rc, 0)
+        self.assertIn("Kampen baptisms 1829: 5 page(s): 12-14, 18, flyleaf  NOT READ between them: 15-17", out)
+        self.assertIn("Zwolle marriages 1830: 1 page(s): 4\n", out, "one page has no gap")
+        self.assertIn("Open Archives | Kampen: 1 found, 1 refused", out, "a refused search is not counted as found or as none")
+        self.assertIn("A page that nobody logged counts as not read", out)
+        rc, out, _ = self.run_cmd(["log", "grid", "zwolle", "--json"])
+        self.assertEqual([r["register"] for r in __import__("json").loads(out)["registers"]], ["Zwolle marriages 1830"])
+        self.assertEqual(coord.page_ranges([3, 1, 2, 2, 9]), "1-3, 9")
+        for page in ("1", "012", "12", "4000123", "\u00b2", ""):  # a far image number, a number written twice, a sign that is no number
+            self.run_cmd(["log", "read", "Film 7", page, "x"])
+        row = next(r for r in coord.read_grid(coord.read_jsonl(Path(self.tmp.name) / "research-log" / "pages.jsonl"), [], ["film 7"])["registers"])
+        self.assertEqual((row["count"], row["pages"], row["gaps"]), (4, "1, 12, 4000123, \u00b2", "4,000,120 pages"))
+
     def test_turn_refusal_locks_after_two_strikes(self):
         rc, out, _ = self.run_cmd(["turn", "refused", "archive.example.org", "--why", "HTTP 429"])
         self.assertEqual(rc, 0)

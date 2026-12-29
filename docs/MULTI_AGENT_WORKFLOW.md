@@ -133,6 +133,9 @@ python3 tools/coord.py log search "1880 US Census" "Dubuque, IA" "Smyth" \
 # Log every page actually read ("opened is not read")
 python3 tools/coord.py log read "1880 US Census Dubuque ED 171" "12A" "Line 14: John Smith, 42, carpenter, b. NY"
 
+# What was read so far, by register, and the searches by archive and place
+python3 tools/coord.py log grid
+
 # Record a ruled-out namesake permanently so future agents do not re-investigate
 python3 tools/coord.py dead-end "Smith" "John Smith (b. 1835 Ohio, Dubuque Ward 1)" \
   --archive "1880 US Census Dubuque" \
