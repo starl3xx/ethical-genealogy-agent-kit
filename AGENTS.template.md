@@ -50,7 +50,7 @@ Copy this file to `AGENTS.md` in your own genealogy repository (and reference it
 ## 4. Evidence Rigor & Verification Discipline
 
 - **Check prior searches first:** `python3 tools/coord.py log seen "<Place>" [year]`
-- **Opened is not read:** Log every inspected scan or page immediately (`python3 tools/coord.py log read "<register>" <page> "<what it actually says>"`).
+- **Opened is not read:** Log every inspected scan or page immediately (`python3 tools/coord.py log read "<register>" <page> "<what it actually says>"`). `python3 tools/coord.py log grid` shows which pages of each register were read and the gaps between them: a page that nobody logged counts as not read.
 - **"Not found" requires a positive control:** Both `coord.py log search ... --result none --control "<known match>"` and `coord.py dead-end ... --control "<known match>"` reject negative results without a verified control proving the archive and filter work. A CAPTCHA, a login page, a block or a server error is no "not found" and no basis for a dead end: it is `--result refused`.
 - **The page beats the index:** Cap unread search snippets and secondary indexes at `B-` (lead). Always inspect the original scan image before confirming a parent link.
 - **One generation at a time:** Settle one parent-child link from a page that you read before you go further back. A matching name is not an identity: look for agreeing facts such as the parents, the house or village, and the years. Leave an empty field in a register empty.

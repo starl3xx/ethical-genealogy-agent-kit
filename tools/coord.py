@@ -10,7 +10,8 @@ worktrees one shared, conflict-free runtime directory at
   - reserve / release-reservation  Mint collision-free source/scan ID ranges
   - who                            Who may search this archive: a program, or only a person? (archives.py)
   - turn run|refused|status|list|clear  Per-host pacing & shared circuit breaker
-  - log seen|search|read|recent    Deduplicated search/page log (positive control required!)
+  - log seen|search|read|recent|grid  Deduplicated search/page log (positive control required!)
+                                   `log grid` shows which pages of each register were read, and the gaps between them
                                    A search that was stopped is `--result refused --kind ...`, never `none` (refusals.py)
   - dead-end / tactic              Permanent ruled-out namesakes & shared archive tips
   - blind-request / prep / resolve Cross-provider metadata-stripped handwriting review
@@ -568,7 +569,59 @@ def cmd_log(args: argparse.Namespace) -> int:
             print(f"READ   [{r['ts'][:16]}] {r['register']} p.{r['page']}: {r['summary']}")
         return 0
 
+    if args.log_cmd == "grid":
+        needles = [t.lower() for t in args.terms if t.strip()]
+        grid = read_grid(read_jsonl(pages_path), read_jsonl(searches_path), needles)
+        if args.json:
+            print(json.dumps(grid, indent=2, ensure_ascii=False))
+            return 0
+        print(f"Registers with pages that somebody read ({len(grid['registers'])}):")
+        for row in grid["registers"]:
+            gaps = f"  NOT READ between them: {row['gaps']}" if row["gaps"] else ""
+            print(f"  {row['register']}: {row['count']} page(s): {row['pages']}{gaps}")
+        print(f"Searches by archive and place ({len(grid['searches'])}):")
+        for row in grid["searches"]:
+            counts = ", ".join(f"{n} {kind}" for kind, n in row["results"].items())
+            print(f"  {row['archive']} | {row['place']}: {counts} (last {row['last']})")
+        print("A page that nobody logged counts as not read. A gap is a question: a register can skip numbers, and the log knows only what agents wrote down.")
+        return 0
+
     return 2
+
+
+def page_ranges(numbers: list[int]) -> str:
+    """12, 13, 14, 18 as `12-14, 18`."""
+    out: list[list[int]] = []
+    for n in sorted(set(numbers)):
+        if out and out[-1][1] == n - 1:
+            out[-1][1] = n
+        else:
+            out.append([n, n])
+    return ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in out)
+
+
+def read_grid(pages: list[dict[str, Any]], searches: list[dict[str, Any]], needles: list[str]) -> dict[str, Any]:
+    """What was read and searched so far, by register and by archive and place: the base for "what is left to read"."""
+    def wanted(row: dict[str, Any]) -> bool:
+        return all(n in json.dumps(row, ensure_ascii=False).lower() for n in needles)
+
+    by_register: dict[str, list[str]] = {}
+    for row in filter(wanted, pages):
+        by_register.setdefault(" ".join(str(row.get("register", "")).split()), []).append(str(row.get("page", "")).strip())
+    registers = []
+    for register, read in sorted(by_register.items(), key=lambda item: item[0].casefold()):
+        numbers = {int(p) for p in read if re.fullmatch(r"[0-9]{1,9}", p)}  # a page number, not a sign that only looks like one
+        other = sorted({p for p in read if p and not re.fullmatch(r"[0-9]{1,9}", p)})
+        missing = max(numbers) - min(numbers) + 1 - len(numbers) if numbers else 0  # count first: page 1 and image 4000123 are no list to build
+        gaps = page_ranges(sorted(set(range(min(numbers), max(numbers) + 1)) - numbers)) if 0 < missing <= 500 else f"{missing:,} pages" if missing else ""
+        registers.append({"register": register, "count": len(numbers) + len(other), "pages": ", ".join(filter(None, [page_ranges(sorted(numbers)), *other])), "gaps": gaps})
+    by_place: dict[tuple[str, str], dict[str, Any]] = {}
+    for row in filter(wanted, searches):
+        key = (" ".join(str(row.get("archive", "")).split()), " ".join(str(row.get("place", "")).split()))
+        found = by_place.setdefault(key, {"archive": key[0], "place": key[1], "results": {}, "last": ""})
+        found["results"][str(row.get("result", ""))] = found["results"].get(str(row.get("result", "")), 0) + 1
+        found["last"] = max(found["last"], str(row.get("ts", ""))[:10])
+    return {"registers": registers, "searches": sorted(by_place.values(), key=lambda r: (r["archive"].casefold(), r["place"].casefold()))}
 
 
 # ---------------------------------------------------------------------------
@@ -1159,6 +1212,9 @@ def build_parser() -> argparse.ArgumentParser:
     ln.add_argument("terms", nargs="+")
     lrec = lsub.add_parser("recent")
     lrec.add_argument("--limit", type=int, default=15)
+    lgrid = lsub.add_parser("grid", help="which pages of each register were read, the gaps between them, and the searches by archive and place")
+    lgrid.add_argument("terms", nargs="*", help="only what holds these words, such as a parish or a year")
+    lgrid.add_argument("--json", action="store_true")
 
     # dead-end & tactic
     de = sub.add_parser("dead-end", help="Log a permanently ruled-out namesake (requires --control; a refused search is no basis for it)")
