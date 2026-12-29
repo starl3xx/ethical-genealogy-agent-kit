@@ -1,6 +1,6 @@
 {
   "name": "ethical-genealogy-agent-kit",
-  "version": "1.0.39",
+  "version": "1.0.40",
   "description": "Coordinate multi-agent family-history research with ethical archive access, handwriting review, and living-person privacy guards.",
   "contextFileName": "GEMINI.md"
 }
