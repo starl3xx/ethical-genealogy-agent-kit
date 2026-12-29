@@ -1,10 +1,6 @@
 ---
 name: archival-document-restore
-description: >-
-  Non-destructive, 100%-local restoration, optical cleanup, upscaling, and
-  searchable PDF OCR workflow for historical genealogy scans, photographs,
-  handwritten manuscripts, and microfilm newspaper clippings. Enforces zero
-  generative AI on handwriting, dates, or printed text.
+description: Clean up, upscale and OCR historical scans, photos and newspapers locally. Never use generative AI on handwriting, dates or print.
 ---
 
 # Archival Document Restore Skill
@@ -39,15 +35,17 @@ See [`references/presets.md`](references/presets.md) for pipeline parameters and
 
 Requires `ocrmypdf` and `tesseract` installed locally (e.g., `brew install ocrmypdf tesseract` or `apt install ocrmypdf tesseract-ocr`):
 
+`SKILL_FOLDER` is the folder that holds this `SKILL.md`.
+
 ```bash
 # Preview which PDFs would be processed
-python3 skills/archival-document-restore/scripts/ocr_pdfs.py --dry-run media/Newspapers/
+python3 SKILL_FOLDER/scripts/ocr_pdfs.py --dry-run media/Newspapers/
 
 # Add invisible searchable text layer (automatically skips PDFs that already have text)
-python3 skills/archival-document-restore/scripts/ocr_pdfs.py media/Newspapers/1895-06-12-p1.pdf
+python3 SKILL_FOLDER/scripts/ocr_pdfs.py media/Newspapers/1895-06-12-p1.pdf
 
 # Deskew pages safely (copies untouched originals into ./originals/ before deskewing)
-python3 skills/archival-document-restore/scripts/ocr_pdfs.py --deskew --backup-dir ./originals media/Newspapers/
+python3 SKILL_FOLDER/scripts/ocr_pdfs.py --deskew --backup-dir ./originals media/Newspapers/
 ```
 
 ---

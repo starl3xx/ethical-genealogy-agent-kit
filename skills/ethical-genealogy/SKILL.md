@@ -1,6 +1,6 @@
 ---
 name: ethical-genealogy
-description: Run ethical family-history research with Grok Bot or Grok Build. Use when the user asks about genealogy, family history, archive records, census or parish scans, handwriting, or coordinating multiple research agents.
+description: Run ethical family-history research. Use for genealogy, archive records, census or parish scans, handwriting, or several research agents.
 ---
 
 # Ethical Genealogy
@@ -9,13 +9,19 @@ Use this skill for family-history research, archive lookups, transcription, and 
 
 ## Find the kit tools
 
-1. If the current repository already has `tools/coord.py`, use those files.
-2. Otherwise use the copies bundled with this plugin. In Grok Build they live under the plugin install path.
-3. Read the matching skill or playbook before a specialized task:
-   - Coordinator loop: `skills/multi-agent-genealogy-coordinator/SKILL.md`
-   - Library of Congress: `skills/library-of-congress-ethical-access/SKILL.md`
-   - Scan cleanup: `skills/archival-document-restore/SKILL.md`
-   - Family story, PDF, or EPUB: `docs/NARRATIVE_HISTORY.md`
+The commands below say `python3 tools/NAME.py`. Find the tools in this order:
+
+1. If `genealogy-kit` is on the PATH, run `genealogy-kit NAME ...`. Use `tree` for tree_file, `apis` for archive_apis, `loc` for loc_bridge and `skills` for bootstrap_skills. It works in the remembered folder of the family research, or in the one after `--project FOLDER`.
+2. If the current repository has `tools/coord.py`, use those files.
+3. Otherwise use the kit that holds this skill: `tools/` is two folders above this skill's folder. In Claude Code that is `${CLAUDE_PLUGIN_ROOT}/tools/`. Run the tools from the folder of the family research. `python3 PATH/tools/kit.py connect` installs `genealogy-kit`.
+4. If you cannot reach the tools, for example in a chat app, use the `genealogy-search-links` skill.
+
+Read the matching skill or playbook before a specialized task:
+   - Coordinator loop: the `multi-agent-genealogy-coordinator` skill
+   - Library of Congress: the `library-of-congress-ethical-access` skill
+   - Scan cleanup: the `archival-document-restore` skill
+   - Family tree file: the `family-tree-file` skill
+   - Family story, PDF, or EPUB: [NARRATIVE_HISTORY.md](https://github.com/starl3xx/ethical-genealogy-agent-kit/blob/main/docs/NARRATIVE_HISTORY.md)
    - GPS grading, namesakes, blank fields, Latin names, Galicia routing: install `genealogy-research` with `python3 tools/bootstrap_skills.py sync --preset starter`, then read that skill. House rules in this kit override any FamilySearch MCP instructions in upstream skills.
 
 ## Required habits
@@ -29,9 +35,19 @@ Use this skill for family-history research, archive lookups, transcription, and 
 - If the kit is new here, a key is missing, or the person says “Set up the Ethical Genealogy Agent Kit and open the setup page”, run `python3 tools/setup.py open --background`. The person chooses the places, adds the skills and enters the keys on that page. Never ask for a key in the chat. `python3 tools/setup.py status` shows what works.
 - Log searches and every page actually read.
 - Settle one parent-child link at a time. A matching name is not an identity.
-- Write a family story only after the line is tested. Follow `docs/NARRATIVE_HISTORY.md`.
+- Write a family story only after the line is tested. Follow the narrative guide linked above.
 - Mark uncertain handwriting instead of guessing, and put it on the human desk with `python3 tools/coord.py uncertain add`.
 - Keep living people and secrets out of Git.
+
+## On a cloud computer
+
+Claude Duet, OpenAI dots, Skydive, Muse and other agents on a cloud computer follow these rules too:
+
+- An archive for people only stays closed in every browser: your cloud browser, the person's browser, and a browser on a connected computer. If a site blocks you, never switch browsers.
+- Keep living relatives out of your memory. Never open a `.ged` file yourself.
+- Put each search on the desk, then send the person the text of `genealogy-kit chat`, or the file of `genealogy-kit desk export`. Never host the desk at a public address.
+- Keep the research in a private place that lasts. `genealogy-kit project FOLDER --keep-log` keeps the log and the desk inside that folder.
+- Keys go into the platform's own store for secrets. If the platform adds a key to each request, set `ARCHIVE_KEYS_BY_PROXY` to the names of those keys.
 
 ## Install the tools into a family repository
 

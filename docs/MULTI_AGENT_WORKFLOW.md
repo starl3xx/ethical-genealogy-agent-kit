@@ -85,9 +85,10 @@ python3 tools/coord.py who www.example.org --says person --why "The terms prohib
 - If two entries disagree, the stricter one wins. Your own entry can close an archive, and it can never open one that the kit has closed. Only a person with permission from the archive runs `turn clear HOST --force`.
 - 114 entries come from [flip-genealogy](https://github.com/lavallee/flip-genealogy) (MIT), which read them on 26 December 2026. They keep its words, so “our script” is theirs. Rules change: if an entry is wrong, open an issue.
 
-**The guard (optional, Claude Code).** `turn run` stops only the commands that go through it. The guard also looks at the agent's own web fetch, its browser tools, and commands such as `curl`. It stops a request to an archive that is for people only, or to one that refused you not long ago, and it tells the agent how to put the search on the desk.
+**The guard (optional: Claude Code, Codex, Hermes and Gemini CLI).** `turn run` stops only the commands that go through it. The guard also looks at the agent's own web fetch, its browser tools, and commands such as `curl`. It stops a request to an archive that is for people only, or to one that refused you not long ago, and it tells the agent how to put the search on the desk.
 ```bash
-python3 tools/setup.py guard on       # or the button on the setup page; `guard off` removes it
+python3 tools/setup.py guard on       # Claude Code (or the button on the setup page); `guard off` removes it
+python3 tools/setup.py guard on --for codex     # or hermes, or gemini
 ```
 - The plugin for Claude Code brings the guard itself. It works only in a folder where the kit is in use, and `guard off` switches it off there.
 - It reads two small files, sends nothing anywhere, and writes nothing.

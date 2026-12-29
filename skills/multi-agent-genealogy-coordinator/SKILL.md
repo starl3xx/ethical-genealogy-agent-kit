@@ -1,19 +1,13 @@
 ---
 name: multi-agent-genealogy-coordinator
-description: >-
-  Coordinate multiple AI agents (Claude, Codex, Gemini, Grok Bot, Grok Build) researching a family
-  history repository in parallel Git worktrees with zero file collisions,
-  collision-free source/scan ID reservations, per-site rate-limit turn-taking,
-  positive-control negative searches, cross-provider blind handwriting
-  verification, a human desk for searches and handwriting that only a person may do,
-  and pre-merge privacy/integrity checks via tools/coord.py.
+description: Coordinate genealogy agents in one repository, with claims, archive turns, search logs, blind reviews, the human desk and privacy checks.
 ---
 
 # Multi-Agent Genealogy Coordinator Skill
 
 Use this skill whenever one or more AI agents research, transcribe, or edit a shared genealogy repository. All state lives in `<git-common-dir>/genealogy-coord/` so linked Git worktrees share live locks and search logs in real time with **zero Git merge conflicts**.
 
-If this skill is loaded from the Claude Code or Grok plugin and the current repository has no `tools/coord.py`, run the coordinator from the plugin install path, or install the kit into the repository first.
+If `genealogy-kit` is on the PATH, run `genealogy-kit coord ...` and `genealogy-kit desk ...` in place of `python3 tools/coord.py ...` and `python3 tools/desk.py ...`. Otherwise, if the current repository has no `tools/coord.py`, run the coordinator from the kit two folders above this skill's folder, or install the kit into the repository first.
 
 ## Core Operating Loop
 
@@ -79,4 +73,4 @@ If this skill is loaded from the Claude Code or Grok plugin and the current repo
 
 ## Full Workflow Reference
 
-See [`../../docs/MULTI_AGENT_WORKFLOW.md`](../../docs/MULTI_AGENT_WORKFLOW.md) and [`../../docs/ETHICAL_ARCHIVE_PLAYBOOK.md`](../../docs/ETHICAL_ARCHIVE_PLAYBOOK.md).
+See [MULTI_AGENT_WORKFLOW.md](https://github.com/starl3xx/ethical-genealogy-agent-kit/blob/main/docs/MULTI_AGENT_WORKFLOW.md) and [ETHICAL_ARCHIVE_PLAYBOOK.md](https://github.com/starl3xx/ethical-genealogy-agent-kit/blob/main/docs/ETHICAL_ARCHIVE_PLAYBOOK.md).

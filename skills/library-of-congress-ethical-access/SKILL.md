@@ -1,6 +1,6 @@
 ---
 name: library-of-congress-ethical-access
-description: Ethical, zero-dependency workflow and Python CLI for autonomous AI agent access to Library of Congress archives (Sanborn Maps AWS S3, LC Labs Open Data Packages, SRU MARC21 Catalog, Linked Data, IIIF Images, DPLA, Internet Archive LoC mirror, Harvard AmericanStories Chronicling America OCR, and official User-Agent allowlisted www.loc.gov JSON API access) without ever bypassing Cloudflare, CAPTCHAs, or rate limits.
+description: Search and download Library of Congress maps, books, directories and newspapers ethically, without bypassing blocks or rate limits.
 ---
 
 # Library of Congress Ethical Access Skill
@@ -36,7 +36,7 @@ Use this skill whenever an AI agent needs to search, verify, or download materia
 
 ## Quick Start Commands
 
-All commands run with standard Python 3.10+ (`python3 scripts/loc_archive_cli.py ...`) — no `pip install` needed.
+All commands run with standard Python 3.10+ (`python3 scripts/loc_archive_cli.py ...`) — no `pip install` needed. `scripts/` is beside this `SKILL.md`. If `genealogy-kit` is on the PATH, `genealogy-kit loc ...` runs the same commands with the shared archive locks.
 
 ### 1. Check configuration, cache, and live open endpoints
 ```bash

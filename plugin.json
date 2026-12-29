@@ -18,5 +18,33 @@
     "handwriting",
     "privacy",
     "grok-bot"
-  ]
+  ],
+  "extensions": {
+    "com.openai": {
+      "hooks": "./.claude-plugin/hooks.json",
+      "onboardingSkill": "./skills/ethical-genealogy/SKILL.md",
+      "interface": {
+        "displayName": "Ethical Genealogy Kit",
+        "shortDescription": "Careful family-history search",
+        "longDescription": "Research family history with AI agents that respect archive rules and the privacy of living relatives. The kit makes ready-made search links for more than 60 archives, says which archives only a person may search, and keeps a shared research log and a desk for the work that only a person can do. It needs Python 3.10 or newer.",
+        "developerName": "starl3xx",
+        "category": "Education & Research",
+        "capabilities": [
+          "Build archive search links",
+          "Check archive access rules",
+          "Coordinate research agents"
+        ],
+        "websiteURL": "https://starl3xx.fun/genealogy",
+        "supportURL": "https://github.com/starl3xx/ethical-genealogy-agent-kit/issues",
+        "defaultPrompt": [
+          "Make a FamilySearch link for my ancestor.",
+          "May a program search this archive?",
+          "Open my human desk."
+        ],
+        "brandColor": "#14342d",
+        "composerIcon": "./assets/logo.svg",
+        "logo": "./assets/logo.svg"
+      }
+    }
+  }
 }

@@ -7,9 +7,9 @@ or to one that refused us not long ago, the hook refuses it and says how to put 
 
   python3 tools/setup.py guard on       switch it on for this folder (the setup page has a button)
   python3 tools/setup.py guard off      switch it off
-  Codex:      the same hook as for Claude Code, in .codex/hooks.json
-  Hermes:     a pre_tool_call entry under hooks: in ~/.hermes/config.yaml
-  Gemini CLI: a BeforeTool entry under hooks in .gemini/settings.json
+  python3 tools/setup.py guard on --for codex      the same hook, in .codex/hooks.json
+  python3 tools/setup.py guard on --for hermes     shows the pre_tool_call entry for ~/.hermes/config.yaml
+  python3 tools/setup.py guard on --for gemini     shows the BeforeTool entry for .gemini/settings.json
 
 The agent's program sends each tool call as JSON on stdin. No answer means yes. An event that the guard does not know
 is judged all the same, and a no then comes as exit code 2 with the reason on stderr. The guard reads two small files of the
@@ -41,7 +41,8 @@ SHELLS = {"sh", "bash", "zsh", "eval"}
 BEFORE = {"sudo", "time", "nohup", "env", "xargs", "command", "exec", "nice", "timeout", "gtimeout", "do", "then", "else", "if", "while", "until", "!", "{", "("}  # words before the command itself
 CODE = re.compile(r"\burllib|\brequests\.|\bhttpx\b|\baiohttp\b|\bfetch\(|\baxios\b|\bplaywright\b|\bpuppeteer\b|\bselenium\b|\bwebdriver\b|http\.client|"
                   r"Net::HTTP|\bLWP\b|cloudscraper|curl_cffi|\bmechanize\b|URI\.open|URLSession", re.I)
-KIT_TOOLS = {"coord.py", "desk.py", "setup.py", "loc_bridge.py", "loc_archive_cli.py", "archive_apis.py", "handwriting_queue.py", "guard.py"}  # they keep the rules themselves
+KIT_TOOLS = {"coord.py", "desk.py", "setup.py", "loc_bridge.py", "loc_archive_cli.py", "archive_apis.py", "handwriting_queue.py", "guard.py",
+             "kit.py", "genealogy-kit", "search_links.py"}  # they keep the rules themselves
 HEREDOC = re.compile(r"^(.*?)<<-?[ \t]*(['\"]?)(\w+)\2([^\n]*)\n(.*?)^[ \t]*\3[ \t]*$", re.S | re.M)
 WEB_TOOL = re.compile(r"brows|navigat|goto|fetch|scrap|crawl|preview|playwright|puppeteer|chrome|safari|firefox|selenium|web|http|page|tab|open|read|extract|visit", re.I)
 
