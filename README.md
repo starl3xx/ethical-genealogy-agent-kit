@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/starl3xx/ethical-genealogy-agent-kit/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/starl3xx/ethical-genealogy-agent-kit?style=social"></a>
+  <a href="#star-history"><img alt="GitHub stars" src="https://img.shields.io/github/stars/starl3xx/ethical-genealogy-agent-kit?style=social"></a>
   <a href="https://github.com/starl3xx/ethical-genealogy-agent-kit/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/starl3xx/ethical-genealogy-agent-kit/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/github/license/starl3xx/ethical-genealogy-agent-kit?color=blue"></a>
   <a href="https://github.com/starl3xx/ethical-genealogy-agent-kit/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/starl3xx/ethical-genealogy-agent-kit?color=informational"></a>
@@ -558,9 +558,7 @@ See [`CITATIONS.md`](CITATIONS.md) for full academic, community, open-source, an
 
 If this kit saves you from one guessed ancestor, a star helps other researchers find it.
 
-<a href="https://star-history.com/#starl3xx/ethical-genealogy-agent-kit&amp;Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=starl3xx/ethical-genealogy-agent-kit&amp;type=Date&amp;theme=dark">
-    <img alt="Star history chart for starl3xx/ethical-genealogy-agent-kit" src="https://api.star-history.com/svg?repos=starl3xx/ethical-genealogy-agent-kit&amp;type=Date" width="100%">
-  </picture>
-</a>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/starl3xx/ethical-genealogy-agent-kit/stars/stars-dark.svg">
+  <img alt="Star history chart for starl3xx/ethical-genealogy-agent-kit" src="https://raw.githubusercontent.com/starl3xx/ethical-genealogy-agent-kit/stars/stars-light.svg" width="100%">
+</picture>

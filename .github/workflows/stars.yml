@@ -1,0 +1,52 @@
+name: Star history
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  push:
+    branches: [main]
+    paths: [docs/assets/star_history.py, .github/workflows/stars.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: star-history
+
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Draw the chart and keep it on the branch stars
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/stars"
+          BEFORE="$RUNNER_TEMP/points.json"
+          PARENT=""
+          AGE=0
+          if [ -n "$(git ls-remote origin refs/heads/stars | awk '$2 == "refs/heads/stars"')" ]; then
+            git fetch -q --depth 1 origin refs/heads/stars
+            PARENT="-p $(git rev-parse FETCH_HEAD)"
+            AGE=$(( $(date +%s) - $(git show -s --format=%ct FETCH_HEAD) ))
+            git show FETCH_HEAD:points.json > "$BEFORE" || rm -f "$BEFORE"
+          fi
+          python3 docs/assets/star_history.py "$OUT" "$BEFORE"
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$AGE" -lt 82800 ] && cmp -s "$BEFORE" "$OUT/points.json"; then
+            echo "No new stars, and the chart is not a day old."
+            exit 0
+          fi
+          export GIT_INDEX_FILE="$RUNNER_TEMP/index"
+          git --work-tree="$OUT" add -A
+          TREE="$(git write-tree)"
+          unset GIT_INDEX_FILE
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          COMMIT="$(git commit-tree "$TREE" $PARENT -m "Star history")"
+          git push -q origin "${COMMIT}:refs/heads/stars"
