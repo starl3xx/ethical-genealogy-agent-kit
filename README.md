@@ -566,3 +566,7 @@ If this kit saves you from one guessed ancestor, a star helps other researchers 
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/starl3xx/ethical-genealogy-agent-kit/stars/stars-dark.svg">
   <img alt="Star history chart for starl3xx/ethical-genealogy-agent-kit" src="https://raw.githubusercontent.com/starl3xx/ethical-genealogy-agent-kit/stars/stars-light.svg" width="100%">
 </picture>
+
+---
+
+made with 🌠 by [@starl3xx](https://x.com/starl3xx)
