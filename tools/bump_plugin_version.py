@@ -15,6 +15,7 @@ MANIFESTS = [
     ROOT / ".cursor-plugin" / "marketplace.json",
     ROOT / ".claude-plugin" / "plugin.json",
     ROOT / ".claude-plugin" / "marketplace.json",
+    ROOT / "gemini-extension.json",
 ]
 
 
@@ -41,7 +42,7 @@ def bump_patch(version: str) -> str:
 def write_version(version: str) -> None:
     for path in MANIFESTS:
         data = load(path)
-        if path.name == "plugin.json":
+        if path.name in ("plugin.json", "gemini-extension.json"):
             data["version"] = version
         else:
             for entry in (data.setdefault("metadata", {}), *data.get("plugins", [])[:1]):

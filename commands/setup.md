@@ -7,7 +7,7 @@ description: Set up the kit for this family. Choose places, add the skills for t
 
 The person may say “Set up the Ethical Genealogy Agent Kit and open the setup page.” or “Open my setup page.”
 
-1. Prefer `tools/setup.py` in the current repository when it exists. Otherwise run the copy bundled with this plugin, from inside the family repository. In Claude Code that is `${CLAUDE_PLUGIN_ROOT}/tools/setup.py`.
+1. If `genealogy-kit` is on the PATH, use `genealogy-kit setup` in place of `python3 tools/setup.py`. Otherwise prefer `tools/setup.py` in the current repository when it exists. Otherwise run the copy bundled with this plugin, from inside the family repository. In Claude Code that is `${CLAUDE_PLUGIN_ROOT}/tools/setup.py`.
 2. Run `python3 tools/setup.py status`. It says what works and what is missing.
 3. Run `python3 tools/setup.py open --background`. It opens the setup page in the person's browser. The address that it prints has a code that works for 15 minutes, and only on this computer. It is made for the chat and is no secret, so give it to the person in full, as a link that they can click, even if the browser opened by itself. If the command says that the browser may not have opened, that link is the only way. The person can do everything there.
 4. If the person wants you to do it, ask one question: where did the family live, and which subjects matter most? Then run `python3 tools/setup.py areas` to see the names, and `python3 tools/setup.py choose us nl news` with the ones that fit. Several are fine, but choose only what they work on now.
