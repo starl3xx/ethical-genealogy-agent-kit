@@ -15,6 +15,7 @@ A skill is code and instructions that an agent will follow, so `sync` is strict:
   - Each repository is pinned to the commit in UPSTREAM_SOURCES. `--latest` opts out.
   - Every downloaded file must match its Git hash in that commit.
   - A path that leaves the skill folder, or a link, is refused.
+  - Only text and pictures go in. A package (.zip, .skill) is left out, and a program file is refused.
   - Each skill is built in a new folder and swapped in whole. One refused file leaves
     the old skill as it was. An old copy with files that the commit does not have is
     moved to `.agents/skills-set-aside/`.
@@ -23,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import os
 import re
@@ -32,6 +34,7 @@ import sys
 import tempfile
 import urllib.error
 import urllib.request
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -94,6 +97,26 @@ SKILL_NOTES: dict[str, str] = {
         "hungarian-romanian-moldovan-and-carpathian-genealogy": "matricula-danube",
     }.items()
 }
+# These guides let an agent work on FamilySearch through an MCP server or the person's signed-in browser.
+SKILL_NOTES.update({
+    name: (
+        f"Its {where} lets an agent use FamilySearch through {way}. Do not do that: FamilySearch is for a person only. "
+        "Put the search on the human desk (python3 tools/desk.py ask --site familysearch)."
+    )
+    for name, where, way in (
+        ("genealogy-research", "`references/familysearch-and-mcp.md`", "a connected MCP server"),
+        ("paper-trail", "`references/familysearch.md`", "the person's signed-in browser"),
+        ("archive-checklists", "`prompts/01-tree-expansion.md` and `prompts/14-military-records-sweep.md`", "a logged-in browser session"),
+        ("interactive-family-tree-builder", "SKILL.md", "the person's signed-in browser"),
+        ("genealogy-gps-research", "SKILL.md", "the person's signed-in browser"),
+        ("land-probate-and-fan-club-archaeology", "SKILL.md", "a signed-in browser"),
+        ("colonial-american-and-us-state-records", "SKILL.md", "a signed-in browser"),
+    )
+})
+
+# A package of files in one file. Nobody can read it in a review, so the kit leaves it out.
+PACKED = (".skill", ".zip", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".7z", ".rar", ".whl", ".egg", ".jar", ".dmg", ".pkg", ".mcpb", ".dxt")
+PICTURES = {".png": b"\x89PNG\r\n\x1a\n", ".jpg": b"\xff\xd8\xff", ".jpeg": b"\xff\xd8\xff", ".gif": b"GIF8", ".webp": b"RIFF"}  # name and first bytes
 
 # An outside project that is a folder of guides and has no SKILL.md. An agent loads only a folder with that file,
 # so the kit writes one. If the project gets its own SKILL.md, that one is used.
@@ -233,6 +256,24 @@ def check_path(rel: str) -> str:
     return rel
 
 
+def is_packed(path: str) -> bool:
+    return path.lower().endswith(PACKED)
+
+
+def can_be_read(path: str, data: bytes) -> bool:
+    """True for text and for pictures: a person can look at both. Programs and packages are neither.
+    A zip file can hide behind a picture, because its directory is at the end."""
+    if zipfile.is_zipfile(io.BytesIO(data)):
+        return False
+    start = PICTURES.get(Path(path).suffix.lower())
+    if start:
+        return data.startswith(start)
+    try:
+        return "\0" not in data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+
+
 def installed_files(skill_dir: Path) -> dict[str, bytes | None]:
     """Files in an installed skill (None for a link). Python caches and .DS_Store do not count."""
     found: dict[str, bytes | None] = {}
@@ -266,8 +307,8 @@ def sync_files_into_skill(
         raise Refused(f"{skill_name} is installed as a link. Remove the link first")
     prefix = (src_prefix.rstrip("/") + "/") if src_prefix else ""
 
-    def installs(path: str) -> bool:  # skip nested git/ci metadata for root-layout repos
-        return path.startswith(prefix) and not path[len(prefix):].startswith(".git")
+    def installs(path: str) -> bool:  # skip nested git/ci metadata for root-layout repos, and packages
+        return path.startswith(prefix) and not path[len(prefix):].startswith(".git") and not is_packed(path)
 
     for link in filter(installs, links):
         raise Refused(f"{link!r} is a link, not a file")
@@ -298,6 +339,8 @@ def sync_files_into_skill(
                 source, sha = wanted[rel]
                 if git_blob_sha(data) != sha:
                     raise Refused(f"{source} does not match its Git hash in {repo}@{ref[:8]}")
+                if not can_be_read(rel, data):
+                    raise Refused(f"{source} is neither text nor a picture, so nobody can read it in a review")
                 if rel.endswith(".py"):
                     try:
                         compile(data, rel, "exec", dont_inherit=True)
@@ -432,6 +475,8 @@ def cmd_sync(args: argparse.Namespace) -> int:
                 continue
             verb = "UPDATE" if changed else "OK    "
             print(f"  [{verb}] {src_key}/{name} ({len(files)} file(s))")
+            for path in sorted(p for p in blobs if is_packed(p) and p.startswith(prefix + "/" if prefix else "")):
+                print(f"           LEFT OUT: {path}. It is a package, and nobody can read it in a review.")
             if name in SKILL_NOTES:
                 print(f"           NOTE: {SKILL_NOTES[name]}")
             if args.dry_run:

@@ -112,7 +112,7 @@ Every AI agent researching family history faces the same failure modes: overconf
   - **ProQuest historical newspapers:** Each hit is one full page. Embed dates directly in the query (`PUBID(...) AND (term1 NEAR/3 term2) AND PD(YYYYMMDD-YYYYMMDD)`). If small-print death notices miss on surname OCR, search the daily vital column heading (e.g., `"Deaths"` / `"The Day's Record"`) for 1–2 days after the event.
   - **Newspapers.com date narrowing:** Without a subscription, hit counts still appear in public search summaries — halve date ranges to pinpoint an exact issue date before opening or ordering a clip.
 - **Find a Grave & Public Vital Cutoffs** *(steveruizok)*:
-  - Plain `location=` text is often ignored; filter by `locationId=` or cemetery search. Valid `--fuzz` values are `1, 3, 5, 10, 25`. Always check uploaded **"Other"** photos for attached death certificates or obituaries (still distinguish primary scans from typed handouts).
+  - A person opens this site, because it checks if a visitor is human. `python3 tools/desk.py ask --site findagrave` makes the link: plain `location=` text is often ignored, so it uses the number of the place (`--location-id`) or of the cemetery (`--cemetery-id`), and a year can have `1, 3, 5, 10` or `25` years around it. Always check uploaded **"Other"** photos for attached death certificates or obituaries (still distinguish primary scans from typed handouts).
   - Public **SSA NUMIDENT (`1936–2007`)** stops at 2007 deaths; the **VA Nationwide Gravesite Locator** covers private-cemetery markers mostly from **1997 onward**.
 
 ### Netherlands & Benelux
