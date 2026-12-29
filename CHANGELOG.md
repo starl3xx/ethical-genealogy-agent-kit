@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.35 — 2026-12-29
+
+- A search that was stopped now has its own name. A CAPTCHA, a login page, “too many requests”, a block page, a server error and a paywall are six kinds of refusal (`tools/refusals.py`). Log such a search with `coord.py log search ... --result refused --kind captcha`. It needs no control, and it can never be a “not found”.
+- If an agent gives the status or the saved page of an answer (`--status`, `--body-file`), the log refuses `none` for an answer that looks like a refusal. `log seen` shows a refused search as REFUSED, and `dead-end` does not accept one as its basis. `turn refused` takes the same `--kind`.
+- `archive_apis.py` now counts its own requests for each key and calendar month. The key of the U.S. National Archives allows 10,000 a month, and a key that goes over is blocked until the 1st. The tool warns from 80 % and stops before the limit. `doctor` shows used and limit. `NARA_MONTHLY_LIMIT` and `NYPL_MONTHLY_LIMIT` in `.env` change the limits.
+- New: a check of text from outside (`tools/text_check.py`, also `coord.py text`). A web page that you paste into the human desk, or an email from an archive, can hold a line that somebody wrote for an AI agent, also one that you cannot see. The check reads the text in six forms, such as without hidden signs and decoded from base64, in English, Dutch and German.
+- The human desk checks every text that you paste. Your text stays as it is. `desk.py inbox` puts one line of warning above such an item, so that your agent tells you and does not obey it.
 ## 1.0.34 — 2026-12-29
 
 - New: one rule for who counts as living, and a check that you can test (`tools/living.py`, also `coord.py living`). A person counts as living unless a record proves the death, or the birth was more than 110 years ago. An unknown birth year means living. `living.py rule --born 1931` gives the answer for one person, and why.

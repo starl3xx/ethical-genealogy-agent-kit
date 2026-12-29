@@ -49,6 +49,7 @@ Several practical multi-agent engineering patterns documented in [`docs/ETHICAL_
 - **SkillSpector, SkillGuardrail and cc-audit:** the idea of a check of a skill's text before an agent obeys it. The rules in [`tools/skill_check.py`](tools/skill_check.py) are written from scratch for this field.
 - **strom-research:** the idea of a hook that checks an agent's web requests. The guard is written from scratch.
 - **[found](https://github.com/0xBreadguy/found) (MIT):** a rule for living people that a test can prove: 110 years, an unknown birth year means living, and a made-up person as a control for the scan. **[family-migration-story](https://github.com/f/family-migration-story):** no name of a person in a request that leaves the computer. [`tools/living.py`](tools/living.py) is written from scratch.
+- **[prompt-injection-scanner](https://github.com/GodModeAI2025/prompt-injection-scanner) and [Open-Genealogy](https://github.com/DigitalArchivst/Open-Genealogy):** the idea to read one text in several forms, and a record that holds an order to the agent as a test case. **[nara-catalog-mcp](https://github.com/ianderso/nara-catalog-mcp):** a monthly count for a key. **Poshuk and [open-archive-mcp](https://github.com/Outsourced-Logic-2/open-archive-mcp):** a refusal has a name and is never “nothing found”. [`tools/text_check.py`](tools/text_check.py) and [`tools/refusals.py`](tools/refusals.py) are written from scratch.
 
 ---
 

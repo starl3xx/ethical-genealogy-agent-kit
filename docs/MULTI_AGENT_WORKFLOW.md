@@ -69,7 +69,7 @@ python3 tools/coord.py turn run archive.org --gap 5 -- curl -sSL "https://archiv
 - Two agents targeting the *same* host serialize cleanly with a file lock and minimum delay (`--gap`).
 - If any host serves a CAPTCHA, Cloudflare challenge, or `HTTP 429`, trip the shared breaker immediately:
   ```bash
-  python3 tools/coord.py turn refused example.org --why "Cloudflare challenge on search endpoint"
+  python3 tools/coord.py turn refused example.org --kind captcha --why "Cloudflare challenge on search endpoint"
   ```
   After 2 refusals, the host automatically locks across all worktrees so no sibling agent wastes retries.
 
