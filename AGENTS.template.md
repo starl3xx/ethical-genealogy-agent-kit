@@ -65,3 +65,11 @@ python3 tools/setup.py skills
 ```
 
 If a tool needs an archive key that is missing, never ask for the key in the chat and never read `.env`. Open the setup page for the person (`python3 tools/setup.py open --background --step keys`). `python3 tools/setup.py status` shows which keys work.
+
+## 6. Updating the Kit Safely
+
+A new commit in the kit runs with everything in your shell, including tokens that have nothing to do with genealogy. Treat an update as code that you have to read first.
+
+- **Fetch, read, then update.** Do not run `git pull` before you use a tool. Run `git fetch` and read `git diff HEAD..@{u}`. Look for new URLs or hosts, network calls, reads of environment variables or `.env`, `subprocess`, `eval` or `exec`, and new dependencies. Run `git merge --ff-only` only if nothing there is a surprise. If something is, stop and ask the person.
+- **Run the tools with an empty environment.** Start each tool with only the one key it needs, for example `env -i PATH=/usr/bin:/bin HOME="$HOME" LOC_USER_AGENT="$LOC_USER_AGENT" python3 tools/archive_apis.py ...`. A bad commit then cannot read your other tokens.
+- **Stay on the commit that you read.** Write down its hash (`git rev-parse HEAD`) in your notes for the day, so you can go back to it with `git checkout <hash>`.

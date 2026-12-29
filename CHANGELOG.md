@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Agent rules: a new section, *Updating the Kit Safely*. Read an update before you take it, run the tools with only the key they need, and write down the commit that you read.
+
 ## 1.0.24 — 2026-12-28
 
 - Seven outside skills have a guide that lets an agent use FamilySearch, through an MCP server or the person's signed-in browser. The kit does not permit that. The installer and the setup page now say so for each of them, and the agent rules say that the kit's rule wins over an installed skill.
