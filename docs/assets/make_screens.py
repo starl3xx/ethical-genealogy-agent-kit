@@ -5,12 +5,14 @@ Usage:
   python3 docs/assets/make_screens.py review-sheet SCAN.jpg [--out DIR] [--png]
   python3 docs/assets/make_screens.py ui                    [--out DIR] [--png]
   python3 docs/assets/make_screens.py desk                  [--out DIR] [--png]
+  python3 docs/assets/make_screens.py tree-copy             [--out DIR] [--png]
 
 `guardrails` runs tools/coord.py in a throwaway Git repository and draws what it
 printed. `review-sheet` does the same with tools/handwriting_queue.py. `ui` draws
 four pictures with the modules and the public examples of ui/. `desk` draws the
 desk and the setup page with the made-up work of the demo, and the desk in each of
-its color themes. Nothing on the pictures is typed by hand, so run this again after
+its color themes. `tree-copy` lets tools/tree_file.py copy a made-up tree and draws both
+files (it gets the pinned program for tree files from GitHub first). Nothing on the pictures is typed by hand, so run this again after
 a change to one of them.
 `--png` also writes PNG files, for places that do not take WebP.
 
@@ -77,6 +79,63 @@ h2 {{ margin:18px 0 6px; font:500 19px/1.3 "Iowan Old Style", Georgia, serif; }}
 p {{ margin:0; padding-left:1.4em; text-indent:-1.4em; overflow-wrap:anywhere; }}
 .cmd {{ color:var(--muted); }} .bad {{ color:var(--bad); font-weight:600; }} .warn {{ color:var(--warn); font-weight:600; }} .good {{ color:var(--good); }}
 </style><div class="win">{body}</div>"""
+
+# A made-up family for the picture of the copy.
+TREE = """0 HEAD
+1 CHAR UTF-8
+0 @P91@ INDI
+1 NAME Anders /Solheim/
+1 SEX M
+1 BIRT
+2 DATE 1878
+1 DEAT
+2 DATE 4 MAY 1951
+1 NOTE Farmer. Came to Wisconsin in 1902.
+1 FAMS @P81@
+0 @P92@ INDI
+1 NAME Karen /Moen/
+1 SEX F
+1 BIRT
+2 DATE 1884
+1 DEAT
+2 DATE 2 FEB 1960
+1 NOTE Photo from Ingrid Solheim.
+1 FAMS @P81@
+0 @P93@ INDI
+1 NAME Olav /Solheim/
+1 SEX M
+1 BIRT
+2 DATE 1926
+1 DEAT
+2 DATE ABT 1995
+1 FAMC @P81@
+1 FAMS @P82@
+0 @P94@ INDI
+1 NAME Ingrid /Solheim/
+1 SEX F
+1 BIRT
+2 DATE 3 MAR 1985
+2 PLAC Madison, Wisconsin
+1 NOTE Lives in Oslo.
+1 FAMC @P82@
+0 @P81@ FAM
+1 HUSB @P91@
+1 WIFE @P92@
+1 CHIL @P93@
+0 @P82@ FAM
+1 HUSB @P93@
+1 CHIL @P94@
+0 TRLR
+"""
+TREE_PAGE = """<style>
+.two {{ display:grid; grid-template-columns:1fr 1fr; gap:22px; margin-bottom:22px; }} .two h2 {{ margin:16px 0 14px; }} .two h2 small {{ color:var(--muted); font-size:15px; }}
+.tree {{ display:grid; grid-template-columns:1fr 1fr; gap:26px 14px; font:400 14px/1.4 ui-sans-serif, system-ui, sans-serif; }}
+.who {{ position:relative; min-height:88px; padding:10px 13px; border:1px solid var(--line); border-radius:11px; background:var(--bg); }} .who b {{ display:block; font:500 17px/1.25 "Iowan Old Style", Georgia, serif; }}
+.who span {{ color:var(--muted); display:block; }} .one {{ grid-column:1 / 3; justify-self:center; width:calc(50% - 7px); }}
+.one::before {{ content:""; position:absolute; left:50%; top:-27px; height:26px; border-left:1.5px solid var(--line); }}
+.gone {{ border:1.5px dashed var(--good); background:none; display:grid; place-content:center; text-align:center; }} .gone b {{ color:var(--good); }}
+.said p {{ font-size:13.5px; margin:5px 0; }}
+</style><div class="two">{both}</div><div class="win said">{said}</div>"""
 
 # Four pictures of the UI engine. Each one is a page of a few lines, as in ui/README.md.
 UI_PAGE = """<!doctype html><html data-theme="THEME"><meta charset="utf-8">
@@ -229,6 +288,30 @@ def guardrails(root: Path) -> str:
     return TERMINAL.format(body="".join(parts))
 
 
+def tree_copy(root: Path) -> str:
+    """Both files, read from the disk, and what the tool said."""
+    (root / "family.ged").write_text(TREE, encoding="utf-8")
+    subprocess.run(["git", "init", "-q", "."], cwd=root, check=True)
+    env = {k: v for k, v in os.environ.items() if k != "GENEALOGY_COORD_DIR"}
+    subprocess.run([sys.executable, str(TOOLS / "tree_file.py"), "install"], cwd=root, env=env, check=True, stdout=subprocess.DEVNULL)
+    command = ["copy", "family.ged", "--output", "cousin.ged"]
+    said = subprocess.run([sys.executable, str(TOOLS / "tree_file.py"), *command], cwd=root, env=env, check=True, text=True, stdout=subprocess.PIPE).stdout
+
+    def side(name: str, title: str) -> str:
+        cards = []
+        for number, record in enumerate(re.findall(r"^0 @\w+@ INDI\n(.*?)(?=^0 )", (root / name).read_text(encoding="utf-8"), re.M | re.S)):
+            who = re.search(r"^1 NAME (.*)", record, re.M)[1].replace("/", "")
+            dates = dict(re.findall(r"^1 (BIRT|DEAT)\n2 DATE (.*)", record, re.M))
+            notes = [html.escape(n) for n in re.findall(r"^1 NOTE (.*)", record, re.M)]
+            lines = ([f"{dates.get('BIRT', '?').title()} – {dates.get('DEAT', '').title()}"] if dates else []) + notes
+            cards.append(f'<div class="who{" one" if number > 1 else ""}{"" if dates else " gone"}"><b>{html.escape(who)}</b>' + "".join(f"<span>{x}</span>" for x in lines) + "</div>")
+        return f'<section class="win"><h2>{title} <small>{name}</small></h2><div class="tree">{"".join(cards)}</div></section>'
+
+    lines = [f'<p class="cmd">$ tree_file.py {html.escape(shlex.join(command))}</p>'] + [f'<p class="good">{html.escape(x)}</p>' for x in said.strip().splitlines()]
+    head = TERMINAL.partition('<div class="win">')[0].format()
+    return head + TREE_PAGE.format(both=side("family.ged", "Your own file") + side("cousin.ged", "The copy to share"), said="".join(lines))
+
+
 def review_sheet(root: Path, scan: str) -> str:
     (root / "scans").mkdir()
     shutil.copy(scan, root / "scans" / "1860-census-springfield-il.jpg")
@@ -241,7 +324,7 @@ def review_sheet(root: Path, scan: str) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("picture", choices=["guardrails", "review-sheet", "ui", "desk"])
+    ap.add_argument("picture", choices=["guardrails", "review-sheet", "ui", "desk", "tree-copy"])
     ap.add_argument("scan", nargs="?")
     ap.add_argument("--out", type=Path, default=HERE)
     ap.add_argument("--png", action="store_true")
@@ -257,6 +340,8 @@ def main() -> None:
             return shoot_desk(Path(tmp), args.out.resolve(), args.png)
         if args.picture == "guardrails":
             page, size = guardrails(Path(tmp)), (960, 964)
+        elif args.picture == "tree-copy":
+            page, size = tree_copy(Path(tmp)), (960, 690)
         elif args.scan:
             page, size = review_sheet(Path(tmp), args.scan), (960, 905)
         else:

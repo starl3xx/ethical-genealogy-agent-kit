@@ -185,7 +185,7 @@ function rulesStep() {
 function treePart() {
   const state = U.now.tree, ready = state === "ready", say = "Check my family tree file with “python3 tools/tree_file.py”, and tell me the most important mistakes first. Do not change the file. Ask me where it is.";
   return h("div.guard", {}, h("h3", {}, "Do you have a family tree file?"),
-    h("p.small.soft", {}, "Ancestry, MyHeritage, and most genealogy programs can export your tree as a GEDCOM file (.ged). With this small program your agents find mistakes in it, see where a line stops, and compare it with the tree of a cousin. Living people stay hidden from them, and your file is never changed."),
+    h("p.small.soft", {}, "Ancestry, MyHeritage, and most genealogy programs can export your tree as a GEDCOM file (.ged). With this small program your agents find mistakes in it, see where a line stops, compare it with the tree of a cousin, and make a copy without living people that you can share. Living people stay hidden from them, and your file is never changed."),
     ready ? h("p.said", { role: "status" }, h("b", {}, "The program is in place."), " Your tree file can stay where it is.") : null,
     state === "python" ? h("p.doubt.small", {}, "It needs Python 3.11 or newer, and this page runs with an older one.") : null,
     h("div.acts", {}, ready || state === "python" ? null : h("button.btn", { type: "button", disabled: U.busy.tree, onclick: () => ask("tree", {}, "tree") }, U.busy.tree ? "Getting it…" : state === "old" ? "Update the program" : "Add the program"),

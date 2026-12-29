@@ -303,6 +303,23 @@ class TreeTests(Case):
         # Olav: a death "about 1990" is no record. Rolf: "after 1890" has no latest year, and his death is in the future.
         # PERSON8 has no name, and PERSON12 is their own parent and has no given name: both count as living, and the scan cannot look for them.
 
+    def test_a_baptism_a_burial_and_an_old_death(self):
+        def person(*rows: str) -> int:
+            return living.from_tree("0 @P1@ INDI\n1 NAME Karl /Weber/\n" + "\n".join(rows) + "\n0 TRLR\n", today=2026)["living"]
+
+        self.assertEqual(person("1 CHR", "2 DATE 1720"), 0)
+        self.assertEqual(person("1 BAPM", "2 DATE 1950"), 1)
+        self.assertEqual(person("1 BIRT", "2 DATE 1860", "1 BAPM", "2 DATE 1935"), 0, "the birth year counts, and not the baptism of an adult")
+        self.assertEqual(person("1 BIRT", "2 DATE 1860", "1 BAPM", "2 DATE AFT 1861"), 0)
+        self.assertEqual(person("1 BIRT", "2 DATE 1985", "1 CHR", "2 DATE 1720"), 1)
+        self.assertEqual(person("1 BAPM", "2 DATE AFT 1861"), 1)
+        self.assertEqual(person("1 BIRT", "2 DATE 1940", "1 BURI", "2 DATE 5 MAY 1990"), 0, "a burial with a date proves the death")
+        self.assertEqual(person("1 BIRT", "2 DATE 1940", "1 BURI", "2 PLAC Oslo"), 1)
+        self.assertEqual(person("1 DEAT", "2 DATE ABT 1750"), 0, "nobody is born after their own death")
+        self.assertEqual(person("1 DEAT", "2 DATE ABT 1910"), 1, "born before 1920, so maybe not 110 years ago")
+        self.assertEqual(person("1 BIRT", "2 DATE 1985", "1 DEAT", "2 DATE ABT 1750"), 1, "a birth year counts more than a claimed death")
+        self.assertEqual(person("1 DEAT", "2 DATE 2090"), 1)
+
     def test_the_year_of_today_decides(self):
         self.assertEqual(living.from_tree(TREE, today=2100)["living"], 3, "Marta and the person who is their own parent have no birth year, and 1990 is exactly 110 years before")
         self.assertIn("Weber, Lotte", [living.shown(e) for e in living.from_tree(TREE, today=1990)["names"]])

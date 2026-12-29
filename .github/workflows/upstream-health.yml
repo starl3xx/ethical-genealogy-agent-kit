@@ -37,7 +37,10 @@ jobs:
           python3 "$KIT/tools/tree_file.py" check "$KIT/tests/fixtures/lincoln.ged" | tee answer.txt
           grep -q "Born after they died (1)" answer.txt
           python3 "$KIT/tools/tree_file.py" page "$KIT/tests/fixtures/lincoln.ged" --output tree.html
-          ! grep -rq "Livingperson" answer.txt tree.html
+          python3 "$KIT/tools/tree_file.py" copy "$KIT/tests/fixtures/lincoln.ged" --output copy.ged | tee -a answer.txt
+          grep -q "1 person is hidden" answer.txt
+          grep -q "Abraham /Lincoln/" copy.ged
+          ! grep -rq "Livingperson" answer.txt tree.html copy.ged
       - name: Show which outside repositories moved past their pinned commit
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
