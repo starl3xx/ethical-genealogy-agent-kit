@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.38 — 2026-12-29
+
+- New: a list of claims, each with the exact words of its source (`tools/claims.py`, also `coord.py claim-list`). `add` refuses a claim without a quote, and a quote that is not in the transcript that you name. `check` looks again later, and says when a transcript changed.
+- A claim is open, proved or refuted. An index, a copy and a second reading of one register entry are one origin and count once. A parent link needs two origins, or your reason why one is enough. A word inside `[?Kampen]` or `[Miller|Muller]` never counts as read.
+- A refuted claim stays in the list with its reason, so that the next agent does not prove the same wrong thing. A review by an AI never changes the state. `summary` shows per generation what is proved, refuted and open.
+- New: a score by rules for “is this the same person?” (`tools/same_person.py`, also `coord.py same-person`). It gives points for each field and one of three answers. The middle answer is for a person, and it is wide on purpose. With `--many`, two candidates that both fit are never both called the same person.
+- New: rules for a run without a person (`tools/run.py`, also `coord.py run`). A run needs a limit of minutes and of requests, a reason for every stop, and a hand-over with five parts. “Not checked” may not be empty. Only the person sets the switch `go`, `wait` or `stop`.
+
 ## 1.0.37 — 2026-12-29
 
 - New: a test of reading quality from your own settled words (`tools/reading.py`, also `coord.py reading`). `set` makes a private test from the words that a person read on the desk. `sheet` gives a reader the pictures under neutral names, without the answers. `score` compares: right and certain gives 1 point, “cannot read” gives 0, and wrong and certain costs 2.

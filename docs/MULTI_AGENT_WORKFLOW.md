@@ -24,6 +24,9 @@ your-genealogy-repo/                  <-- primary checkout stays clean on `main`
 │       ├── desk.json                 <-- the human desk: searches for a person, with the answers
 │       ├── uncertain-handwriting.json <-- words that a person must read
 │       ├── reading-test/             <-- the private test of reading quality (set.json, runs.jsonl)
+│       ├── claim-list.jsonl          <-- each claim with the words of its source
+│       ├── runs.json                 <-- runs without a person: limits, reasons, hand-overs
+│       ├── run-switch                <-- go, wait or stop: only the person sets it
 │       └── research-log/
 │           ├── searches.jsonl        <-- every search run (deduped via `log seen`)
 │           ├── pages.jsonl           <-- every scan/page actually read (`log read`)
@@ -243,3 +246,60 @@ It only looks. If something may go, it prints a command to look first and a comm
 - **Prefer direct archive APIs over general search engines** *(steveruizok)*: Running 4–6 parallel agents through general search engines trips shared-IP rate limits quickly; hit structured archival APIs first.
 - **Salvage-resume on worker timeouts** *(steveruizok)*: If a subagent runs out of turns before summarizing, immediately resume it with *"0 more web searches — synthesize everything already verified in <= 4 tool calls"* so zero verified evidence is lost.
 - **Spread work across providers** *(grod220)*: Balance parallel waves across Claude, Codex, and Gemini to keep provider quota headroom and preserve cross-provider blind review capability.
+
+---
+
+## A run without a person
+
+Sometimes agents work for hours and nobody is there. Then three things must hold: a limit, a reason for every stop, and a switch that only the person sets. [`tools/run.py`](../tools/run.py) keeps all three in the shared coordinator folder, so every agent in every worktree sees the same run.
+
+```bash
+python3 tools/run.py start --minutes 120 --requests 60 --label "Baptism register 1865 to 1875, Solheim line"
+python3 tools/run.py tick --requests 2      # before each step: 0 is go on, 2 is wait or stop
+python3 tools/run.py stop --why "The limit of 60 requests is reached."
+python3 tools/run.py report --found "..." --checked "..." --not-checked "..." --limits "..." --decide "..."
+python3 tools/run.py status
+```
+
+When the run reaches a limit, `tick` ends with 2 and says what to do. This is its answer after the 60th request:
+
+```text
+STOP: the limit of 60 requests is reached (0 of 120 minutes, 60 of 60 requests). Start no new step. End the run and hand over: python3 tools/run.py stop --why "...", then python3 tools/run.py report --found "..." --checked "..." --not-checked "..." --limits "..." --decide "..."
+```
+
+The rules:
+
+- **No run without both limits.** Minutes on the clock, and requests to archives. The longest run is 12 hours. Ask the person for the numbers before they leave. If nobody gave them, choose small ones.
+- **Count every request.** `tick --requests N` takes the requests since the last tick. A request that failed or found nothing counts too. The tool cannot see a request that nobody counts.
+- **Ask before each step.** `tick` answers `GO`, `WAIT` or `STOP`. On `WAIT`, start no new step, and ask again in a few minutes. On `STOP`, start no new step, and end the run.
+- **Every stop has a reason.** `stop` without `--why` is refused. "The time limit is reached" is a reason. So is "the archive refused us", and so is "the last page is read".
+- **Every run ends with a hand-over.** `report` is a form with five parts: **Found**, **Checked**, **Not checked**, **Limits reached**, **For the person to decide**. The tool refuses it when a part is missing. "Not checked" may not say "nothing": an agent that checked everything writes what "everything" was. "Limits reached" may not say "none" when the run reached one. The next run starts only after the hand-over.
+- **The switch belongs to the person.** `python3 tools/run.py switch wait` or `switch stop`, in a terminal, and `switch go` to open it again. While it says `wait` or `stop`, no run starts. A switch file that nobody can read means `stop`.
+- **A scheduled job proposes, and a person decides.** The kit has no timer, and it starts nothing by itself. If you start agents with a timer of your own, the job may search, read, and write down what it found: on its branch, in the claim list, on the human desk. It does not merge, publish, send, pay, delete or unlock an archive. A job cannot ask, so it writes its question under "For the person to decide". Begin with one job, and add the next one when you trust the first.
+
+A hand-over, as the tool prints it and as `status` shows it later:
+
+```text
+Hand-over of RUN001 (Baptism register 1865 to 1875, Solheim line)
+From 2026-12-28 22:47 to 2026-12-28 22:47: 0 of 120 minutes, 60 of 60 requests.
+It stopped because: The limit of 60 requests is reached.
+
+Found
+  - The baptism of Lars Solheim, 1870, entry 14. Saved as DOC1 with its transcript.
+
+Checked
+  - The years 1868 to 1872, each entry read. Claim K001: quote found.
+
+Not checked
+  - The years 1865 to 1867 and 1873 to 1875.
+  - Entry 9 of 1871, where the ink is too faint for me.
+
+Limits reached
+  - The 60 requests, in the year 1872.
+
+For the person to decide
+  - One word of entry 9 is on the human desk (U003).
+  - May the next run have 120 requests?
+```
+
+The switch is a reminder and not a wall. The command wants a terminal with a person at it, and the command of an agent has none. An agent that wants to can still write the small file itself, so the rules in your `AGENTS.md` stay the rules. The limits are the same: they count what the agents report. Give an agent that works alone no tool to send mail, to pay or to publish.
