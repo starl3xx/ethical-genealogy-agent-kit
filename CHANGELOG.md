@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.23 — 2026-12-28
+
+- No more needless advice when the place is the state or the country of the archive itself, such as “The link holds only Iowa. Choose Iowa beside the results.”
+
 ## 1.0.22 — 2026-12-28
 
 - The human desk now knows 62 archives (24 before). For 49 of them, the link opens the finished search.

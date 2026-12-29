@@ -225,6 +225,15 @@ class SiteTests(unittest.TestCase):
         self.assertIn(["place", "Ballarat, Victoria, Australia", "The link holds only Victoria. Papers of the town have its name in their title."], trove["left_out"])
         self.assertEqual(self.built("australian-papers", surname="Lincoln", place="Victoria, Australia")["left_out"], [])
 
+    def test_no_advice_about_a_place_that_is_the_archive_itself(self):
+        for key, place in (("newspaperarchive", "Iowa"), ("newspaperarchive", "Ohio, USA"), ("norwegian-papers", "Norway"), ("dutch-papers", "Holland"), ("georgia-papers", "Georgia"),
+                           ("irish-census", "Cork, Ireland"), ("australian-papers", "Victoria, Australia"), ("chronicling-america", "Ohio")):
+            with self.subTest(key=key, place=place):
+                self.assertEqual([x for x in self.built(key, surname="Lincoln", place=place)["left_out"] if x[0] == "place"], [])
+        self.assertIn("Choose Springfield", str(self.built("newspaperarchive", surname="Lincoln", place="Springfield, Ohio")["left_out"]))
+        self.assertIn("Choose New York beside", str(self.built("newspaperarchive", surname="Lincoln", place="New York, New York")["left_out"]), "the city")
+        self.assertTrue(self.built("norwegian-papers", surname="Solheim", place="Voss, Norway")["left_out"])
+
     def test_people_of_other_countries(self):
         dutch = self.built("dutch-records", given="Jan", surname="de Vries", spouse_given="Saskia", spouse_surname="Bakker", place="Leiden, Netherlands", **{"from": "1850", "to": "1860"})
         self.assertEqual({k: v for k, v in asked(dutch["url"]).items() if k != "lang"}, {"name": "Jan de Vries & Saskia Bakker 1850-1860", "eventplace": "Leiden"})

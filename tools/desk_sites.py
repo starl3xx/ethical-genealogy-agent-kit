@@ -537,7 +537,7 @@ def _newspaperarchive(s: dict[str, Any]) -> Built:
         first, last = span
         params.update(ndt="bd", pd=first.day, pm=first.month, py=first.year, pe=last.day, pem=last.month, pey=last.year)
     town = town_of(s)
-    partly = {"place": (state.title(), f"The link holds only {state.title()}. Choose {town} beside the results.")} if state and town and not city else {}
+    partly = {"place": (state.title(), f"The link holds only {state.title()}. Choose {town} beside the results.")} if state and _below_state(s) and not city else {}
     host, more = "newspaperarchive.com", list(_in_print(s))
     if state == "iowa":
         host = "access.newspaperarchive.com"
@@ -1430,6 +1430,9 @@ def _left_out(key: str, s: dict[str, Any], built: Built) -> list[list[str]]:
             **{fact: advice for fact, (_, advice) in built.get("partly", {}).items()}}
     # These are not lost: build() makes a search of its own for them.
     later = {"also"} if SITES[key]["open"] == "link" and key != "other" else set()
+    place = s.get("place", "").strip().lower()
+    if len(SITES[key].get("area", ())) == 1 and SAME_COUNTRY.get(place, place) == SITES[key]["area"][0]:
+        later.add("place")  # "Norway" says nothing new to an archive of Norway
     if SITES[key]["kind"] == "Newspapers" and s.get("sex") == "woman" and built.get("more"):
         later |= {"spouse_given", "spouse_surname"}
     out = []
