@@ -102,6 +102,53 @@ class FamilyCase(unittest.TestCase):
         return code, out.getvalue(), err.getvalue()
 
 
+class GuardSwitchTests(FamilyCase):
+    def hooks(self, name: str = "settings.local.json") -> dict:
+        return json.loads((self.family / ".claude" / name).read_text(encoding="utf-8"))
+
+    def test_on_and_off_leave_the_other_settings_alone(self):
+        (self.family / ".claude").mkdir()
+        mine = {"model": "x", "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "mine.sh"}]}], "Stop": []}}
+        (self.family / ".claude" / "settings.local.json").write_text(json.dumps(mine), encoding="utf-8")
+        self.assertEqual(setup.guard_state(), "off")
+        for _ in range(2):  # twice is once
+            self.assertIn("The guard is on.", self.run_setup("guard", "on")[1])
+        now = self.hooks()
+        self.assertEqual([len(now["hooks"]["PreToolUse"]), now["model"]], [2, "x"])
+        self.assertEqual(setup.view()["guard"], "on")
+        self.assertIn("Guard for Claude Code: on.", self.run_setup("status")[1])
+        self.assertNotIn("settings.local.json", self.git("status", "--porcelain", "-uall"), "the way to the kit on this computer stays out of Git")
+        self.run_setup("guard", "off")
+        self.assertEqual(self.hooks()["hooks"], {"PreToolUse": mine["hooks"]["PreToolUse"]})
+        self.assertEqual(setup.guard_state(), "off")
+
+    def test_the_command_says_yes_when_the_kit_is_gone(self):
+        self.run_setup("guard", "on")
+        command = self.hooks()["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+        call = json.dumps({"cwd": str(self.family), "tool_name": "WebFetch", "tool_input": {"url": "https://www.familysearch.org/"}})
+        run = lambda text: subprocess.run(["sh", "-c", text], input=call, capture_output=True, text=True, check=False)  # noqa: E731
+        done = run(command)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout)["hookSpecificOutput"]["permissionDecision"], "deny")
+        gone = run(command.replace("guard.py", "gone.py"))
+        self.assertEqual((gone.returncode, gone.stdout), (0, ""))
+
+    def test_a_kit_inside_the_folder_goes_into_the_shared_settings(self):
+        shutil.copytree(ROOT / "tools", self.family / "tools", ignore=shutil.ignore_patterns("__pycache__"))
+        done = subprocess.run([sys.executable, "tools/setup.py", "guard", "on"], capture_output=True, text=True, check=False)
+        self.assertIn("is on", done.stdout, done.stderr)
+        self.assertIn('"$CLAUDE_PROJECT_DIR/tools/guard.py"', self.hooks("settings.json")["hooks"]["PreToolUse"][0]["hooks"][0]["command"].replace("f=", ""))
+        self.assertFalse((self.family / ".claude" / "settings.local.json").exists())
+
+    def test_a_broken_settings_file_is_not_touched(self):
+        (self.family / ".claude").mkdir()
+        path = self.family / ".claude" / "settings.json"
+        path.write_text("{oops", encoding="utf-8")
+        self.assertIn("Cannot read .claude/settings.json", self.run_setup("guard", "on")[2])
+        self.assertEqual(path.read_text(encoding="utf-8"), "{oops")
+        self.assertEqual(setup.guard_state(), "off")
+
+
 class KeyTests(FamilyCase):
     def test_a_key_is_saved_for_every_tool_and_hidden_from_git(self):
         self.assertEqual(setup.save_key("dpla", f'  export DPLA_API_KEY="{GOOD}" \n'), "")
@@ -265,8 +312,9 @@ class SetupTests(FamilyCase):
             (skills / name / "SKILL.md").touch()
         self.assertTrue(all(there for _, there in setup.view()["skills"]))
         pinned = setup.bootstrap.UPSTREAM_SOURCES["paper-trail"]["commit"]
-        for commit, by_kit, there in (("0" * 40, True, False), (pinned, True, True), ("f" * 40, False, True)):  # the last one: --latest
-            (skills / ".upstream-manifest.json").write_text(json.dumps({"skills": {"paper-trail": {"commit": commit, "pinned": by_kit}}}), encoding="utf-8")
+        now = setup.bootstrap.rules_mark("paper-trail")
+        for commit, by_kit, rules, there in (("0" * 40, True, now, False), (pinned, True, now, True), (pinned, True, "older", False), ("f" * 40, False, now, True)):  # the last one: --latest
+            (skills / ".upstream-manifest.json").write_text(json.dumps({"skills": {"paper-trail": {"commit": commit, "pinned": by_kit, "rules": rules}}}), encoding="utf-8")
             self.assertEqual(dict(setup.view()["skills"])["paper-trail"], there)
 
     def test_choose_and_status(self):
@@ -311,8 +359,8 @@ class SetupTests(FamilyCase):
             self.assertEqual(problems, ["REFUSED cuth/x: no"])
             here = str(self.family)
             self.assertEqual([x for x in lines if x.startswith(("install", "sync"))],
-                             [f"install-local --target {here}", f"sync --source paper-trail --target {here}", f"sync --source autoresearch-genealogy --target {here}",
-                              f"sync --source cuth --skill thai-lineage-genealogy --target {here}"])
+                             [f"install-local --target {here}", f"sync --source cuth --skill thai-lineage-genealogy --target {here}",
+                              f"sync --source paper-trail --target {here}", f"sync --source autoresearch-genealogy --target {here}"])
             setup.choose(["th"])
             setup.JOB.update(running=True, done=0, of=6, now="", problems=[])
             setup.install_job(["thai-lineage-genealogy"])

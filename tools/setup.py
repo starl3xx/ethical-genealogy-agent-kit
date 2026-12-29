@@ -9,6 +9,7 @@ For an agent, which can do all of it except the keys:
   python3 tools/setup.py choose us nl news        choose them
   python3 tools/setup.py skills                   put the skills for them in this folder
   python3 tools/setup.py rules                    write AGENTS.md, if this folder has none
+  python3 tools/setup.py guard on|off             Claude Code: stop web requests to archives for people only (guard.py)
   python3 tools/setup.py status                   what works now, and what is missing (never a key)
   python3 tools/setup.py check nara               ask one archive if it accepts the saved key
 
@@ -60,6 +61,9 @@ class SetupError(ValueError):
 # ---------------------------------------------------------------------------
 # The skills come from the projects that bootstrap_skills.py pins to one commit.
 SKILLS: dict[str, tuple[str, str]] = {
+    "family-interview-to-tree": ("From an interview to a tree", "Turns what a relative said into proposals, each with its source."),
+    "genealogy-evidence-review": ("Is this the same person?", "Weighs the records for one question, and says what is still open."),
+    "ashkenazi-genealogy": ("Ashkenazi names and records", "Names that changed at each border, and records before 1835."),
     "paper-trail": ("Paper trail", "Asks you first, then keeps a log of every search."),
     "genealogy-research": ("Proof and old handwriting", "How sure is a link between two people? And no guessed words."),
     "archive-checklists": ("Checklists by country", "Which records to look at, and in which order."),
@@ -124,7 +128,8 @@ SKILLS: dict[str, tuple[str, str]] = {
     "amish-mennonite-quaker-huguenot-and-religious-minorities-genealogy": ("Quakers, Mennonites and Huguenots", "Meeting books and church letters."),
 }
 ALWAYS = ["paper-trail", "genealogy-research", "archive-checklists", "evidence-citation-and-gps-proof-writer", "open-archives-and-books"]
-NOT_CUTH = {"paper-trail": "paper-trail", "genealogy-research": "genealogy-research", "archive-checklists": "autoresearch-genealogy"}
+NOT_CUTH = {"paper-trail": "paper-trail", "genealogy-research": "genealogy-research", "archive-checklists": "autoresearch-genealogy",
+            "family-interview-to-tree": "interview-and-evidence", "genealogy-evidence-review": "interview-and-evidence", "ashkenazi-genealogy": "ashkenazi-method"}
 
 _US, _UK = "us-vital-census-bridge", "uk-england-wales-scotland-genealogy"
 # key: (label, group, skills)
@@ -152,7 +157,7 @@ AREAS: dict[str, tuple[str, str, list[str]]] = {
     "pl": ("Poland, Czechia, Slovakia", "Europe", ["polish-ukrainian-czech-central-european-genealogy"]),
     "hu": ("Hungary, Romania, Moldova", "Europe", ["hungarian-romanian-moldovan-and-carpathian-genealogy"]),
     "ru": ("Russia, Ukraine, the Baltics", "Europe", ["russian-ukrainian-belarusian-and-baltic-genealogy"]),
-    "ashkenazi": ("Ashkenazi Jewish", "Peoples in many countries", ["ashkenazi-pale-galicia-litvak-jewish-genealogy", "jewish-holocaust-and-diaspora-genealogy"]),
+    "ashkenazi": ("Ashkenazi Jewish", "Peoples in many countries", ["ashkenazi-pale-galicia-litvak-jewish-genealogy", "ashkenazi-genealogy", "jewish-holocaust-and-diaspora-genealogy"]),
     "sephardic": ("Sephardic and Mizrahi Jewish", "Peoples in many countries", ["sephardic-maghrebi-mizrahi-jewish-genealogy", "persian-azerbaijani-caucasus-jewish-genealogy", "jewish-holocaust-and-diaspora-genealogy"]),
     "roma": ("Roma, Sinti and Travellers", "Peoples in many countries", ["romani-sinti-and-irish-traveller-genealogy"]),
     "arab": ("Arab countries", "Middle East and Africa", ["arab-levantine-egyptian-gulf-and-maghreb-genealogy"]),
@@ -173,7 +178,8 @@ AREAS: dict[str, tuple[str, str, list[str]]] = {
     "graves": ("Graves", "Subjects", ["cemetery-headstone-and-burial-forensics"]),
     "script": ("Old handwriting and dates", "Subjects", ["paleography-calendar-and-historical-currency"]),
     "borders": ("Places that changed country", "Subjects", ["historical-geopolitics-and-place-name-resolver"]),
-    "photos": ("Photos and family stories", "Subjects", ["oral-history-heirloom-and-photo-dating"]),
+    "photos": ("Photos and family stories", "Subjects", ["oral-history-heirloom-and-photo-dating", "family-interview-to-tree"]),
+    "proof": ("Is this the same person?", "Subjects", ["genealogy-evidence-review"]),
     "dna": ("DNA matches", "Subjects", ["dna-genetic-genealogy-methodology"]),
     "adopted": ("Adoption and unknown parents", "Subjects", ["adoptee-foundling-orphan-train-and-unknown-parentage-genealogy"]),
     "slavery": ("Slavery and forced labor", "Subjects", ["slavery-indenture-convict-and-forced-labor-genealogy"]),
@@ -388,11 +394,12 @@ def wanted(areas: list[str]) -> list[str]:
 
 
 def outdated() -> set[str]:
-    """Skills from an older version of the kit, which pinned another commit. A person can also choose the newest
+    """Skills from an older version of the kit, which pinned another commit or had other rules. A person can also choose the newest
     version (`sync --latest`), and that one stays."""
     try:
         record = json.loads((root() / ".agents" / "skills" / ".upstream-manifest.json").read_text(encoding="utf-8"))["skills"]
-        return {n for n, r in record.items() if n in SKILLS and r.get("pinned", True) and r.get("commit") != bootstrap.UPSTREAM_SOURCES[NOT_CUTH.get(n, "cuth")]["commit"]}
+        return {n for n, r in record.items() if n in SKILLS and r.get("pinned", True) and (
+            r.get("commit") != bootstrap.UPSTREAM_SOURCES[NOT_CUTH.get(n, "cuth")]["commit"] or r.get("rules") != bootstrap.rules_mark(n))}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return set()
 
@@ -405,7 +412,7 @@ def installed(names: list[str]) -> set[str]:
 
 def skill_link(name: str) -> str:
     source = bootstrap.UPSTREAM_SOURCES[NOT_CUTH.get(name, "cuth")]
-    inside = {"multi-dir": "/" + name, "subpath": "/" + source.get("subpath", "")}.get(source["layout"], "")
+    inside = {"multi-dir": "/" + name, "subpath": "/" + source.get("subpath", ""), "listed": "/" + source.get("skills", {}).get(name, "")}.get(source["layout"], "")
     return f"https://github.com/{source['repo']}/tree/{source['commit']}{inside}"
 
 
@@ -418,10 +425,10 @@ def install(names: list[str], say: Callable[[str], None] = lambda _: None, dry_r
     tool, target, problems = str(KIT / "tools" / "bootstrap_skills.py"), str(root()), []
     # A plugin brings the kit's own skills itself, and a copy of only tools/ does not have them.
     runs = [["install-local"]] if (KIT / "skills").is_dir() and "plugins" not in KIT.parts else []
-    for source in ("paper-trail", "genealogy-research", "autoresearch-genealogy", "cuth"):
+    for source, info in bootstrap.UPSTREAM_SOURCES.items():
         mine = [n for n in names if NOT_CUTH.get(n, "cuth") == source]
         if mine:
-            runs.append(["sync", "--source", source] + ([x for n in mine for x in ("--skill", n)] if source == "cuth" else []))
+            runs.append(["sync", "--source", source] + ([x for n in mine for x in ("--skill", n)] if info["layout"] in ("multi-dir", "listed") else []))
     for run in runs:
         command = [sys.executable, "-u", tool, *run, "--target", target, *(["--dry-run"] if dry_run else [])]
         with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8") as job:
@@ -689,6 +696,88 @@ def write_rules() -> str:
 
 
 # ---------------------------------------------------------------------------
+# The guard: a hook of Claude Code that runs guard.py before each web request
+# ---------------------------------------------------------------------------
+HOOK_FOR = "WebFetch|Bash|mcp__.*"
+
+
+def is_plugin() -> bool:
+    """The plugin for Claude Code brings the hook itself."""
+    return (KIT / ".claude-plugin" / "hooks.json").is_file() and "plugins" in KIT.parts and "cache" in KIT.parts
+
+
+def hook_place() -> tuple[Path, str]:
+    """The settings file and the command. A way that only this computer knows goes into the file that Git does not get."""
+    way, top = (KIT / "tools" / "guard.py").as_posix(), root()
+    if top in (KIT, *KIT.parents):
+        file, way = "settings.json", "$CLAUDE_PROJECT_DIR/" + (KIT / "tools" / "guard.py").relative_to(top).as_posix()
+    else:
+        file = "settings.local.json"
+        with contextlib.suppress(ValueError):
+            way = "$HOME/" + (KIT / "tools" / "guard.py").relative_to(Path.home()).as_posix()
+    # A command for a file that is gone must say yes: Claude Code reads the error of Python (2) as a no to every tool.
+    return top / ".claude" / file, f'f="{way}"; [ ! -f "$f" ] || python3 "$f"'
+
+
+def _settings(path: Path) -> dict[str, Any]:
+    if not path.is_file():
+        return {}
+    try:
+        found = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        found = None
+    if not isinstance(found, dict) or not isinstance(found.get("hooks", {}), dict):
+        raise SetupError(f"Cannot read .claude/{path.name}. Repair it, then try again.")
+    return found
+
+
+def _without_guard(settings: dict[str, Any]) -> dict[str, Any]:
+    groups = [{**g, "hooks": [h for h in g.get("hooks", []) if "tools/guard.py" not in str(h.get("command", ""))]}
+              for g in settings.get("hooks", {}).get("PreToolUse", [])]
+    hooks = {**settings.get("hooks", {}), "PreToolUse": [g for g in groups if g["hooks"]]}
+    return {**settings, "hooks": {k: v for k, v in hooks.items() if v}}
+
+
+def guard_state() -> str:
+    """on, or off."""
+    if demo():
+        return "off"
+    flag = coord_dir() / "guard.json"
+    with contextlib.suppress(OSError, ValueError):
+        if json.loads(flag.read_text(encoding="utf-8")).get("on") is False:
+            return "off"
+    if is_plugin():
+        return "on"
+    texts = [f.read_text(encoding="utf-8", errors="replace") for f in (root() / ".claude" / n for n in ("settings.json", "settings.local.json")) if f.is_file()]
+    return "on" if any("tools/guard.py" in t for t in texts) else "off"
+
+
+def set_guard(on: bool) -> str:
+    not_in_demo()
+    place, command = hook_place()
+    if not is_plugin():
+        for name in ("settings.json", "settings.local.json"):  # also an old way in the other file
+            path = root() / ".claude" / name
+            old = _settings(path)
+            new = _without_guard(old)
+            if on and path == place:
+                new.setdefault("hooks", {}).setdefault("PreToolUse", []).append(
+                    {"matcher": HOOK_FOR, "hooks": [{"type": "command", "command": command, "timeout": 10}]})
+            if not new.get("hooks"):
+                new.pop("hooks", None)
+            if new != old:
+                path.parent.mkdir(exist_ok=True)
+                path.write_text(json.dumps(new, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        if on and place.name == "settings.local.json" and git("check-ignore", "-q", str(place), cwd=root())[0] == 1:
+            exclude = coord_dir().parent / "info" / "exclude"
+            if exclude.parent.is_dir():
+                with exclude.open("a", encoding="utf-8") as fh:
+                    fh.write("\n.claude/settings.local.json\n")
+    (coord_dir() / "guard.json").write_text(json.dumps({"on": on}) + "\n", encoding="utf-8")
+    return "The guard is on. It works in new sessions of Claude Code." if on else "The guard is off."
+
+
+# ---------------------------------------------------------------------------
 # What the page and the agents see. No key, no email address, and no path but the one to the kit's own tools.
 # ---------------------------------------------------------------------------
 def key_state(key: str, data: dict[str, Any], value: str) -> dict[str, Any]:
@@ -706,7 +795,7 @@ def view() -> dict[str, Any]:
         now: dict[str, Any] = {"areas": data["areas"], "keys": {k: key_state(k, data, value_of(k, found)) for k in KEYS}}
     names = wanted(now["areas"])
     there = installed(names)
-    now.update(skills=[[n, n in there] for n in names], rules=rules_state(), demo=demo(), job=dict(JOB))
+    now.update(skills=[[n, n in there] for n in names], rules=rules_state(), guard=guard_state(), demo=demo(), job=dict(JOB))
     now["agents"] = status_text(now)
     return now
 
@@ -737,7 +826,7 @@ def page_view() -> dict[str, Any]:
     try:
         now = {**view(), "folder": "" if demo() else root().name, "problem": "", "low": low_on_space()}
     except (ValueError, OSError) as err:
-        now = {"areas": [], "keys": {k: {"state": "none", "at": ""} for k in KEYS}, "skills": [], "rules": "none", "demo": demo(),
+        now = {"areas": [], "keys": {k: {"state": "none", "at": ""} for k in KEYS}, "skills": [], "rules": "none", "guard": "off", "demo": demo(),
                "job": dict(JOB), "agents": str(err), "folder": "", "problem": str(err), "low": False}
     return {**now, "rev": hashlib.sha256(json.dumps(now, sort_keys=True).encode()).hexdigest()[:12]}
 
@@ -752,10 +841,11 @@ def status_text(now: dict[str, Any], base: Path | None = None) -> str:
     lines.append("Rules: " + {"kit": "AGENTS.md has the rules of the kit.", "own": "AGENTS.md is there, without the rules of the kit.",
                               "unread": "AGENTS.md has them, but CLAUDE.md does not name it, so Claude does not read them (python3 tools/setup.py rules).",
                               "none": "no AGENTS.md yet (python3 tools/setup.py rules)."}[now["rules"]])
+    lines.append("Guard for Claude Code: " + ("on. It stops web requests to archives that are for people only." if now["guard"] == "on" else "off (python3 tools/setup.py guard on)."))
     lines.append("Without a key: " + "; ".join(name.lower() if name.startswith(("Old", "Family", "Fire", "The 1950")) else name for name, _, _, _ in doors_for(now["areas"])) + ".")
     lines += [f"{KEYS[k]['short']} ({KEYS[k]['env']}): " + (f"asked for on {v['at'][:10]}, no key yet" if v["state"] == "asked" else words[v["state"]])
               for k, v in now["keys"].items() if v["state"] != "none" or not now["areas"] or set(KEYS[k]["areas"]) & set(now["areas"])]
-    lines.append("For people only: FamilySearch and ten more archives. Put those searches on the human desk (python3 tools/desk.py ask).")
+    lines.append("For people only: FamilySearch and many other archives. Put those searches on the human desk (python3 tools/desk.py ask).")
     lines.append("Never ask for a key in the chat. The person enters it on the setup page (python3 tools/setup.py open --step keys).")
     return "\n".join(lines).replace("python3 tools/", tools(base))
 
@@ -789,6 +879,8 @@ def act(path: str, body: dict[str, Any]) -> dict[str, Any]:
         start_install()
     elif path == "/setup/rules":
         write_rules()
+    elif path == "/setup/guard":
+        out["words"] = set_guard(body.get("on") is True)
     elif path == "/setup/key":
         out["doubt"] = save_key(str(body.get("id") or ""), body.get("value"))
     elif path == "/setup/check":
@@ -853,6 +945,8 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--dry-run", action="store_true", help="only show what would change")
     a.add_argument("--all", action="store_true", help="every place and subject")
     sub.add_parser("rules", help="write AGENTS.md, if this folder has none")
+    a = sub.add_parser("guard", help="Claude Code: stop web requests to archives that are for people only")
+    a.add_argument("switch", choices=["on", "off", "status"])
     a = sub.add_parser("status", help="what works now, and what is missing")
     a.add_argument("--json", action="store_true")
     a = sub.add_parser("check", help="ask an archive if it accepts the saved key")
@@ -878,9 +972,11 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_skills(args)
         elif args.cmd == "rules":
             print(write_rules())
+        elif args.cmd == "guard":
+            print(f"The guard is {guard_state()}." if args.switch == "status" else set_guard(args.switch == "on"))
         elif args.cmd == "status":
             now = view()
-            print(json.dumps({k: now[k] for k in ("areas", "skills", "keys", "rules")}, indent=2) if args.json else status_text(now, Path.cwd()))
+            print(json.dumps({k: now[k] for k in ("areas", "skills", "keys", "rules", "guard")}, indent=2) if args.json else status_text(now, Path.cwd()))
         elif args.cmd == "check":
             works, words = check(args.name)
             print(words)

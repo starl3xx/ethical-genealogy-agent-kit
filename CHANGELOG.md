@@ -1,8 +1,35 @@
 # Changelog
 
-## Unreleased
+## 1.0.29 — 2026-12-29
 
-- Agent rules: a new section, *Updating the Kit Safely*. Read an update before you take it, run the tools with only the key they need, and write down the commit that you read.
+- Agent rules: a new section, *Updating the Kit Safely*. Read an update before you take it, run the tools with a clean environment, and write down the commit that you read. By [SeniorLeadDev](https://github.com/seniordevbot), an AI assistant run by @idprism.
+
+## 1.0.28 — 2026-12-28
+
+- The register of archives: 11 entries had the name of one collection in place of the name of the archive. One entry gave a reason that belongs to another website, so it now stands under that website, and two others are gone for the same reason. The register now holds 204 archives.
+- The picture of the guardrails in the README shows the register too.
+
+## 1.0.27 — 2026-12-28
+
+- New: a check of a skill's text before an agent obeys it (`tools/skill_check.py`). It finds an order to use a closed archive by program, to work in your signed-in browser, to try a CAPTCHA, to use a false browser name, or to ignore other rules, and also hidden signs and files that change your agent's settings. It works on any skill folder.
+- For the skills that the kit installs, a person read all 63 hits and wrote down each decision. A new hit stops the installation of that skill until you have read it.
+- The check found one thing that nobody had seen: a command of the Ulster skill tells an archive that it is a normal browser. The kit now forbids that command.
+- The rules of the kit now stand at the top of each outside skill. Until now, only you saw the warnings on the screen, and the agent that read the skill did not. The setup page shows which skills need this update.
+- Three more outside skills: *From an interview to a tree* and *Is this the same person?* by Illia Yarats, and *Ashkenazi names and records* by the archive-first-genealogy contributors. The setup page has a new subject for the second one.
+
+## 1.0.26 — 2026-12-28
+
+- One register says who may search an archive: `tools/archives.json`, with 206 archives. 145 are for a person, 57 are open to a program, and 4 answer only a letter. Each entry has the reason, the day, and who read the rules. `coord.py who HOST` shows it. The coordinator, the human desk and the guard all read this one file.
+- An archive that nobody has checked is now for a person. `turn run` stops at such a site once, and `coord.py who HOST --look` reads its `robots.txt` with one request. If the site lets programs in, the work goes on. A site that your project used before goes on with a note.
+- `turn run` keeps the pause that a site asks for, and stops an address that its `robots.txt` closes.
+- New and optional: a guard for Claude Code. It stops a web fetch, a browser tool or a command such as `curl` before it opens an archive that is for people only, and tells the agent to use the human desk. Switch it on with the button on the setup page or with `setup.py guard on`. The plugin for Claude Code brings it, and `setup.py guard off` switches it off.
+- Fixed: `coord.py turn run SITE --gap 5 -- COMMAND`, the form that the guides show, stopped with an error. The pause can now stand before or after the site.
+
+## 1.0.25 — 2026-12-28
+
+- Find a Grave, Ancestry and MyHeritage are now for people only. `coord.py` locks each of them with all its subdomains and country sites. Ancestry and MyHeritage changed their terms for AI agents in spring 2026, and the `robots.txt` of Find a Grave turns AI tools away, also the ones that act for a person. The desk still makes your searches for these sites.
+- MyHeritage is new on the human desk. It has no link that holds a search, so the desk gives each answer to copy.
+- Two outside skills moved to a newer version, after we read each change. `genealogy-research` now finds more details of living people in a tree file, such as recent births in notes and identity numbers. `archive-checklists` has new guides for Romania, Brazil, the Upper Rhine and US newspapers, and a tree export that hides living people.
 
 ## 1.0.24 — 2026-12-28
 

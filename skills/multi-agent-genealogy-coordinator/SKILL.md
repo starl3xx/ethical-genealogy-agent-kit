@@ -36,7 +36,7 @@ If this skill is loaded from the Claude Code or Grok plugin and the current repo
    python3 tools/coord.py turn run archive.org --gap 5 -- <command>
    ```
    - `familysearch.org` and `www.familysearch.org` are **hard-LOCKED** by default (human-only). Never run scripts against FamilySearch.
-   - Ten more archives are **hard-LOCKED** because their terms or their servers refuse programs, such as Matricula, FreeBMD, ScotlandsPeople, and Archion. `python3 tools/coord.py turn list` shows them all with the reason and the terms.
+   - Thirteen more archives are **hard-LOCKED** because their terms or their servers refuse programs, such as Matricula, FreeBMD, ScotlandsPeople, and Archion. `python3 tools/coord.py who HOST` gives the reason for any archive, and `python3 tools/coord.py turn list` shows them all with the reason and the terms.
    - Put every search that a person must run on the **human desk**. It makes the link or the search line that the archive understands. When you start work, read the answers:
      ```bash
      python3 tools/desk.py sites

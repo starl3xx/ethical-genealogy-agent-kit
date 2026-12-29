@@ -14,6 +14,8 @@ When you run `python3 tools/bootstrap_skills.py`, upstream skills are fetched di
 | [`paper-trail`](https://github.com/nachoiacovino/skills/tree/main/skills/paper-trail) | Nacho Iacovino | MIT | Shared multi-agent research log (`seen`/`search`/`read`), positive-control requirement for negative searches, per-site turn-taking & circuit breakers, cross-provider blind handwriting verification, interview-first workflow, and GEDCOM foundation auditing. |
 | [`genealogy-research`](https://github.com/sliday/genealogy-research) | Stas Kulesh | MIT | Genealogical Proof Standard (GPS) operating discipline, paleography anti-hallucination protocol, column-strip contact-sheet montages (`scan_montage.py`), evidence cropping, HTR search, and GEDCOM checking. |
 | [`autoresearch-genealogy`](https://github.com/mattprusak/autoresearch-genealogy) | Matt Prusak | MIT | Regional archive checklists (US, Netherlands, Ireland, England & Wales, Scotland), verification checklists, archive manners, source hierarchy, and confidence tiers. |
+| [`genealogy-skills`](https://github.com/ilya-yarats/genealogy-skills) | Illia Yarats | MIT | From a family interview to proposals with a source for each fact, and a review of the evidence for one identity, relationship or date. |
+| [`ashkenazi-genealogy`](https://github.com/Mathias5/ashkenazi-genealogy) | The archive-first-genealogy contributors | MIT | Ashkenazi families: names across borders, records before 1835, Hebrew dates, and careful use of Holocaust sources. |
 
 ### Additional Open-Source Community Skills Worth Exploring
 - GEDCOM files: [`open-genealogy-kit`](https://github.com/ParaProServices/open-genealogy-kit) (ParaProServices, MIT). Its archive list showed us which sites refuse programs. We then read the terms of each site ourselves. It also gave us the idea to check photos for a GPS location.
@@ -41,6 +43,11 @@ Several practical multi-agent engineering patterns documented in [`docs/ETHICAL_
 - **steveruizok:** Practical open-archive API patterns (NARA 1950 U.S. Census JSON & IIIF parameters, Find a Grave `locationId=` & `--fuzz` quirks), mandatory magic-byte verification on downloaded images, preferring direct archive APIs over general search engines, and salvage-resume recovery on worker timeouts.
 - **Margarita Geleta (`@geletavc`):** Parish books as incomplete paper databases — composite identity, missing foreign keys across birth/marriage/death books, clerk-specific Latinizations, and the cascade that follows one misread field. Public thread: [tracing one Galician ancestor](https://x.com/geletavc/status/2137331843963707802).
 - **Greg Baumann (`@glbaumann`):** Test the line before writing a family narrative; rate each parent link; invent nothing; end with what is known and what is not. The order of work in [`docs/NARRATIVE_HISTORY.md`](docs/NARRATIVE_HISTORY.md). Public prompt: [family-history book prompt](https://x.com/glbaumann/status/2135505141876797487).
+
+- **flip-genealogy (Marc Lavallee, MIT):** One file for each of 265 archives, with a quoted reason and a control search. The register in [`tools/archives.json`](tools/archives.json) takes the access rules and the control searches of 114 of them, in their own words, from commit `140fde13` ([source](https://github.com/lavallee/flip-genealogy/tree/140fde139c7e2de7c70f1468a430cf06dd0e7f45/flipgen/data/archives)).
+- **Poshuk:** the idea that an archive has a mode (a program, a person, or a letter), and that unread terms are no permission.
+- **SkillSpector, SkillGuardrail and cc-audit:** the idea of a check of a skill's text before an agent obeys it. The rules in [`tools/skill_check.py`](tools/skill_check.py) are written from scratch for this field.
+- **strom-research:** the idea of a hook that checks an agent's web requests. The guard is written from scratch.
 
 ---
 

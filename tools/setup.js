@@ -85,7 +85,7 @@ function placesStep() {
 function skillsStep() {
   const now = U.now, all = data.setup.facts.skills, left = now.skills.filter(([, there]) => !there), job = now.job;
   const row = ([name, there]) => { const s = all[name], why = s.always ? "for every family" : "for " + s.for.filter((a) => now.areas.includes(a)).map((a) => AREA[a].label).join(", ");
-    return h("li", {}, h("i" + (there ? ".ok" : ""), { title: there ? "In place" : "Not in place yet", role: "img", "aria-label": there ? "In place" : "Not in place yet" }, there ? "✓" : ""), h("div", {}, h("b", {}, s.title), " ", h("span.soft", {}, s.text), h("small", {}, why, " · ", web(s.link, "Read it")), s.note ? h("small.warn", {}, "Your agents may not use its Matricula command. The kit tells them so.") : null)); };
+    return h("li", {}, h("i" + (there ? ".ok" : ""), { title: there ? "In place" : "Not in place yet", role: "img", "aria-label": there ? "In place" : "Not in place yet" }, there ? "✓" : ""), h("div", {}, h("b", {}, s.title), " ", h("span.soft", {}, s.text), h("small", {}, why, " · ", web(s.link, "Read it")), s.note ? h("small.warn", {}, "The kit adds a rule for your agents: what they may not do with it.") : null)); };
   const lead = "A skill is a guide that your agents read: which archives a country has, and how to use them.";
   if (!now.areas.length) return step("skills", 2, "Skills for those places", lead, h("p", {}, "Choose a place first."));
   return step("skills", 2, "Skills for those places", lead,
@@ -167,7 +167,7 @@ function keysStep() {
   return step("keys", 4, "Free keys for more archives", good.length ? "With a key, an archive lets your agents search more. Every key here is free, and you can do them one at a time." : "None of these archives is about the places that you chose. You can skip this step.",
     meBox(), good.map(keyCard),
     rest.length ? h("details", { open: U.open.rest, ontoggle: (e) => { if (e.target === e.currentTarget) U.open.rest = e.target.open; } }, h("summary", {}, `Other keys (${rest.length})`), h("div.sites", { style: "margin-top:8px" }, rest.map(keyCard))) : null,
-    h("p.small.soft", {}, "There is no key for FamilySearch and ten more archives, because they are for people only. Your agents put those searches on ", h("a", { href: "#/searches" }, "your desk"), ", ready to open."));
+    h("p.small.soft", {}, "There is no key for FamilySearch and many other archives, because they are for people only. Your agents put those searches on ", h("a", { href: "#/searches" }, "your desk"), ", ready to open."));
 }
 
 /* ---------- 5 and 6 ---------- */
@@ -177,7 +177,16 @@ function rulesStep() {
     U.now.rules === "unread" ? [h("p", {}, "The rules are in AGENTS.md. But Claude reads CLAUDE.md, and yours does not name that file."), h("div.acts", {}, h("button.btn", { type: "button", disabled: U.busy.rules, onclick: () => ask("rules", {}, "rules") }, "Add the line @AGENTS.md to CLAUDE.md"))]
       : U.now.rules === "kit" ? h("p.said", {}, h("b", {}, "The rules are in place."), " You can change them: they are in AGENTS.md.")
       : U.now.rules === "own" ? [h("p", {}, "This folder has its own AGENTS.md, so this page does not touch it. Your agent can add the rules to it."), copyButton(sentence, "Copy a sentence for the chat", "ghost")]
-        : h("div.acts", {}, h("button.btn", { type: "button", disabled: U.busy.rules, onclick: () => ask("rules", {}, "rules") }, U.now.folder ? `Put the rules in “${U.now.folder}”` : "Put the rules in my folder"), web(REPO + "/blob/main/AGENTS.template.md", "Read them first", ".ghost")));
+        : h("div.acts", {}, h("button.btn", { type: "button", disabled: U.busy.rules, onclick: () => ask("rules", {}, "rules") }, U.now.folder ? `Put the rules in “${U.now.folder}”` : "Put the rules in my folder"), web(REPO + "/blob/main/AGENTS.template.md", "Read them first", ".ghost")),
+    guardPart());
+}
+/* A hook of Claude Code. Other agents have no such hook, so the text says for whom it is. */
+function guardPart() {
+  const on = U.now.guard === "on";
+  return h("div.guard", {}, h("h3", {}, "A guard for Claude Code"),
+    h("p.small.soft", {}, "The rules ask your agent to leave an archive alone if it is for people only. The guard also checks: it looks at each web request of Claude Code in this folder and stops one that goes to such an archive. It sends nothing anywhere."),
+    on ? h("p.said", { role: "status" }, h("b", {}, "The guard is on."), " It works in new sessions of Claude Code.") : null,
+    h("div.acts", {}, h("button" + (on ? ".ghost" : ".btn"), { type: "button", disabled: U.busy.guard, onclick: () => ask("guard", { on: !on }, "guard") }, on ? "Switch the guard off" : "Switch the guard on")));
 }
 function startStep() {
   const first = [

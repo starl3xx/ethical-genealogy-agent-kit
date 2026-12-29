@@ -41,7 +41,7 @@ Every AI agent researching family history faces the same failure modes: overconf
 1. **One agent per host at a time:** Wrap external fetches with `python3 tools/coord.py turn run <site> --gap 5 -- <cmd>`. Different agents can query *different* archives in parallel without hammering any single server.
 2. **Never bypass Cloudflare, Turnstile, Incapsula, CAPTCHAs, login walls, or paywalls:** Do not use stealth headless browsers, TLS fingerprint spoofing, proxy pools, or cookie extraction. When a host serves a challenge or `HTTP 429`, trip the shared breaker (`coord.py turn refused <site> --why "..."`) and stop cleanly.
 3. **FamilySearch is strictly human-only:** To honor FamilySearch's general-use license, `familysearch.org` and `www.familysearch.org` are hard-LOCKED in `tools/coord.py` by default. Never run automated queries, scripts, or MCP tools against FamilySearch. Instead, put each lookup on the [human desk](MULTI_AGENT_WORKFLOW.md#5-give-a-person-what-only-a-person-may-do), which fills in the search link or the film and image number.
-4. **Ten more archives are for people only.** `tools/coord.py` locks them by default, with all their subdomains. We read these pages on 28 December 2026. Terms change, so read them again before you unlock one with `turn clear <site> --force`, for example because the archive gave you written permission.
+4. **Thirteen more archives are for people only.** `tools/coord.py` locks them by default, with all their subdomains. We read these pages on 28 December 2026, except those of the last three. Terms change, so read them again before you unlock one with `turn clear <site> --force`, for example because the archive gave you written permission.
 
    | Archive | Why a program may not search it |
    | --- | --- |
@@ -51,6 +51,11 @@ Every AI agent researching family history faces the same failure modes: overconf
    | [Archion](https://www.archion.de/en/terms-and-conditions) (Protestant registers of Germany) | No “systematic or automatic procedure” (5.1) |
    | [Filae](https://www.filae.com/ressources/conditions-generales-de-vente/) (France) | Only a personal browser, and never a robot |
    | [Geneanet](https://en.geneanet.org/legal/cgu/), [Portale Antenati](https://antenati.cultura.gov.it/) (Italy), [Ellis Island](https://www.statueofliberty.org/) | The server refuses programs (HTTP 403) |
+   | [Ancestry](https://www.ancestry.com/c/legal/termsandconditions) | No “manual, automated, or programmatic method that exceeds the intended standard human use of the Services” (1.3, 12 May 2026) |
+   | [MyHeritage](https://www.myheritage.com/terms-and-conditions) | “You must not facilitate access to your MyHeritage account by any AI Tool or third-party automated interface” (16 April 2026) |
+   | [Find a Grave](https://www.findagrave.com/terms) | Its `robots.txt` turns AI tools away, also the ones that act for a person |
+
+   The words of Ancestry and MyHeritage are from [The Legal Genealogist](https://www.legalgenealogist.com/2026/05/12/ai-meets-tos/). The line about Find a Grave is from two projects that read the file in December 2026: [flip-genealogy](https://github.com/lavallee/flip-genealogy) and [autoresearch-genealogy](https://github.com/mattprusak/autoresearch-genealogy/blob/main/reference/archive-manners.md). These are the archives with a lock. The register in [`tools/archives.json`](../tools/archives.json) holds more than 200 archives, and `coord.py who HOST` gives the reason for each one. If nobody has checked an archive, it is for a person.
 
    An agent still helps here: it prepares the search link, the spelling variants, the years and the villages, and it reads the page that the person saved.
 5. **Escalation format for any gated archive:** When an agent cannot ethically open a resource, hand the human researcher:
