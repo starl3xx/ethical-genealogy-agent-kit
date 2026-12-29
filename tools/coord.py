@@ -1203,13 +1203,17 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("living", help="Who counts as living, the private list of their names, and a scan of what goes out (rule, add, from-tree, scan, canary)")
     sub.add_parser("text", help="Check a pasted text or an email for a line that was written for an AI agent (text_check.py)")
     sub.add_parser("reading", help="Test a reader on your settled words, and two reading rules (set, sheet, score, qualify, runs, order, changes)")
+    sub.add_parser("claim-list", help="Each claim with the words of its source, and a check that the words are in the transcript (claims.py; `claim` is another thing)")
+    sub.add_parser("same-person", help="Is this the same person? A score by rules, with a middle answer for a person (same_person.py)")
+    sub.add_parser("run", help="A run without a person: limits, a reason for every stop, a switch for the person, and a hand-over (run.py)")
     sub.add_parser("uncertain", help="Word-level uncertain-handwriting human verification queue (add, page, list, sheet, resolve, cite)")
 
     return p
 
 
 # Commands that are a tool of their own: `coord.py NAME ...` runs that script with the rest of the line.
-FORWARD = {"uncertain": "handwriting_queue.py", "desk": "desk.py", "disk": "disk_hygiene.py", "living": "living.py", "text": "text_check.py", "reading": "reading.py"}
+FORWARD = {"uncertain": "handwriting_queue.py", "desk": "desk.py", "disk": "disk_hygiene.py", "living": "living.py", "text": "text_check.py", "reading": "reading.py",
+           "claim-list": "claims.py", "same-person": "same_person.py", "run": "run.py"}
 
 
 def main(argv: list[str] | None = None) -> int:
