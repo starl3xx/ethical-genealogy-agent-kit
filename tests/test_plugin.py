@@ -50,7 +50,8 @@ class PluginPackagingTests(unittest.TestCase):
         logo = (ROOT / "assets" / "logo.svg").read_text(encoding="utf-8")
         self.assertIn('width="512"', logo)
         self.assertIn('height="512"', logo)
-        self.assertIn('fill="#f7f2e8"', logo)
+        self.assertIn('fill="#14342d"', logo)
+        self.assertEqual(logo, (ROOT / "assets" / "icon.svg").read_text(encoding="utf-8"), "one mark everywhere")
 
 
 if __name__ == "__main__":
