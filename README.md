@@ -13,7 +13,7 @@
   <br>
   <img alt="Python 3.10 or newer" src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&amp;logoColor=white">
   <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-none-2ea44f">
-  <img alt="Works with Claude Code, Codex, Gemini and Grok Build" src="https://img.shields.io/badge/agents-Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20Gemini%20%C2%B7%20Grok%20Build-8250df">
+  <img alt="Works with Claude Code, Codex, Gemini, Grok Build and Hermes" src="https://img.shields.io/badge/agents-Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20Gemini%20%C2%B7%20Grok%20Build%20%C2%B7%20Hermes-8250df">
   <a href="#claude-code-plugin"><img alt="Claude Code plugin" src="https://img.shields.io/badge/Claude%20Code-plugin-D97757?logo=claude&amp;logoColor=white"></a>
   <a href="docs/GROK_PLUGIN.md"><img alt="Grok Bot plugin" src="https://img.shields.io/badge/Grok%20Bot-plugin-111111"></a>
 </p>
@@ -31,7 +31,7 @@
   <a href="https://starl3xx.fun/genealogy"><b>Lab page</b></a>
 </p>
 
-An open-source, zero-dependency starter kit, multi-agent coordination harness, ethical archive playbook, skill bundle, and **plugin for Claude Code and Grok Bot** for running **Claude Code, Codex, Gemini, Grok Bot, Grok Build, and other AI research agents** on family history without hallucinating ancestors, colliding across branches, leaking living relatives' data, or violating archive terms of service.
+An open-source, zero-dependency starter kit, multi-agent coordination harness, ethical archive playbook, skill bundle, and **plugin for Claude Code and Grok Bot** for running **Claude Code, Codex, Gemini, Grok Bot, Grok Build, Hermes, and other AI research agents** on family history without hallucinating ancestors, colliding across branches, leaking living relatives' data, or violating archive terms of service.
 
 Built from real-world multi-agent genealogical research and standing on the shoulders of the open-source AI genealogy community (see [`CITATIONS.md`](CITATIONS.md)). Overview page under Lab at [starl3xx.fun/genealogy](https://starl3xx.fun/genealogy).
 
@@ -326,7 +326,7 @@ Full install, update, and review notes: [`docs/GROK_PLUGIN.md`](docs/GROK_PLUGIN
 
 ## Other agents
 
-The kit also installs in **Codex**, **Hermes** and **Gemini CLI** with one line each. We checked these three. [Use the kit with other agents](docs/ANY_AGENT.md) has the lines, and the steps for OpenClaw, Muse Code, Claude Duet, OpenAI dots, Skydive and Muse, which nobody has tested yet.
+The kit also installs in **Codex**, **Hermes** and **Gemini CLI** with one line each. We checked these three (Gemini CLI needs version 0.74.1 or later). [Use the kit with other agents](docs/ANY_AGENT.md) has the lines, and the steps for OpenClaw, Muse Code, Claude Duet, OpenAI dots, Skydive and Muse, which nobody has tested yet.
 
 In every agent, `genealogy-kit` is one command for all tools:
 
