@@ -755,7 +755,7 @@ def status_text(now: dict[str, Any], base: Path | None = None) -> str:
     lines.append("Without a key: " + "; ".join(name.lower() if name.startswith(("Old", "Family", "Fire", "The 1950")) else name for name, _, _, _ in doors_for(now["areas"])) + ".")
     lines += [f"{KEYS[k]['short']} ({KEYS[k]['env']}): " + (f"asked for on {v['at'][:10]}, no key yet" if v["state"] == "asked" else words[v["state"]])
               for k, v in now["keys"].items() if v["state"] != "none" or not now["areas"] or set(KEYS[k]["areas"]) & set(now["areas"])]
-    lines.append("For people only: FamilySearch and ten more archives. Put those searches on the human desk (python3 tools/desk.py ask).")
+    lines.append("For people only: FamilySearch and many other archives. Put those searches on the human desk (python3 tools/desk.py ask).")
     lines.append("Never ask for a key in the chat. The person enters it on the setup page (python3 tools/setup.py open --step keys).")
     return "\n".join(lines).replace("python3 tools/", tools(base))
 

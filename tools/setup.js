@@ -167,7 +167,7 @@ function keysStep() {
   return step("keys", 4, "Free keys for more archives", good.length ? "With a key, an archive lets your agents search more. Every key here is free, and you can do them one at a time." : "None of these archives is about the places that you chose. You can skip this step.",
     meBox(), good.map(keyCard),
     rest.length ? h("details", { open: U.open.rest, ontoggle: (e) => { if (e.target === e.currentTarget) U.open.rest = e.target.open; } }, h("summary", {}, `Other keys (${rest.length})`), h("div.sites", { style: "margin-top:8px" }, rest.map(keyCard))) : null,
-    h("p.small.soft", {}, "There is no key for FamilySearch and ten more archives, because they are for people only. Your agents put those searches on ", h("a", { href: "#/searches" }, "your desk"), ", ready to open."));
+    h("p.small.soft", {}, "There is no key for FamilySearch and many other archives, because they are for people only. Your agents put those searches on ", h("a", { href: "#/searches" }, "your desk"), ", ready to open."));
 }
 
 /* ---------- 5 and 6 ---------- */

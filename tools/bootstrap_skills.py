@@ -67,7 +67,7 @@ UPSTREAM_SOURCES: dict[str, dict[str, Any]] = {
     "genealogy-research": {
         "repo": "sliday/genealogy-research",
         "branch": "main",
-        "commit": "502bb7e5fa88294091285b2124031dbe3cf4f6d6",
+        "commit": "3c7cf89ec41057d71b73bb8f87e87570097e117a",
         "license": "MIT",
         "layout": "root",
         "skill_name": "genealogy-research",
@@ -76,7 +76,7 @@ UPSTREAM_SOURCES: dict[str, dict[str, Any]] = {
     "autoresearch-genealogy": {
         "repo": "mattprusak/autoresearch-genealogy",
         "branch": "main",
-        "commit": "7c061e9653ec85a68ac71b0d918e90ccfafd393c",
+        "commit": "ce3c31ac7698f0599c934dc757e8c7d42f0b6376",
         "license": "MIT",
         "layout": "root",
         "skill_name": "archive-checklists",
@@ -136,7 +136,7 @@ The guides in this folder are from [autoresearch-genealogy](https://github.com/m
 - **Manners and mistakes:** `reference/archive-manners.md` and `reference/common-pitfalls.md`.
 - **A relative, or a tree to share:** `checklists/interview-a-relative.md` and `checklists/share-safely.md`.
 
-The rules of this folder's own AGENTS.md come first. Where a guide or a file in `prompts/` sends you to FamilySearch, Matricula, FreeBMD, ScotlandsPeople, Archion, Filae, Geneanet, Antenati or another archive that is for people only, do not search there. Put the search on the human desk (`python3 tools/desk.py ask`).
+The rules of this folder's own AGENTS.md come first. Where a guide or a file in `prompts/` sends you to FamilySearch, Matricula, FreeBMD, ScotlandsPeople, Archion, Filae, Geneanet, Antenati, Find a Grave, Ancestry, MyHeritage or another archive that is for people only, do not search there. Put the search on the human desk (`python3 tools/desk.py ask`).
 """,
 }
 

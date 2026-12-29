@@ -91,16 +91,32 @@ PEOPLE_ONLY: dict[str, tuple[str, str, str]] = {
         "the Ellis Island database", "the site refuses programs (HTTP 403)",
         "https://www.statueofliberty.org/",
     ),
+    # For these three we have the words of the terms from others, and no person has read the whole terms for the kit yet.
+    "findagrave.com": (
+        "Find a Grave", "its robots.txt turns AI tools away, also the ones that act for a person",
+        "https://www.findagrave.com/terms",
+    ),
+    "ancestry.com": (
+        "Ancestry", "the terms (1.3, 12 May 2026) prohibit every automated method that goes beyond normal use by a human",
+        "https://www.ancestry.com/c/legal/termsandconditions",
+    ),
+    "myheritage.com": (
+        "MyHeritage", "the terms (16 April 2026) prohibit AI agents and bots, also in your own account",
+        "https://www.myheritage.com/terms-and-conditions",
+    ),
 }
 DEFAULT_HARD_LOCKS.update({
     domain: f"HOLD (hard lock): {name} is for people only: {why}. Give a person the search link. Terms: {terms}"
     for domain, (name, why, terms) in PEOPLE_ONLY.items()
 })
-# Other hosts of the same archive that are not under its main domain: the scans, and the old address.
+# Other hosts of the same archive that are not under its main domain: the scans, an old address, other countries.
 SAME_ARCHIVE = {
     "dam-antenati.cultura.gov.it": "antenati.cultura.gov.it",
     "iiif-antenati.cultura.gov.it": "antenati.cultura.gov.it",
     "antenati.san.beniculturali.it": "antenati.cultura.gov.it",
+    **{f"ancestry.{end}": "ancestry.com" for end in ("ca", "co.uk", "com.au", "de", "fr", "ie", "it", "mx", "se")},
+    "ancestrylibrary.com": "ancestry.com",
+    **{f"myheritage.{end}": "myheritage.com" for end in ("com.br", "com.pt", "de", "dk", "es", "fi", "fr", "it", "nl", "no", "pl", "pt", "se")},
 }
 
 COOLDOWN_SECONDS = 3600
