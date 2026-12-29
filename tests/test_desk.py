@@ -756,7 +756,7 @@ class ServerTests(BoardCase):
         for risky in ("innerHTML", "insertAdjacentHTML", "document.write", "eval("):
             self.assertNotIn(risky, code_only)
         self.assertEqual(set(re.findall(r"https?://[^\s\"'`<)$]+", code_only)) - {"http://www.w3.org/2000/svg"},  # links that a person can click
-                         {"https://github.com/starl3xx/ethical-genealogy-agent-kit", "https://github.com/", "https://starl3xx.fun/genealogy"})
+                         {"https://github.com/starl3xx/ethical-genealogy-agent-kit", "https://github.com/", "https://starl3xx.fun/genealogy", "https://github.com/ParaProServices/open-genealogy-kit"})
 
     def test_every_script_may_run(self):
         """The browser refuses a script without the code of the page, and says nothing to the person."""
@@ -852,7 +852,7 @@ class InstallTests(BoardCase):
         self.assertTrue((family / ".git" / "genealogy-coord" / "desk.json").is_file())
         bare = family / "tools"
         bare.mkdir()
-        for name in ("desk.py", "desk_sites.py", "desk.html", "handwriting_queue.py", "setup.py", "setup.js", "archive_apis.py", "bootstrap_skills.py", "archives.py", "archives.json", "skill_check.py", "skill_reviewed.json"):  # without coord.py
+        for name in ("desk.py", "desk_sites.py", "desk.html", "handwriting_queue.py", "setup.py", "setup.js", "archive_apis.py", "bootstrap_skills.py", "archives.py", "archives.json", "skill_check.py", "skill_reviewed.json", "tree_file.py"):  # without coord.py
             shutil.copy(TOOLS / name, bare / name)
         self.assertIn("[S001]", self.desk_in(bare, family / "scans", "list"))
         self.desk_in(bare, family, "export", "--out", "copy.html")

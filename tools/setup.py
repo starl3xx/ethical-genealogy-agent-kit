@@ -42,6 +42,7 @@ from typing import Any, Callable, Iterator
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import archive_apis  # noqa: E402
 import bootstrap_skills as bootstrap  # noqa: E402
+import tree_file  # noqa: E402
 from handwriting_queue import coord_dir, now_iso  # noqa: E402
 
 try:
@@ -795,7 +796,7 @@ def view() -> dict[str, Any]:
         now: dict[str, Any] = {"areas": data["areas"], "keys": {k: key_state(k, data, value_of(k, found)) for k in KEYS}}
     names = wanted(now["areas"])
     there = installed(names)
-    now.update(skills=[[n, n in there] for n in names], rules=rules_state(), guard=guard_state(), demo=demo(), job=dict(JOB))
+    now.update(skills=[[n, n in there] for n in names], rules=rules_state(), guard=guard_state(), tree="none" if demo() else tree_file.state(root()), demo=demo(), job=dict(JOB))
     now["agents"] = status_text(now)
     return now
 
@@ -826,7 +827,7 @@ def page_view() -> dict[str, Any]:
     try:
         now = {**view(), "folder": "" if demo() else root().name, "problem": "", "low": low_on_space()}
     except (ValueError, OSError) as err:
-        now = {"areas": [], "keys": {k: {"state": "none", "at": ""} for k in KEYS}, "skills": [], "rules": "none", "guard": "off", "demo": demo(),
+        now = {"areas": [], "keys": {k: {"state": "none", "at": ""} for k in KEYS}, "skills": [], "rules": "none", "guard": "off", "tree": "none", "demo": demo(),
                "job": dict(JOB), "agents": str(err), "folder": "", "problem": str(err), "low": False}
     return {**now, "rev": hashlib.sha256(json.dumps(now, sort_keys=True).encode()).hexdigest()[:12]}
 
@@ -842,6 +843,8 @@ def status_text(now: dict[str, Any], base: Path | None = None) -> str:
                               "unread": "AGENTS.md has them, but CLAUDE.md does not name it, so Claude does not read them (python3 tools/setup.py rules).",
                               "none": "no AGENTS.md yet (python3 tools/setup.py rules)."}[now["rules"]])
     lines.append("Guard for Claude Code: " + ("on. It stops web requests to archives that are for people only." if now["guard"] == "on" else "off (python3 tools/setup.py guard on)."))
+    lines.append("Family tree file (GEDCOM): " + {"ready": "ready. python3 tools/tree_file.py check FILE.ged", "old": "there, but the kit has another version now (python3 tools/tree_file.py install).",
+                                                   "none": "no program yet (python3 tools/tree_file.py install).", "python": f"needs Python {tree_file.VERSION} or newer."}[now["tree"]])
     lines.append("Without a key: " + "; ".join(name.lower() if name.startswith(("Old", "Family", "Fire", "The 1950")) else name for name, _, _, _ in doors_for(now["areas"])) + ".")
     lines += [f"{KEYS[k]['short']} ({KEYS[k]['env']}): " + (f"asked for on {v['at'][:10]}, no key yet" if v["state"] == "asked" else words[v["state"]])
               for k, v in now["keys"].items() if v["state"] != "none" or not now["areas"] or set(KEYS[k]["areas"]) & set(now["areas"])]
@@ -881,6 +884,9 @@ def act(path: str, body: dict[str, Any]) -> dict[str, Any]:
         write_rules()
     elif path == "/setup/guard":
         out["words"] = set_guard(body.get("on") is True)
+    elif path == "/setup/tree":
+        not_in_demo()
+        tree_file.install(root())
     elif path == "/setup/key":
         out["doubt"] = save_key(str(body.get("id") or ""), body.get("value"))
     elif path == "/setup/check":
@@ -976,7 +982,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"The guard is {guard_state()}." if args.switch == "status" else set_guard(args.switch == "on"))
         elif args.cmd == "status":
             now = view()
-            print(json.dumps({k: now[k] for k in ("areas", "skills", "keys", "rules", "guard")}, indent=2) if args.json else status_text(now, Path.cwd()))
+            print(json.dumps({k: now[k] for k in ("areas", "skills", "keys", "rules", "guard", "tree")}, indent=2) if args.json else status_text(now, Path.cwd()))
         elif args.cmd == "check":
             works, words = check(args.name)
             print(words)

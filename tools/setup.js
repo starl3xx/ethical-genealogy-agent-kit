@@ -95,6 +95,7 @@ function skillsStep() {
     job.problems.length ? h("div.doubt", {}, h("p", {}, "This did not work:"), job.problems.map((p) => h("p.small", {}, p))) : null,
     now.skills.length > 16 ? h("p.doubt.small", {}, "This is a lot to read for an agent. It works better with only the places that you work on now.") : null,
     h("ul.skills", {}, now.skills.map(row)),
+    treePart(),
     h("details", {}, h("summary", {}, "Who wrote these skills?"), h("p.small.soft", {}, "Other people did, and they share them for free: ", data.setup.facts.sources.map((s, i) => [i ? ", " : "", web(`https://github.com/${s.repo}`, s.repo), ` (${s.license})`]), ". The kit takes one fixed version of each, and compares every file with its fingerprint before an agent can read it.")));
 }
 
@@ -179,6 +180,16 @@ function rulesStep() {
       : U.now.rules === "own" ? [h("p", {}, "This folder has its own AGENTS.md, so this page does not touch it. Your agent can add the rules to it."), copyButton(sentence, "Copy a sentence for the chat", "ghost")]
         : h("div.acts", {}, h("button.btn", { type: "button", disabled: U.busy.rules, onclick: () => ask("rules", {}, "rules") }, U.now.folder ? `Put the rules in “${U.now.folder}”` : "Put the rules in my folder"), web(REPO + "/blob/main/AGENTS.template.md", "Read them first", ".ghost")),
     guardPart());
+}
+/* A program, not a skill: open-genealogy-kit, which tools/tree_file.py runs without network. */
+function treePart() {
+  const state = U.now.tree, ready = state === "ready", say = "Check my family tree file with “python3 tools/tree_file.py”, and tell me the most important mistakes first. Do not change the file. Ask me where it is.";
+  return h("div.guard", {}, h("h3", {}, "Do you have a family tree file?"),
+    h("p.small.soft", {}, "Ancestry, MyHeritage, and most genealogy programs can export your tree as a GEDCOM file (.ged). With this small program your agents find mistakes in it, see where a line stops, and compare it with the tree of a cousin. Living people stay hidden from them, and your file is never changed."),
+    ready ? h("p.said", { role: "status" }, h("b", {}, "The program is in place."), " Your tree file can stay where it is.") : null,
+    state === "python" ? h("p.doubt.small", {}, "It needs Python 3.11 or newer, and this page runs with an older one.") : null,
+    h("div.acts", {}, ready || state === "python" ? null : h("button.btn", { type: "button", disabled: U.busy.tree, onclick: () => ask("tree", {}, "tree") }, U.busy.tree ? "Getting it…" : state === "old" ? "Update the program" : "Add the program"),
+      ready ? copyButton(say, "Copy a sentence for the chat", "ghost") : null, web("https://github.com/ParaProServices/open-genealogy-kit", "By ParaProServices (MIT)", ".ghost")));
 }
 /* A hook of Claude Code. Other agents have no such hook, so the text says for whom it is. */
 function guardPart() {

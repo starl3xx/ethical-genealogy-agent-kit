@@ -9,6 +9,7 @@ Copy this file to `AGENTS.md` in your own genealogy repository (and reference it
 ## 1. Privacy, Living Relatives & Zero Leaks
 
 - **Protect living people:** Never commit living relatives' names, birth dates, addresses, contact info, photos, or private interview notes (`family-notes/`) to any public repository or unauthenticated page.
+- **A family tree file (`.ged`) holds living people:** Never open it yourself, and never copy it into a chat or into Git. Use `python3 tools/tree_file.py check family.ged` (also `find`, `gaps`, `line`, `compare`, `page`), which hides them and never changes the file.
 - **Never commit secrets or local machine details:** Keep `.env`, API keys (`DPLA_API_KEY`, `LOC_USER_AGENT`, `NARA_API_KEY`, `GOVINFO_API_KEY`, `NYPL_API_TOKEN`, `EUROPEANA_API_KEY`), passwords, personal email addresses, and absolute local filesystem paths out of Git, commit messages, and pull requests.
 - **Run a leak scrub before every commit/push:** `python3 tools/coord.py check` automatically checks for conflict markers, invalid image magic bytes, and leaked local paths or secret tokens.
 

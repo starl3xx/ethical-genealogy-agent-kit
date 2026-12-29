@@ -12,6 +12,8 @@ Supported upstream repositories (preserving original LICENSE & NOTICE files):
   - mattprusak/autoresearch-genealogy      (MIT)
   - ilya-yarats/genealogy-skills           (MIT)
   - Mathias5/ashkenazi-genealogy           (MIT)
+  - ParaProServices/open-genealogy-kit     (MIT): a program for tree files. It goes to `.agents/programs/`,
+    and tools/tree_file.py runs it.
 
 A skill is code and instructions that an agent will follow, so `sync` is strict:
   - Each repository is pinned to the commit in UPSTREAM_SOURCES. `--latest` opts out.
@@ -108,6 +110,20 @@ UPSTREAM_SOURCES: dict[str, dict[str, Any]] = {
         "leave_out": ("ashkenazi-genealogy/tests/",),  # only for its author, and one of its pictures is no picture
         "description": "Ashkenazi families: names across borders, records before 1835, and Hebrew dates (the archive-first-genealogy contributors)",
     },
+}
+
+# A program, not a skill. No agent runs it directly: tools/tree_file.py does, without network and without living people.
+UPSTREAM_SOURCES["open-genealogy"] = {
+    "repo": "ParaProServices/open-genealogy-kit",
+    "branch": "main",
+    "commit": "261627ed7d12e507c0fa710c0bba231869538ac4",
+    "license": "MIT",
+    "layout": "subpath",
+    "subpath": "packages/open-genealogy-kit/src",
+    "skill_name": "open-genealogy",
+    "home": "programs",
+    "python": (3, 11),
+    "description": "Reads, checks and compares family tree files, GEDCOM 5.5.1 and 7.0 (ParaProServices)",
 }
 
 # Parts of an outside skill that an agent must not run. The files stay as their author wrote them.
@@ -358,11 +374,12 @@ def sync_files_into_skill(
     leave_out: tuple[str, ...] = (),
     rules: str = "",
     accept: bool | None = None,
+    home: str = "skills",
 ) -> tuple[bool, list[str]]:
     """`rules` goes to the top of SKILL.md. `accept`: None checks nothing, False stops at a line that nobody has read yet,
-    and True says that the person has read those lines now."""
+    and True says that the person has read those lines now. `home`: skills, or programs."""
     agents_dir = target_root / ".agents"
-    skill_dir = agents_dir / "skills" / check_skill_name(skill_name)
+    skill_dir = agents_dir / home / check_skill_name(skill_name)
     if skill_dir.is_symlink():
         raise Refused(f"{skill_name} is installed as a link. Remove the link first")
     prefix = (src_prefix.rstrip("/") + "/") if src_prefix else ""
@@ -376,7 +393,7 @@ def sync_files_into_skill(
     if not wanted:
         raise Refused(f"No files found at prefix {src_prefix!r} in {repo}@{ref[:8]}")
     # Preserve upstream LICENSE & NOTICE inside every synced skill directory
-    for legal in ("LICENSE", "NOTICE"):
+    for legal in ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"):
         if legal in blobs:
             wanted.setdefault(legal, (legal, blobs[legal]))
     ours = {"SKILL.md": front_page.encode("utf-8")} if front_page and "SKILL.md" not in wanted else {}
@@ -419,7 +436,8 @@ def sync_files_into_skill(
         if "SKILL.md" in content:
             content["SKILL.md"] = with_rules(content["SKILL.md"], rules)
         swap_in(agents_dir, skill_dir, content, extra)
-    ensure_claude_symlink(target_root, skill_name)
+    if home == "skills":
+        ensure_claude_symlink(target_root, skill_name)
     return bool(changed), changed
 
 
@@ -503,6 +521,9 @@ def cmd_sync(args: argparse.Namespace) -> int:
     refused = 0
     for src_key, skill_filter in plan:
         info = UPSTREAM_SOURCES[src_key]
+        if sys.version_info < info.get("python", (3, 10)):
+            print(f"  LEFT OUT: {src_key} needs Python {'.'.join(map(str, info['python']))} or newer.")
+            continue
         sha = latest_commit(info["repo"], info["branch"]) if args.latest else info["commit"]
         if sha != info["commit"]:
             print(
@@ -540,7 +561,8 @@ def cmd_sync(args: argparse.Namespace) -> int:
                     skill_name=name,
                     dry_run=args.dry_run,
                     leave_out=info.get("leave_out", ()),
-                    rules=rules_for(name),
+                    rules=rules_for(name) if info.get("home", "skills") == "skills" else "",
+                    home=info.get("home", "skills"),
                     accept=args.i_read_them,
                 )
             except Refused as err:
@@ -563,6 +585,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
                 "rules": rules_mark(name),
                 "synced_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             }
+            manifest_path.parent.mkdir(parents=True, exist_ok=True)  # a program alone makes no folder for skills
             manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
     if refused:
