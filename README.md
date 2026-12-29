@@ -367,7 +367,7 @@ python3 tools/bootstrap_skills.py list-sources
 python3 tools/bootstrap_skills.py sync --preset starter
 ```
 
-A skill is code and instructions that your agent will follow, so `sync` does not take whatever is newest. Each outside repository is pinned to one commit, every file must match its Git hash in that commit, and a path that leaves the skill folder is refused. If your installed copy holds files that the commit does not have, that copy is moved to `.agents/skills-set-aside/`, not deleted. `--latest` takes the newest commit instead and prints a link to what changed. Read that first.
+A skill is code and instructions that your agent will follow, so `sync` does not take whatever is newest. Each outside repository is pinned to one commit, every file must match its Git hash in that commit, and a path that leaves the skill folder is refused. Only text and pictures go in: a package such as `.zip` or `.skill` is left out, because nobody can read it in a review. Where a guide of an outside skill breaks a rule of an archive, `sync` and the setup page say so. If your installed copy holds files that the commit does not have, that copy is moved to `.agents/skills-set-aside/`, not deleted. `--latest` takes the newest commit instead and prints a link to what changed. Read that first.
 
 ### 2. Configure optional keys & LoC allowlist (local `.env`, never committed)
 ```bash

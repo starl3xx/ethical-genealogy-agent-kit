@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.24 — 2026-12-28
+
+- Seven outside skills have a guide that lets an agent use FamilySearch, through an MCP server or the person's signed-in browser. The kit does not permit that. The installer and the setup page now say so for each of them, and the agent rules say that the kit's rule wins over an installed skill.
+- The installer takes only text and pictures. A package such as `.zip` or `.skill` is left out, because nobody can read it in a review. One outside project had one. A program file is refused, also when it has a harmless name.
+- Playbook: the advice for Find a Grave is now clearly for a link that a person opens.
+
 ## 1.0.23 — 2026-12-28
 
 - No more needless advice when the place is the state or the country of the archive itself, such as “The link holds only Iowa. Choose Iowa beside the results.”

@@ -9,6 +9,7 @@ import os
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -128,6 +129,31 @@ class BootstrapSkillsTests(unittest.TestCase):
                     mock.patch.object(bs, "list_upstream_tree", return_value=tree):
                 self.assertEqual(bs.main(["sync", "--source", "cuth", "--skill", skill, "--target", tmp, "--dry-run"]), 0)
             self.assertEqual("Do not run its `matricula` command" in out.getvalue(), warned)
+
+    def test_every_guide_that_sends_an_agent_to_familysearch_has_a_note(self):
+        for name in ("genealogy-research", "paper-trail", "archive-checklists", "interactive-family-tree-builder", "genealogy-gps-research",
+                     "land-probate-and-fan-club-archaeology", "colonial-american-and-us-state-records"):
+            self.assertIn("FamilySearch is for a person only", bs.SKILL_NOTES[name])
+
+    def test_only_files_that_a_person_can_read_are_installed(self):
+        files = {"SKILL.md": "# Démo\n".encode(), "a/pack.skill": b"PK\x03\x04", "b.ZIP": b"PK\x03\x04", "pic.png": b"\x89PNG\r\n\x1a\n\0\0"}
+        with tempfile.TemporaryDirectory() as tmp:
+            self.sync(Path(tmp), files, src_prefix="")
+            self.assertEqual(set(bs.installed_files(Path(tmp) / ".agents" / "skills" / "demo")), {"SKILL.md", "pic.png"})
+            for bad in (b"\x7fELF\x02\0", b"MZ\x90\0", b"PK\x03\x04\x14\0", b"\xff\xfe\xfa"):  # also with a harmless name
+                with self.subTest(bad), self.assertRaisesRegex(bs.Refused, "neither text nor a picture"):
+                    self.sync(Path(tmp), {**files, "notes.md": bad}, src_prefix="")
+            package = io.BytesIO()
+            with zipfile.ZipFile(package, "w") as z:
+                z.writestr("__main__.py", "print('hidden')")
+            for name, bad in (("pic.png", files["pic.png"] + package.getvalue()), ("notes.md", b"# Notes\n" + package.getvalue()), ("pic.png", b"just text"), ("notes.md", files["pic.png"])):
+                with self.subTest(name), self.assertRaisesRegex(bs.Refused, "neither text nor a picture"):
+                    self.sync(Path(tmp), {**files, name: bad}, src_prefix="")
+            self.assertEqual(set(bs.installed_files(Path(tmp) / ".agents" / "skills" / "demo")), {"SKILL.md", "pic.png"}, "the old skill stays")
+        tree = {"blobs": {"SKILL.md": bs.git_blob_sha(b"# Demo\n"), "genealogy-research.skill": "0" * 40}, "links": []}
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as out, mock.patch.object(bs, "list_upstream_tree", return_value=tree):
+            self.assertEqual(bs.main(["sync", "--source", "genealogy-research", "--target", tmp, "--dry-run"]), 0)
+        self.assertIn("LEFT OUT: genealogy-research.skill", out.getvalue())
 
     def test_a_changed_download_is_refused_before_any_write(self):
         good = {"demo/SKILL.md": b"# Demo\n", "demo/z.py": b"ok = True\n"}
