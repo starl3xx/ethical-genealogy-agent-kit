@@ -313,6 +313,8 @@ With an older version, use two lines:
 
 The plugin gives Claude the skills and the tools. Then type `/setup` in your own family repository. It adds the skills for your places and the shared rules.
 
+The edition for Claude's plugin directory is on the branch `claude-directory`. [Claude's plugin directory](docs/CLAUDE_DIRECTORY.md) says how it is built, and the [privacy policy](PRIVACY.md) says what the kit sends.
+
 ---
 
 ## Grok Bot plugin

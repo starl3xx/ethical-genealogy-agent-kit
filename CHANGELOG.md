@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.38 — 2026-12-29
+
+- New: an edition for Claude's plugin directory. `tools/claude_directory.py` builds it, and GitHub Actions keeps it on the branch `claude-directory`. See [Claude's plugin directory](docs/CLAUDE_DIRECTORY.md).
+- New: a [privacy policy](PRIVACY.md) that says what stays on your computer and what goes to an archive.
+- `.env.example` now uses `YOUR_API_KEY` for its examples, and the restore skill links to the OCRmyPDF installation guide.
+
 ## 1.0.37 — 2026-12-29
 
 - New: a test of reading quality from your own settled words (`tools/reading.py`, also `coord.py reading`). `set` makes a private test from the words that a person read on the desk. `sheet` gives a reader the pictures under neutral names, without the answers. `score` compares: right and certain gives 1 point, “cannot read” gives 0, and wrong and certain costs 2.

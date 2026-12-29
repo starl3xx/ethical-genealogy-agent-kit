@@ -36,7 +36,7 @@ Use this skill whenever an AI agent needs to search, verify, or download materia
 
 ## Quick Start Commands
 
-All commands run with standard Python 3.10+ (`python3 scripts/loc_archive_cli.py ...`) — no `pip install` needed. `scripts/` is beside this `SKILL.md`. If `genealogy-kit` is on the PATH, `genealogy-kit loc ...` runs the same commands with the shared archive locks.
+All commands run with standard Python 3.10+ (`python3 scripts/loc_archive_cli.py ...`) and need no other packages. `scripts/` is beside this `SKILL.md`. If `genealogy-kit` is on the PATH, `genealogy-kit loc ...` runs the same commands with the shared archive locks.
 
 ### 1. Check configuration, cache, and live open endpoints
 ```bash

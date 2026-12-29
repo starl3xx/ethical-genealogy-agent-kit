@@ -426,7 +426,7 @@ def install(names: list[str], say: Callable[[str], None] = lambda _: None, dry_r
     not_in_demo()
     tool, target, problems = str(KIT / "tools" / "bootstrap_skills.py"), str(root()), []
     # A plugin brings the kit's own skills itself, and a copy of only tools/ does not have them.
-    runs = [["install-local"]] if (KIT / "skills").is_dir() and "plugins" not in KIT.parts else []
+    runs = [["install-local"]] if (KIT / "skills").is_dir() and "plugins" not in KIT.parts and not is_plugin() else []
     for source, info in bootstrap.UPSTREAM_SOURCES.items():
         mine = [n for n in names if NOT_CUTH.get(n, "cuth") == source]
         if mine:
@@ -732,6 +732,8 @@ HOOK_FOR = "WebFetch|WebSearch|Bash|mcp__.*"  # WebSearch: the guard keeps the n
 
 def is_plugin() -> bool:
     """The plugin for Claude Code brings the hook itself."""
+    if (KIT / "hooks" / "hooks.json").is_file() and (KIT / ".claude-plugin" / "plugin.json").is_file():  # the edition from Claude's directory
+        return True
     return (KIT / ".claude-plugin" / "hooks.json").is_file() and "plugins" in KIT.parts and "cache" in KIT.parts
 
 

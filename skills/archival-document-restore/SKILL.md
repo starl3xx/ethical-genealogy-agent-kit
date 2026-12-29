@@ -34,7 +34,7 @@ See [`references/presets.md`](references/presets.md) for pipeline parameters and
 
 ## Searchable OCR for Newspaper PDFs (Included Stdlib Wrapper)
 
-Requires `ocrmypdf` and `tesseract` installed locally (e.g., `brew install ocrmypdf tesseract` or `apt install ocrmypdf tesseract-ocr`):
+Requires `ocrmypdf` and `tesseract` on this computer. The person installs them with the [OCRmyPDF installation guide](https://ocrmypdf.readthedocs.io/en/latest/installation.html):
 
 `SKILL_FOLDER` is the folder that holds this `SKILL.md`.
 
