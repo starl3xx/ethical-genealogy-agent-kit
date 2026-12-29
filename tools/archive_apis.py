@@ -13,6 +13,8 @@ Zero-dependency Python 3.10+ stdlib CLI shared cleanly across all Git worktrees:
   - Also audits LOC_USER_AGENT and DPLA_API_KEY in `doctor` with full redaction.
   - Honors shared tools/coord.py host locks, enforces polite per-host pacing, and
     trips a 1-hour circuit breaker on HTTP 403/429. Never bypasses WAFs or limits.
+  - On a cloud computer that adds keys on the way out, ARCHIVE_KEYS_BY_PROXY=NARA_API_KEY,NYPL_API_TOKEN
+    makes the client send those requests without a key, so that the platform can add it.
 """
 from __future__ import annotations
 
@@ -41,6 +43,7 @@ MIN_HOST_GAP: dict[str, float] = {
 }
 
 BREAKER_COOLDOWN_SECONDS = 3600
+BY_PROXY = "added-by-the-platform"
 HIDDEN_REFUSAL_COOLDOWN_SECONDS = 300
 
 KEY_SPECS: list[dict[str, str]] = [
@@ -188,9 +191,27 @@ def load_config(env_file: str | None = None, cwd: Path | None = None) -> dict[st
     return merged
 
 
+def with_proxy_keys(config: dict[str, str]) -> dict[str, str]:
+    """Mark the keys that the platform adds to each request. A key that is here already wins."""
+    names = {n.strip() for n in os.environ.get("ARCHIVE_KEYS_BY_PROXY", "").split(",")}
+    known = {"NARA_API_KEY", "GOVINFO_API_KEY", "DATA_GOV_API_KEY", "NYPL_API_TOKEN", "EUROPEANA_API_KEY"}
+    return {**config, **{n: BY_PROXY for n in names & known if not config.get(n, "").strip()}}
+
+
+def without_proxy_keys(url: str, headers: dict[str, str]) -> tuple[str, dict[str, str]]:
+    headers = {k: v for k, v in headers.items() if BY_PROXY not in v}
+    parts = urllib.parse.urlsplit(url)
+    if BY_PROXY in parts.query:
+        pairs = [(k, v) for k, v in urllib.parse.parse_qsl(parts.query, keep_blank_values=True) if v != BY_PROXY]
+        url = urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(pairs)))
+    return url, headers
+
+
 def mask_secret(val: str) -> str:
     """Never expose any characters of a secret API key or token."""
     cleaned = (val or "").strip()
+    if cleaned == BY_PROXY:
+        return "added by the platform"
     if not cleaned:
         return "unset"
     return f"set ({len(cleaned)} chars, redacted)"
@@ -338,6 +359,7 @@ class PoliteApiClient:
             "Accept": "application/json",
             **(headers or {}),
         }
+        url, req_headers = without_proxy_keys(url, req_headers)
         payload: bytes | None = None
         if json_body is not None:
             payload = json.dumps(json_body).encode("utf-8")
@@ -804,7 +826,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None, *, transport: Any = None, clock: Any = None, sleeper: Any = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    config = load_config(env_file=args.env_file)
+    config = with_proxy_keys(load_config(env_file=args.env_file))
     cache_dir = default_cache_dir(config, override=args.cache_dir)
     client = PoliteApiClient(cache_dir, transport=transport, clock=clock, sleeper=sleeper)
 
