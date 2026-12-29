@@ -854,7 +854,7 @@ class InstallTests(BoardCase):
         self.assertTrue((family / ".git" / "genealogy-coord" / "desk.json").is_file())
         bare = family / "tools"
         bare.mkdir()
-        for name in ("desk.py", "desk_sites.py", "desk.html", "handwriting_queue.py", "setup.py", "setup.js", "archive_apis.py", "bootstrap_skills.py", "archives.py", "archives.json", "skill_check.py", "skill_reviewed.json", "tree_file.py"):  # without coord.py
+        for name in ("desk.py", "desk_sites.py", "desk.html", "handwriting_queue.py", "setup.py", "setup.js", "archive_apis.py", "bootstrap_skills.py", "archives.py", "archives.json", "skill_check.py", "skill_reviewed.json", "tree_file.py", "text_check.py", "refusals.py"):  # without coord.py
             shutil.copy(TOOLS / name, bare / name)
         self.assertIn("[S001]", self.desk_in(bare, family / "scans", "list"))
         self.desk_in(bare, family, "export", "--out", "copy.html")

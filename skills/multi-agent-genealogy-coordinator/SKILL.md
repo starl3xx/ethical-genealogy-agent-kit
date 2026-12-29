@@ -41,7 +41,8 @@ If `genealogy-kit` is on the PATH, run `genealogy-kit coord ...` and `genealogy-
      ```
    - If any archive serves a Cloudflare challenge, CAPTCHA, or `HTTP 429`, stop immediately and trip the shared breaker:
      ```bash
-     python3 tools/coord.py turn refused <host> --why "<reason>"
+     python3 tools/coord.py turn refused <host> --kind captcha|login|too-many|blocked|error|paywall --why "<what you saw>"
+     python3 tools/coord.py log search "<archive>" "<place>" "<query>" --result refused --kind <kind>   # never --result none
      ```
 5. **Log searches, inspected pages, and verified dead ends:**
    - **Opened is not read:** log every inspected image or register page immediately:

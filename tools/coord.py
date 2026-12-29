@@ -11,6 +11,7 @@ worktrees one shared, conflict-free runtime directory at
   - who                            Who may search this archive: a program, or only a person? (archives.py)
   - turn run|refused|status|list|clear  Per-host pacing & shared circuit breaker
   - log seen|search|read|recent    Deduplicated search/page log (positive control required!)
+                                   A search that was stopped is `--result refused --kind ...`, never `none` (refusals.py)
   - dead-end / tactic              Permanent ruled-out namesakes & shared archive tips
   - blind-request / prep / resolve Cross-provider metadata-stripped handwriting review
   - desk ...                       The human desk: searches and handwriting for a person (desk.py)
@@ -42,6 +43,7 @@ except ImportError:  # Windows fallback
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import archives  # noqa: E402
+import refusals  # noqa: E402
 
 # The archives that are closed from the start. The list, the reasons and the terms are in archives.json.
 DEFAULT_HARD_LOCKS: dict[str, str] = {
@@ -51,6 +53,7 @@ DEFAULT_HARD_LOCKS: dict[str, str] = {
 }
 
 COOLDOWN_SECONDS = 3600
+REFUSAL_KINDS = refusals.KINDS  # cmd_turn has a number with the name `refusals`
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".tif", ".tiff"}
 
@@ -398,7 +401,9 @@ def cmd_turn(args: argparse.Namespace) -> int:
         with file_lock(lck):
             s = read_json(fp, {"site": site, "refusals": 0, "last": 0, "until": 0})
             s["refusals"] = int(s.get("refusals", 0) or 0) + 1
-            s["why"] = args.why or "blocked/rate-limited"
+            said = " ".join((args.why or "").split())
+            s["kind"] = args.kind or ""  # every tool that shows `why` also shows the kind
+            s["why"] = (f"{args.kind}: {said or REFUSAL_KINDS[args.kind]}" if args.kind else said) or "blocked/rate-limited"
             s["until"] = time.time() + int(args.cooldown)
             s["last"] = time.time()
             write_json(fp, s)
@@ -449,12 +454,52 @@ def cmd_turn(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 # Research Log (seen / search / read / recent) — Positive Controls Enforced!
 # ---------------------------------------------------------------------------
+def result_words(row: dict[str, Any]) -> str:
+    """The result of a logged search. A refused search must never look like `none` in a list."""
+    if row.get("result") != "refused":
+        return str(row.get("result", ""))
+    kind = row.get("kind") or "no kind given"
+    return f"REFUSED ({kind}: {refusals.KINDS.get(kind, 'the search was stopped')}; no answer, so this is no \"not found\")"
+
+
+def refused_last(archive: str, surname: str) -> dict[str, Any] | None:
+    """The newest logged search for this surname in this archive, if it was refused. The archive must have the same
+    name in both places, and the search must name the surname: this check does not guess."""
+    def plain(text: Any) -> str:
+        return " ".join(str(text or "").split()).casefold()
+
+    rows = [r for r in read_jsonl(coord_dir() / "research-log" / "searches.jsonl")
+            if plain(r.get("archive")) == plain(archive) and plain(surname) in plain(f"{r.get('query')} {r.get('place')} {r.get('note')}")]
+    return rows[-1] if rows and rows[-1].get("result") == "refused" else None
+
+
 def cmd_log(args: argparse.Namespace) -> int:
     log_dir = coord_dir() / "research-log"
     searches_path = log_dir / "searches.jsonl"
     pages_path = log_dir / "pages.jsonl"
 
     if args.log_cmd == "search":
+        try:
+            page = refusals.first_part(args.body_file) if args.body_file else b""
+        except OSError as err:
+            print(f"Cannot read --body-file: {err}", file=sys.stderr)
+            return 2
+        looks = refusals.name(args.status, page)  # what the answer itself looks like, if the agent kept it
+        kind = (args.kind or looks) if args.result == "refused" else ""
+        if args.result == "refused" and not kind:
+            print(f"REFUSED: say what stopped the search: --kind {' | '.join(refusals.KINDS)}.", file=sys.stderr)
+            return 2
+        if args.result != "refused" and args.kind:
+            print("REFUSED: --kind goes with --result refused. A search that was stopped has no other result.", file=sys.stderr)
+            return 2
+        if args.result in ("none", "not searchable") and looks:
+            print(
+                f"REFUSED: this answer looks like {refusals.KINDS[looks]}. That is no answer, so it is not `{args.result}`: "
+                f"it says nothing about the family. Log it with --result refused --kind {looks}. {refusals.next_step(looks)} "
+                "If the page is a real page of results, leave out --status and --body-file, and say in --note what the page shows.",
+                file=sys.stderr,
+            )
+            return 2
         if args.result == "none" and not (args.control or "").strip():
             print(
                 "REFUSED: --result none requires --control '<known match found in same archive>' "
@@ -468,12 +513,17 @@ def cmd_log(args: argparse.Namespace) -> int:
             "place": args.place,
             "query": args.query,
             "result": args.result,
+            **({"kind": kind} if kind else {}),
+            **({"status": args.status} if args.status is not None else {}),
             "control": args.control or "",
             "note": args.note or "",
             "branch": current_branch(),
         }
         append_jsonl(searches_path, entry)
-        print("logged")
+        if kind:
+            print(f"logged as refused ({kind}). This search got no answer: it is no \"not found\", and no basis for a dead end.\n{refusals.next_step(kind)}")
+        else:
+            print("logged")
         return 0
 
     if args.log_cmd == "read":
@@ -500,7 +550,7 @@ def cmd_log(args: argparse.Namespace) -> int:
         ]
         print(f"Matching searches ({len(s_hits)}):")
         for r in s_hits[-15:]:
-            print(f"  [{r['ts'][:10]}] {r['archive']} | {r['place']} | {r['query']} -> {r['result']} {r.get('note','')}")
+            print(f"  [{r['ts'][:10]}] {r['archive']} | {r['place']} | {r['query']} -> {result_words(r)} {r.get('note','')}")
         print(f"Matching pages read ({len(p_hits)}):")
         for r in p_hits[-15:]:
             print(f"  [{r['ts'][:10]}] {r['register']} p.{r['page']}: {r['summary']}")
@@ -513,7 +563,7 @@ def cmd_log(args: argparse.Namespace) -> int:
     if args.log_cmd == "recent":
         n = args.limit
         for r in read_jsonl(searches_path)[-n:]:
-            print(f"SEARCH [{r['ts'][:16]}] {r['archive']} | {r['place']} | {r['query']} -> {r['result']}")
+            print(f"SEARCH [{r['ts'][:16]}] {r['archive']} | {r['place']} | {r['query']} -> {result_words(r)}")
         for r in read_jsonl(pages_path)[-n:]:
             print(f"READ   [{r['ts'][:16]}] {r['register']} p.{r['page']}: {r['summary']}")
         return 0
@@ -527,6 +577,15 @@ def cmd_log(args: argparse.Namespace) -> int:
 def cmd_dead_end(args: argparse.Namespace) -> int:
     if not (args.control or "").strip():
         print("REFUSED: dead-end requires a verified positive --control.", file=sys.stderr)
+        return 2
+    stopped = refused_last(args.archive, args.surname)
+    if stopped:
+        print(
+            f"REFUSED: the last search for {args.surname} in {args.archive} was refused ({stopped.get('kind') or 'no kind given'}, {str(stopped.get('ts'))[:10]}). "
+            "A search that got no answer rules nobody out. Search again when the archive answers, or give the search to a person "
+            "(python3 tools/desk.py ask). Log that search, and then record the dead end.",
+            file=sys.stderr,
+        )
         return 2
     d = coord_dir()
     p = d / "dead-ends.json"
@@ -1063,7 +1122,8 @@ def build_parser() -> argparse.ArgumentParser:
     tc.add_argument("--force", action="store_true", help="Required to clear a hard-locked site")
     tr = tsub.add_parser("refused")
     tr.add_argument("site")
-    tr.add_argument("--why", default="")
+    tr.add_argument("--kind", choices=list(refusals.KINDS), help="what stopped you: " + "; ".join(f"{k} = {v}" for k, v in refusals.KINDS.items()))
+    tr.add_argument("--why", default="", help="what you saw, in your own words")
     tr.add_argument("--cooldown", type=int, default=COOLDOWN_SECONDS)
     trun = tsub.add_parser("run")
     trun.add_argument("site")
@@ -1077,8 +1137,12 @@ def build_parser() -> argparse.ArgumentParser:
     ls.add_argument("archive")
     ls.add_argument("place")
     ls.add_argument("query")
-    ls.add_argument("--result", required=True, choices=["found", "none", "not searchable"])
-    ls.add_argument("--control", default="")
+    ls.add_argument("--result", required=True, choices=["found", "none", "not searchable", "refused"],
+                    help="refused: the search was stopped and got no answer. That is never `none`")
+    ls.add_argument("--kind", choices=list(refusals.KINDS), help="with --result refused, what stopped the search: " + "; ".join(f"{k} = {v}" for k, v in refusals.KINDS.items()))
+    ls.add_argument("--status", type=int, help="the HTTP status of the answer, if you know it; a refusal cannot be logged as `none`")
+    ls.add_argument("--body-file", default="", help="the page that came back, if you saved it; its first part is checked for the marks of a refusal")
+    ls.add_argument("--control", default="", help="with --result none: a known name that the same search does find")
     ls.add_argument("--note", default="")
     lr = lsub.add_parser("read")
     lr.add_argument("register")
@@ -1090,7 +1154,7 @@ def build_parser() -> argparse.ArgumentParser:
     lrec.add_argument("--limit", type=int, default=15)
 
     # dead-end & tactic
-    de = sub.add_parser("dead-end", help="Log a permanently ruled-out namesake (requires --control)")
+    de = sub.add_parser("dead-end", help="Log a permanently ruled-out namesake (requires --control; a refused search is no basis for it)")
     de.add_argument("surname")
     de.add_argument("candidate")
     de.add_argument("--archive", required=True)
@@ -1130,13 +1194,14 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("desk", help="The human desk: searches and handwriting for a person (ask, inbox, open, demo, sites, ...)")
     sub.add_parser("disk", help="Free space, worktrees, and old downloads: what to keep and what may go (it deletes nothing)")
     sub.add_parser("living", help="Who counts as living, the private list of their names, and a scan of what goes out (rule, add, from-tree, scan, canary)")
+    sub.add_parser("text", help="Check a pasted text or an email for a line that was written for an AI agent (text_check.py)")
     sub.add_parser("uncertain", help="Word-level uncertain-handwriting human verification queue (add, page, list, sheet, resolve)")
 
     return p
 
 
 # Commands that are a tool of their own: `coord.py NAME ...` runs that script with the rest of the line.
-FORWARD = {"uncertain": "handwriting_queue.py", "desk": "desk.py", "disk": "disk_hygiene.py", "living": "living.py"}
+FORWARD = {"uncertain": "handwriting_queue.py", "desk": "desk.py", "disk": "disk_hygiene.py", "living": "living.py", "text": "text_check.py"}
 
 
 def main(argv: list[str] | None = None) -> int:

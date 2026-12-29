@@ -15,10 +15,18 @@ Zero-dependency Python 3.10+ stdlib CLI shared cleanly across all Git worktrees:
     trips a 1-hour circuit breaker on HTTP 403/429. Never bypasses WAFs or limits.
   - On a cloud computer that adds keys on the way out, ARCHIVE_KEYS_BY_PROXY=NARA_API_KEY,NYPL_API_TOKEN
     makes the client send those requests without a key, so that the platform can add it.
+  - Counts its own requests for each key and calendar month (UTC) in `api-usage.json` in the
+    shared coordinator folder. The NARA key allows 10,000 requests a month, and a key that
+    goes over is blocked until the 1st. `doctor` shows used and limit. At 80 % the tool warns,
+    and at the limit it refuses before it sends. `.env` can set NARA_MONTHLY_LIMIT (the higher
+    tier is 150,000) and NYPL_MONTHLY_LIMIT. For the other keys it only counts.
+    The count knows only this tool on this computer: a request from another program is not in it.
+  - Names a refusal by its kind (tools/refusals.py), so that nobody logs it as "not found".
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -29,7 +37,15 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None  # type: ignore[assignment]
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import refusals  # noqa: E402
 
 VERSION = "1.0.0"
 
@@ -90,9 +106,15 @@ KEY_SPECS: list[dict[str, str]] = [
 class ArchiveApiError(RuntimeError):
     """Raised on ethical guardrails, missing keys, or circuit-breaker trips."""
 
+    kind = ""  # the kind of refusal, as tools/refusals.py names it, or nothing
+
 
 class CircuitBreakerOpenError(ArchiveApiError):
     """Raised when a host is cooling down after HTTP 403/429."""
+
+
+class MonthlyLimitError(ArchiveApiError):
+    """Raised before a request that would go over the monthly limit of a key."""
 
 
 def find_git_common_dir(start: Path) -> Path | None:
@@ -184,6 +206,8 @@ def load_config(env_file: str | None = None, cwd: Path | None = None) -> dict[st
         "NYPL_API_TOKEN",
         "EUROPEANA_API_KEY",
         "ARCHIVE_API_CACHE_DIR",
+        "NARA_MONTHLY_LIMIT",
+        "NYPL_MONTHLY_LIMIT",
     ):
         if os.environ.get(key):
             merged[key] = os.environ[key]
@@ -273,6 +297,109 @@ def coord_host_lock_reason(host: str, cwd: Path | None = None) -> str | None:
     return None
 
 
+# ---------------------------------------------------------------------------
+# A monthly count for each key
+# ---------------------------------------------------------------------------
+SERVICES = {"NARA_API_KEY": "nara", "GOVINFO_API_KEY": "govinfo", "NYPL_API_TOKEN": "nypl", "EUROPEANA_API_KEY": "europeana"}
+SERVICE_NAMES = {"nara": "NARA", "govinfo": "GovInfo", "nypl": "NYPL", "europeana": "Europeana"}
+MONTHLY_LIMITS: dict[str, tuple[str, int]] = {"nara": ("NARA_MONTHLY_LIMIT", 10_000), "nypl": ("NYPL_MONTHLY_LIMIT", 10_000)}  # the others: count only
+WARN_FROM = 0.8
+INSTEAD = {
+    "nara": "Until then, search https://catalog.archives.gov by hand, or put the search on the human desk (python3 tools/desk.py ask). "
+            "For a large project, ask Catalog_API@nara.gov for the higher tier (150,000 a month), and then set NARA_MONTHLY_LIMIT=150000 in .env.",
+    "nypl": "Until then, search https://digitalcollections.nypl.org by hand, or put the search on the human desk (python3 tools/desk.py ask). "
+            "If NYPL gave your token a higher limit, set NYPL_MONTHLY_LIMIT in .env.",
+}
+
+
+def coord_folder(cwd: Path | None = None) -> Path:
+    """The shared coordinator folder, where tools/coord.py keeps its files too."""
+    override = os.environ.get("GENEALOGY_COORD_DIR", "").strip()
+    if override:
+        return Path(override).expanduser().resolve()
+    here = (cwd or Path.cwd()).resolve()
+    common = find_git_common_dir(here)
+    return common / "genealogy-coord" if common else here / ".genealogy-coord"
+
+
+def month_of(now: float) -> tuple[str, str]:
+    """The calendar month in UTC, such as 2026-12, and the day on which the next one starts."""
+    t = time.gmtime(now)
+    return f"{t.tm_year:04d}-{t.tm_mon:02d}", f"{t.tm_year + t.tm_mon // 12:04d}-{t.tm_mon % 12 + 1:02d}-01"
+
+
+def monthly_limits(config: dict[str, str]) -> dict[str, int]:
+    """The limit of each key that has one. A value in .env that is no whole number above zero does not count."""
+    given = {service: re.sub(r"[,._ ](?=\d{3}(?:\D|$))", "", config.get(env, "").strip()) for service, (env, _) in MONTHLY_LIMITS.items()}  # 150,000 or 150.000
+    return {service: int(given[service]) if re.fullmatch(r"[0-9]+", given[service]) and int(given[service]) > 0 else usual
+            for service, (_, usual) in MONTHLY_LIMITS.items()}
+
+
+@contextlib.contextmanager
+def usage_file(cwd: Path | None = None, write: bool = False) -> Iterator[dict[str, dict[str, int]]]:
+    """{month: {service: requests}} behind a lock, because two agents can call at the same time.
+    A damaged file stops the request: without the count, nobody knows how much of the month is left."""
+    folder = coord_folder(cwd)
+    path = folder / "api-usage.json"
+    if not write and not path.is_file():  # nothing was counted yet, and a look makes no folder
+        yield {}
+        return
+    folder.mkdir(parents=True, exist_ok=True)
+    with open(folder / "api-usage.lock", "a+", encoding="utf-8") as lock:
+        if fcntl is not None:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX if write else fcntl.LOCK_SH)
+        try:
+            data: Any = {}
+            if path.is_file():
+                try:
+                    data = json.loads(path.read_text(encoding="utf-8"))
+                except ValueError:
+                    data = None
+            counts = [n for v in data.values() for n in (v.values() if isinstance(v, dict) else [None])] if isinstance(data, dict) else [None]
+            if any(not isinstance(n, int) or isinstance(n, bool) or n < 0 for n in counts):  # a count that is no whole number is no count
+                raise ArchiveApiError(f"{path.name} in the coordinator folder is damaged, so nobody knows how many requests are left "
+                                      "this month. Repair it or move it away, then try again.")
+            yield data
+            if write:
+                tmp = path.with_suffix(".json.tmp")
+                tmp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+                tmp.replace(path)
+        finally:
+            if fcntl is not None:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+
+
+def count_request(service: str, limit: int | None, now: float, cwd: Path | None = None) -> int:
+    """Count one request of this month, and give the new number. At the limit it counts nothing and refuses."""
+    month, again = month_of(now)
+    with usage_file(cwd, write=True) as data:
+        used = int(data.get(month, {}).get(service, 0) or 0)
+        if limit and used >= limit:
+            raise MonthlyLimitError(
+                f"The {SERVICE_NAMES[service]} key has used {used:,} of {limit:,} requests in {month}, by the count of this tool. "
+                f"This request was not sent, because a key that goes over is blocked until the 1st. The count starts again on {again} (UTC). "
+                + INSTEAD.get(service, "Until then, put the search on the human desk: python3 tools/desk.py ask."))
+        data.setdefault(month, {})[service] = used + 1
+    if limit and used + 1 >= WARN_FROM * limit:
+        print(f"WARNING: the {SERVICE_NAMES[service]} key has used {used + 1:,} of {limit:,} requests in {month} ({100 * (used + 1) // limit} %). "
+              f"At {limit:,} this tool stops. The count starts again on {again} (UTC). Keep the rest for the searches that matter most.", file=sys.stderr)
+    return used + 1
+
+
+def usage_report(config: dict[str, str], now: float, cwd: Path | None = None) -> dict[str, Any]:
+    """Used and limit of each key in this month, for `doctor`."""
+    month, again = month_of(now)
+    limits = monthly_limits(config)
+    try:
+        with usage_file(cwd) as data:
+            used = {k: int(v or 0) for k, v in data.get(month, {}).items()}
+    except ArchiveApiError as err:
+        return {"error": str(err)}
+    return {service: {"month": month, "used": used.get(service, 0), "limit": limits.get(service),
+                      "left": max(0, limits[service] - used.get(service, 0)) if service in limits else None, "starts_again": again}
+            for service in SERVICE_NAMES}
+
+
 class PoliteApiClient:
     """Rate-limited, circuit-breaker-guarded stdlib HTTP JSON client."""
 
@@ -283,7 +410,9 @@ class PoliteApiClient:
         clock: Any = None,
         sleeper: Any = None,
         cwd: Path | None = None,
+        limits: dict[str, int] | None = None,
     ) -> None:
+        self.limits = limits if limits is not None else monthly_limits({})
         self.cache_dir = cache_dir
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.state_file = self.cache_dir / "host_state.json"
@@ -349,9 +478,13 @@ class PoliteApiClient:
         headers: dict[str, str] | None = None,
         json_body: dict[str, Any] | None = None,
         timeout: int = 30,
+        service: str = "",
     ) -> dict[str, Any]:
+        """`service` names the key that this request uses (nara, govinfo, nypl, europeana), for the monthly count."""
         host = urllib.parse.urlsplit(url).hostname or ""
         self.check_breakers(host)
+        if service:  # a request that a breaker stopped is not sent, so it is not counted
+            count_request(service, self.limits.get(service), float(self.clock()), self.cwd)
         self._pace(host)
 
         req_headers = {
@@ -395,25 +528,25 @@ class PoliteApiClient:
     ) -> dict[str, Any]:
         norm_headers = {k.lower(): v for k, v in headers.items()}
         safe_url = redact_url(url)
+        kind = refusals.name(status, body)
         if status in (403, 429):
             cf = norm_headers.get("cf-mitigated", "")
             reason = (
-                f"HTTP {status} ({cf or 'rate-limit/WAF'}) on {safe_url}"
+                f"HTTP {status} ({kind}: {cf or refusals.KINDS[kind]}) on {safe_url}"
             )
             retry_after = norm_headers.get("retry-after", "")
             cooldown = int(retry_after) if retry_after.isdigit() else BREAKER_COOLDOWN_SECONDS
             self._trip(host, reason, cooldown=max(60, cooldown))
-            raise CircuitBreakerOpenError(
-                f"{reason}. Tripped circuit breaker; never bypass challenges or limits."
-            )
+            raise self._refused(kind, f"{reason}. Tripped circuit breaker; never bypass challenges or limits.")
         # Some catalogs (NARA's is one) sit behind a CDN that swaps a refusal for the
         # site's own web page and sends it as HTTP 200, so the status alone looks fine.
         if status == 200 and "error from cloudfront" in norm_headers.get("x-cache", "").lower():
             reason = f"Hidden refusal (web page sent as HTTP 200) on {safe_url}"
             self._trip(host, reason, cooldown=HIDDEN_REFUSAL_COOLDOWN_SECONDS)
-            raise CircuitBreakerOpenError(
+            raise self._refused(
+                kind or "blocked",
                 f"{reason}. Check your API key in .env first: a missing or wrong key is the usual cause. "
-                f"Paused this host for {HIDDEN_REFUSAL_COOLDOWN_SECONDS // 60} minutes."
+                f"Paused this host for {HIDDEN_REFUSAL_COOLDOWN_SECONDS // 60} minutes.",
             )
         if status == 401:
             raise ArchiveApiError(
@@ -421,12 +554,26 @@ class PoliteApiClient:
             )
         if status >= 400:
             snippet = body.decode("utf-8", errors="replace")[:220].strip()
+            if kind and (status >= 500 or status in refusals.STATUS):  # a server error or a paywall: no breaker, but still no "not found"
+                raise self._refused(kind, f"HTTP {status} from {host} ({safe_url}): {snippet}", ArchiveApiError)
             raise ArchiveApiError(f"HTTP {status} from {host} ({safe_url}): {snippet}")
         try:
             data = json.loads(body.decode("utf-8"))
-        except json.JSONDecodeError as err:
+        except ValueError as err:
+            if kind:  # a web page in place of data, with the marks of a refusal
+                reason = f"{refusals.KINDS[kind].capitalize()} in place of data on {safe_url}"
+                self._trip(host, reason, cooldown=HIDDEN_REFUSAL_COOLDOWN_SECONDS)
+                raise self._refused(kind, f"{reason}. Paused this host for {HIDDEN_REFUSAL_COOLDOWN_SECONDS // 60} minutes.") from err
             raise ArchiveApiError(f"Non-JSON response from {host} ({safe_url})") from err
         return data if isinstance(data, dict) else {"items": data}
+
+    @staticmethod
+    def _refused(kind: str, words: str, error: type[ArchiveApiError] = CircuitBreakerOpenError) -> ArchiveApiError:
+        """A refusal with its kind, and with the way to log it: it is never a search that found nothing."""
+        err = error(f"{words} This is a refusal ({kind}) and no \"not found\": log the search with "
+                    f"`python3 tools/coord.py log search ... --result refused --kind {kind}`.")
+        err.kind = kind
+        return err
 
 
 # ---------------------------------------------------------------------------
@@ -447,6 +594,7 @@ def get_govinfo_key(config: dict[str, str], demo: bool = False) -> str:
 
 def cmd_doctor(args: argparse.Namespace, client: PoliteApiClient, config: dict[str, str]) -> dict[str, Any]:
     keys_report = []
+    requests = usage_report(config, float(client.clock()), client.cwd)
     for spec in KEY_SPECS:
         primary = config.get(spec["env"], "").strip()
         alt_name = spec.get("alt", "")
@@ -463,6 +611,7 @@ def cmd_doctor(args: argparse.Namespace, client: PoliteApiClient, config: dict[s
                 "name": spec["name"],
                 "tool": spec["tool"],
                 "signup": spec["signup"],
+                "requests": requests.get(SERVICES.get(spec["env"], "")),  # of this month; none: this tool does not use the key
             }
         )
 
@@ -473,6 +622,7 @@ def cmd_doctor(args: argparse.Namespace, client: PoliteApiClient, config: dict[s
                 res = client.request_json(
                     "https://catalog.archives.gov/api/v2/records/search?q=constitution&limit=1",
                     headers={"X-Api-Key": config["NARA_API_KEY"]},
+                    service="nara",
                 )
                 probes["nara_v2"] = {"ok": True, "hits": res.get("body", {}).get("hits", {}).get("total", {}).get("value")}
             except Exception as err:
@@ -486,6 +636,7 @@ def cmd_doctor(args: argparse.Namespace, client: PoliteApiClient, config: dict[s
                 res = client.request_json(
                     "https://api.govinfo.gov/collections",
                     headers={"X-Api-Key": gk or "DEMO_KEY"},
+                    service="govinfo" if gk else "",
                 )
                 probes["govinfo"] = {
                     "ok": True,
@@ -502,6 +653,7 @@ def cmd_doctor(args: argparse.Namespace, client: PoliteApiClient, config: dict[s
                 res = client.request_json(
                     "https://api.repo.nypl.org/api/v2/items/search?q=Brooklyn&per_page=1",
                     headers={"Authorization": f'Token token="{config["NYPL_API_TOKEN"]}"'},
+                    service="nypl",
                 )
                 probes["nypl"] = {"ok": True, "numResults": res.get("nyplAPI", {}).get("response", {}).get("numResults")}
             except Exception as err:
@@ -512,7 +664,7 @@ def cmd_doctor(args: argparse.Namespace, client: PoliteApiClient, config: dict[s
         if config.get("EUROPEANA_API_KEY"):
             try:
                 q = urllib.parse.urlencode({"query": "Amsterdam", "rows": 1, "wskey": config["EUROPEANA_API_KEY"]})
-                res = client.request_json(f"https://api.europeana.eu/record/v2/search.json?{q}")
+                res = client.request_json(f"https://api.europeana.eu/record/v2/search.json?{q}", service="europeana")
                 probes["europeana"] = {"ok": bool(res.get("success", True)), "totalResults": res.get("totalResults")}
             except Exception as err:
                 probes["europeana"] = {"ok": False, "error": str(err)}
@@ -526,6 +678,8 @@ def cmd_doctor(args: argparse.Namespace, client: PoliteApiClient, config: dict[s
         "configured_count": sum(1 for k in keys_report if k["configured"]),
         "total_keys": len(keys_report),
         "keys": keys_report,
+        "requests_note": requests.get("error") or "`requests` counts what this tool sent on this computer in this calendar month (UTC). "
+                         "A request from another program or computer is not in it. `limit` is null where the tool only counts.",
         **({"probes": probes} if args.probe else {}),
     }
 
@@ -596,7 +750,7 @@ def cmd_nara(args: argparse.Namespace, client: PoliteApiClient, config: dict[str
     qs = urllib.parse.urlencode(params)
     if api_key:
         url = f"https://catalog.archives.gov/api/v2/records/search?{qs}"
-        data = client.request_json(url, headers={"X-Api-Key": api_key})
+        data = client.request_json(url, headers={"X-Api-Key": api_key}, service="nara")
         mode = "v2_authenticated"
     else:
         url = f"https://catalog.archives.gov/proxy/v3/records/search?{qs}"
@@ -637,6 +791,7 @@ def cmd_govinfo(args: argparse.Namespace, client: PoliteApiClient, config: dict[
         method="POST",
         headers={"X-Api-Key": key},
         json_body=body,
+        service="" if key == "DEMO_KEY" else "govinfo",
     )
     items = []
     for r in data.get("results", []):
@@ -668,7 +823,7 @@ def cmd_govinfo_package(args: argparse.Namespace, client: PoliteApiClient, confi
     key = get_govinfo_key(config, demo=args.demo)
     pkg = urllib.parse.quote(args.package_id.strip(), safe="")
     url = f"https://api.govinfo.gov/packages/{pkg}/summary"
-    data = client.request_json(url, headers={"X-Api-Key": key})
+    data = client.request_json(url, headers={"X-Api-Key": key}, service="" if key == "DEMO_KEY" else "govinfo")
     return {
         "ok": True,
         "archive": "GovInfo",
@@ -698,7 +853,7 @@ def cmd_nypl(args: argparse.Namespace, client: PoliteApiClient, config: dict[str
         params["field"] = args.field
     qs = urllib.parse.urlencode(params)
     url = f"https://api.repo.nypl.org/api/v2/items/search?{qs}"
-    data = client.request_json(url, headers={"Authorization": f'Token token="{token}"'})
+    data = client.request_json(url, headers={"Authorization": f'Token token="{token}"'}, service="nypl")
     resp = data.get("nyplAPI", {}).get("response", {})
     raw_items = resp.get("result", [])
     if isinstance(raw_items, dict):
@@ -748,7 +903,7 @@ def cmd_europeana(args: argparse.Namespace, client: PoliteApiClient, config: dic
         params.append(("qf", f"TYPE:{args.media.upper()}"))
     qs = urllib.parse.urlencode(params)
     url = f"https://api.europeana.eu/record/v2/search.json?{qs}"
-    data = client.request_json(url)
+    data = client.request_json(url, service="europeana")
     results = []
     for r in data.get("items", []):
         if not isinstance(r, dict):
@@ -828,7 +983,7 @@ def main(argv: list[str] | None = None, *, transport: Any = None, clock: Any = N
     args = parser.parse_args(argv)
     config = with_proxy_keys(load_config(env_file=args.env_file))
     cache_dir = default_cache_dir(config, override=args.cache_dir)
-    client = PoliteApiClient(cache_dir, transport=transport, clock=clock, sleeper=sleeper)
+    client = PoliteApiClient(cache_dir, transport=transport, clock=clock, sleeper=sleeper, limits=monthly_limits(config))
 
     handlers = {
         "doctor": cmd_doctor,
@@ -845,7 +1000,7 @@ def main(argv: list[str] | None = None, *, transport: Any = None, clock: Any = N
     except ArchiveApiError as err:
         print(
             json.dumps(
-                {"ok": False, "error_type": type(err).__name__, "error": str(err)},
+                {"ok": False, "error_type": type(err).__name__, "error": str(err), **({"refusal": err.kind} if err.kind else {})},
                 indent=2,
                 ensure_ascii=False,
             ),
