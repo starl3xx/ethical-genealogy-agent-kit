@@ -40,6 +40,7 @@ TOOLS = {
     "coord": "coord.py", "desk": "desk.py", "setup": "setup.py", "tree": "tree_file.py", "apis": "archive_apis.py",
     "loc": "loc_bridge.py", "skills": "bootstrap_skills.py", "handwriting": "handwriting_queue.py", "disk": "disk_hygiene.py",
     "check-skill": "skill_check.py", "living": "living.py", "text": "text_check.py", "reading": "reading.py",
+    "claim-list": "claims.py", "same-person": "same_person.py", "run": "run.py",
 }
 OUTPUTS = {"--out", "--output", "--key", "--cache-dir", "--env-file", "--target", "--backup-dir"}
 PAGES = {("desk", "open"), ("desk", "demo"), ("setup", "open")}

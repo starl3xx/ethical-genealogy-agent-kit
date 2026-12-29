@@ -34,6 +34,69 @@ Every AI agent researching family history faces the same failure modes: overconf
 - **Word-level uncertain handwriting human review:** Nineteenth-century parish and census cursive mixes phonetic surname spellings with local abbreviations. Never let a model silently fill in a plausible village or surname. Preserve explicit uncertainty brackets (`[?word]`, `[guess1|guess2]`, `[illegible]`) and queue ambiguous words with `python3 tools/coord.py uncertain add <ID> <scan> --line "..." --readings "A|B" --box x,y,w,h` to auto-crop zoomed word + full-line scribe comparison strips into a single-file HTML Human Verification Sheet (`coord.py uncertain sheet`).
 - **Column-strip visual triage:** On unindexed census or parish microfilm, assemble labeled strip contact sheets (8–12 frames per sheet) to spot candidate surnames before pulling full-resolution images.
 
+### The claim list: a statement with the words of its source
+
+The page beats the index. [`tools/claims.py`](../tools/claims.py) checks one part of that rule by program: is a statement that an agent wrote down really in the page that it names? A claim is one sentence, with the exact words of the source, and with the transcript in which anybody can find those words. The family in the examples is invented.
+
+```bash
+python3 tools/claims.py add "Lars Solheim was born on 3 March 1870." --kind birth --generation 2 \
+  --source DOC1 --quote "Born 3 March 1870" --text transcripts/baptism-1870.txt \
+  --origin "Baptism register 1870, entry 14"
+```
+
+The transcript says "Born 3 March, baptised 20 March". The year stands in the heading, and the agent put it into the quote from memory:
+
+```text
+REFUSED: These words are not in transcripts/baptism-1870.txt. Copy them from the page again, sign for sign, and do not write them from memory. Nothing was added.
+```
+
+- **No quote, no claim.** `check` looks for every quote again, and gives one of four answers: `quote found`, `quote not found`, `no text to check`, `unsure word`. It ends with 1 when a quote is not found, for example because a transcript changed. Spaces, line breaks and capital letters do not count. Every other sign counts.
+- **An unsure word is never "found".** A quote with `[?word]`, `[a|b]` or `[illegible]` stays unsure until a person has read the word (`coord.py uncertain add`). A quote that leaves the mark out is not in the transcript, so it is refused.
+- **Three states:** `open`, `proved`, `refuted`. `set K001 proved` is refused until a quote of the claim was found.
+- **One origin counts once.** `--origin` names the record that a source goes back to. An index, a copy, a transcript and a second reading of one register entry have one origin. A parent link needs two different origins, or your reason why one is enough (`--one-origin-because "..."`), and the reason stays with the claim. Here an agent gave the baptism entry and the index of the same book:
+
+```text
+REFUSED: K001 stays open. A parent link needs sources from two different origins. This one has one: Baptism register 1870, entry 14 (DOC1, DOC2: they count as one). Add a source that goes back to another record (python3 tools/claims.py add --to K001 --source ...), or say why one is enough: --one-origin-because "..."
+```
+
+- **A refuted claim stays in the list, with its reason.** Nobody can add the same sentence again, and nobody can prove it until somebody says why it is open again. It stops the next agent from proving the same wrong thing.
+- **Who reviewed is not how strong.** `review K001 --reviewer NAME --kind ai --verdict agreed` adds a note. It never changes the state, whoever the reviewer is.
+- **The weakest link first.** `summary` counts the proved, refuted and open claims of each generation, and lists the open ones nearest to the start person first.
+- **What it cannot do.** It finds words and not meaning. It cannot know if the words say what the claim says, or if the transcript is right. Two names for one origin count as two, so read the list of origins that `set` prints. Never change a transcript to make a quote fit.
+
+### Is this the same person? A score by rules
+
+A matching name is not an identity. [`tools/same_person.py`](../tools/same_person.py) compares two records field by field and shows the points for each field, so that a person can follow the result. Here are two entries for a Lars Solheim of the same parish and year:
+
+```bash
+python3 tools/same_person.py --a "label=Baptism 1870, entry 14" --a given=Lars --a surname=Solheim --a born=1870 \
+  --a "birth_place=Vik, Sogn" --a "father=Ole Solheim" --a "mother=Kari Larsdatter" \
+  --b "label=Confirmation 1885" --b given=Lars --b surname=Solheim --b age=15 --b year=1885 \
+  --b "birth_place=Vik, Sogn" --b "father=Anders Solheim" --b "mother=Marta Weber"
+```
+
+```text
+A: Baptism 1870, entry 14
+B: Confirmation 1885
+  given       Lars / Lars                                                  +3  the same
+  surname     Solheim / Solheim                                            +4  the same
+  born        1870 / 1869-1870                                             +3  the years fit
+  birth_place Vik, Sogn / Vik, Sogn                                        +2  the same place
+  father      Ole Solheim / Anders Solheim                                 -3  different given names
+  mother      Kari Larsdatter / Marta Weber                                -3  different given names
+  total                                                                    +6
+  Result: for a person to decide. A field conflicts (father, mother). No father, mother or spouse agrees, and a name, a year and a place are not an identity. The total of 6 is under 12.
+A score is a lead and not proof. A matching name is not an identity. Read both records before you join them.
+```
+
+- **Three results.** `likely the same` needs 12 points, a father, mother or spouse who agrees, and no field that conflicts. `likely not the same` means that the conflicts weigh as much as the agreement, or that something cannot be. Everything between is `for a person to decide`, and that band is wide on purpose.
+- **Unknown gives nothing.** A field that one record does not have gives no points and takes none.
+- **Names** lose accents and capital letters. A short table knows forms of one name (William, Wm, Wilhelm), and the tool knows the endings of a patronymic (Klaasen, Klaasz, Klaasdr) and spellings that are nearly alike (Dinkel, Dinkell). It does not know that Lincoln and Linkhorn are one family: write `Lincoln|Linkhorn`.
+- **An age gives a range of years.** Age 51 in a record of 1860 gives 1808 to 1809. Years that fit give 3 points, and 1 or 2 years apart give 2. From 3 to 5 years apart give nothing and take nothing, because ages in old records drift. More than 5 is a conflict.
+- **What cannot be:** a man in one record and a woman in the other, a parent younger than 12, or years of birth more than 3 apart when the person gave both themselves. Then the result is `likely not the same`, whatever the points say.
+- **Several candidates.** `--many CANDIDATES.json` ranks them for one record. If two fit, the tool says "Two candidates fit: do not choose by score", and it calls neither of them `likely the same`.
+- **A score is a lead and not proof.** The tool has no map, no history and no count of names, so John Smith scores like Phillip Dinkel. Read both records. Then write the link down as a claim, with its quote.
+
 ---
 
 ## 2. Ethical Archive Access & Clean Human Escalation
@@ -134,7 +197,7 @@ Each key in the answer has a field `requests`. This is the one of `NARA_API_KEY`
 
 ### Library of Congress & Chronicling America
 - **Use [`tools/loc_bridge.py`](../tools/loc_bridge.py) first** (see [`../skills/library-of-congress-ethical-access/SKILL.md`](../skills/library-of-congress-ethical-access/SKILL.md)):
-  - **Sanborn Fire Insurance Maps (50,600 maps, 440,048 JPEGs):** Open directly from LoC's AWS Open Data S3 bucket (`s3://loc-sanborn-maps`, zero Cloudflare). Sheet 1 of a volume is typically the Key/Index Map.
+  - **Sanborn Fire Insurance Maps (50,600 maps, 440,048 JPEGs):** Open directly from LoC's AWS Open Data DOC3 bucket (`s3://loc-sanborn-maps`, zero Cloudflare). Sheet 1 of a volume is typically the Key/Index Map.
   - **LC Labs Open Data Packages (`data.labs.loc.gov`):** Open `metadata.csv` and archives for Selected Digitized Books (90k+ books), Digitized Telephone Directories (1891–1988), City Directory Holdings, Stereographs (1850s–1924), and Free to Use Sets.
   - **Official SRU MARC21 Catalog (`lx2.loc.gov/sru/lcdb`), Linked Data (`id.loc.gov`), & IIIF Images (`tile.loc.gov/image-services/iiif`):** All open without Cloudflare (only `tile.loc.gov/storage-services/` PDFs are challenged).
   - **DPLA API v2 (`api.dp.la`):** Free 10-second email API key (`curl -X POST https://api.dp.la/v2/api_key/you@example.com`), zero Cloudflare, indexes LoC + U.S. state libraries.
@@ -143,7 +206,7 @@ Each key in the answer has a field `requests`. This is the one of `NARA_API_KEY`
 
 ### United States Federal & State Archives
 - **Official free archive API keys (`tools/archive_apis.py`):** Prefer official free keys over anonymous scraping to avoid throttling and bot blocks:
-  - **NARA Catalog API v2 (`NARA_API_KEY`):** Email `Catalog_API@nara.gov` for a free `X-Api-Key` (10,000 queries/month on `catalog.archives.gov/api/v2/records/search`), returning direct S3 `digitalObjects[].objectUrl` scans for 1940 census schedules, pensions, and manifests. Large projects (for example, whole enrollment rolls or many census years) can ask the same address for the **Higher** tier (150,000 queries/month) with a use case and justification; NARA decides based on API performance. A key over its limit is blocked until the 1st of the next month, and bulk harvesting belongs on NARA's full catalog copy on the AWS Registry of Open Data (`registry.opendata.aws/nara-national-archives-catalog/`), not the API. In our test, a call with a wrong key came back as the catalog's own web page with HTTP 200, so do not trust the status alone. `tools/archive_apis.py` treats that page as a refusal and pauses.
+  - **NARA Catalog API v2 (`NARA_API_KEY`):** Email `Catalog_API@nara.gov` for a free `X-Api-Key` (10,000 queries/month on `catalog.archives.gov/api/v2/records/search`), returning direct DOC3 `digitalObjects[].objectUrl` scans for 1940 census schedules, pensions, and manifests. Large projects (for example, whole enrollment rolls or many census years) can ask the same address for the **Higher** tier (150,000 queries/month) with a use case and justification; NARA decides based on API performance. A key over its limit is blocked until the 1st of the next month, and bulk harvesting belongs on NARA's full catalog copy on the AWS Registry of Open Data (`registry.opendata.aws/nara-national-archives-catalog/`), not the API. In our test, a call with a wrong key came back as the catalog's own web page with HTTP 200, so do not trust the status alone. `tools/archive_apis.py` treats that page as a refusal and pauses.
   - **GovInfo / `api.data.gov` (`GOVINFO_API_KEY` / `DATA_GOV_API_KEY`):** Instant free key at `https://api.data.gov/signup/` covering **Private Relief Laws (`PLAW`)** (19th-century private pension, immigration, and land relief bills) and the **Congressional Serial Set (`SERIALSET`)** back to 1817.
   - **NYPL Digital Collections (`NYPL_API_TOKEN`):** Free registration at `https://api.repo.nypl.org/sign_up` (requires username, password, email, application name/description such as personal non-commercial genealogical research, and accepting Terms & Conditions; default limit is 10,000 requests) for New York City directories, property maps, and historical photography.
   - **Europeana (`EUROPEANA_API_KEY`):** Two-step free registration — first create an account at `https://www.europeana.eu/`, then separately request an API key at `https://www.europeana.eu/en/account/api-keys` for European archives, newspapers, and IIIF imagery.
