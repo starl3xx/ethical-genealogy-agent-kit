@@ -42,7 +42,7 @@ This puts `genealogy-kit` in `~/.local/bin`, remembers this folder, and shows th
 - **Gemini CLI:** use version 0.74.1 or later. Version 0.71.1 stops with “Failed to clone Git repository … GIT_CONFIG_SYSTEM”, which is a fault in that version. If you cannot update, clone the kit and run `gemini extensions install ./ethical-genealogy-agent-kit`.
 - **Hermes** reads the skills in a project's `.agents/skills` after you run `hermes skills trust` there.
 - **OpenClaw** workspaces already have an `AGENTS.md`. `genealogy-kit setup rules --add` adds the kit's rules at its end and leaves your text alone.
-- **The guard** stops web requests to archives for people only. It works in Claude Code (`genealogy-kit setup guard on`), Codex (`--for codex`), Hermes (`--for hermes`) and Gemini CLI (`--for gemini`). `python3 tests/live_guard.py` checks it in the real programs. Other agents have the same rules and no guard, so nothing stops them there.
+- **The guard** stops web requests to archives for people only. It works in Claude Code (`genealogy-kit setup guard on`), Codex (`--for codex`), Hermes (`--for hermes`) and Gemini CLI (`--for gemini`). `python3 tests/live_guard.py` checks it in the real programs. In Codex, the guard sees commands and MCP tools, but not the web search of Codex itself, because that runs at OpenAI. Other agents have the same rules and no guard, so nothing stops them there.
 
 ## Cloud agents
 

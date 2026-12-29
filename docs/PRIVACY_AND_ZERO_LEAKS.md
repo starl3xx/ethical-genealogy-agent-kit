@@ -97,6 +97,7 @@ The scan passed its test on 2026-12-28 (canary).
 - **`python3 tools/coord.py check`** scans the files that Git tracks. A hit is an error, with the name hidden. With no list it says so in one line, and how to make one.
 - **A private archive** that keeps living people in Git on purpose, behind a password: say which paths may name them, with `python3 tools/living.py private data/family.json`. The check passes over these paths and says so each time. `scan` still reads them.
 - **The guard** (`python3 tools/setup.py guard on`) refuses a web search, a web address or a command that fetches when its text holds a name of the list. A search for a dead ancestor with the same surname goes through. With no list the guard does nothing there. With a list that cannot be read, it refuses each such request until the file is repaired.
+- **Codex is an exception:** its own web search runs at OpenAI, and [no hook on your computer sees it](https://learn.chatgpt.com/docs/hooks). There the guard checks only commands and MCP tools. To be sure, switch web search off in Codex when you work with living people.
 
 ### What the scan cannot do
 

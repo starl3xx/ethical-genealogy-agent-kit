@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.35 — 2026-12-29
+
+- The guide now says what the guard cannot see: the web search of Codex runs at OpenAI, so no hook on your computer sees it. `setup.py guard on --for codex` says it too.
+- The check for names of living people also knows the search services Exa, Firecrawl, Linkup and Jina.
+
 ## 1.0.34 — 2026-12-29
 
 - New: one rule for who counts as living, and a check that you can test (`tools/living.py`, also `coord.py living`). A person counts as living unless a record proves the death, or the birth was more than 110 years ago. An unknown birth year means living. `living.py rule --born 1931` gives the answer for one person, and why.

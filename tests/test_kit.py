@@ -232,7 +232,9 @@ class OtherAgentTests(KitCase):
     def test_guard_and_rules_for_other_agents(self):
         subprocess.run(["git", "init", "-q", str(self.family)], check=True)
         run = lambda *a: self.kit("--project", str(self.family), "setup", *a)  # noqa: E731
-        self.assertIn("Codex is on", run("guard", "on", "--for", "codex").stdout)
+        said = run("guard", "on", "--for", "codex").stdout
+        self.assertIn("Codex is on", said)
+        self.assertIn("web search of Codex itself", said, "it says what it cannot see")
         self.assertIn("guard.py", (self.family / ".codex" / "hooks.json").read_text(encoding="utf-8"))
         run("guard", "on")
         self.assertIn("Removed", run("guard", "off", "--for", "codex").stdout)
