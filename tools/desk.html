@@ -1904,7 +1904,9 @@ addEventListener("keydown", (e) => {
 if (!LIVE) S.queued.forEach(showQueued);
 draw();
 if (route().page === "setup" && route().id) showStep(route().id);
-if (LIVE) { startEvents(); setInterval(refresh, 5000); }
+/* Every five seconds, and every second while the setup page adds skills: a person who waits wants to see that it goes on. */
+let tick = 0;
+if (LIVE) { startEvents(); setInterval(() => { if (++tick % 5 === 0 || (route().page === "setup" && U.now?.job?.running)) refresh(); }, 1000); }
 </script>
 </body>
 </html>
