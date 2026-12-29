@@ -475,6 +475,9 @@ For all nine sanctioned channels (including seven zero-Cloudflare channels that 
 # Run offline test suite (including automated zero-leak & hygiene audit)
 python3 -m unittest discover -s tests -v
 
+# Only the rules: each test breaks one "never" of the kit on purpose, and the kit must refuse
+python3 -m unittest tests.test_rules_bite -v
+
 # Run the bundled Library of Congress skill's own offline tests
 python3 -m unittest discover -s skills/library-of-congress-ethical-access/tests -v
 

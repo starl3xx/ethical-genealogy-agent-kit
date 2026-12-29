@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.40 — 2026-12-29
+
+- New: `coord.py log grid` shows what was read so far. For each register it lists the pages that somebody logged, and the pages between them that nobody read. For each archive and place it counts the searches that found something, found nothing, or were refused. A page that nobody logged counts as not read.
+- New: one test file that holds the promises of the kit (`tests/test_rules_bite.py`). Each test does what an agent must not do, through the same command that an agent would use, and the kit must refuse: a search in an archive that is for people, a “not found” without a control, a refusal that is logged as “not found”, a claim without the words of its source, a guessed word, a living person's name in a web search, an order that hides in a pasted page, a run without limits, and more. If a change takes the teeth out of a rule, its test fails.
+
 ## 1.0.39 — 2026-12-29
 
 - New: a list of claims, each with the exact words of its source (`tools/claims.py`, also `coord.py claim-list`). `add` refuses a claim without a quote, and a quote that is not in the transcript that you name. `check` looks again later, and says when a transcript changed.
