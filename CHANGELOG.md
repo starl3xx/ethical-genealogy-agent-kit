@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.47 — 2026-12-29
+
+- The setup page shows each skill as soon as it is in place. Since the new desk came out, the page asked for the progress only every five seconds, so a short installation showed none.
+
 ## 1.0.46 — 2026-12-29
 
 - New: a copy of your family tree file that you can share. `python3 tools/tree_file.py copy family.ged --output cousin.ged` leaves out the name, dates, places and notes of each person who may be living, also in the notes about other people. With `--root` it copies one branch only. Your own file stays as it is.
