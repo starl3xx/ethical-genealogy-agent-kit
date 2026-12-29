@@ -37,7 +37,7 @@ Read the matching skill or playbook before a specialized task:
 - Settle one parent-child link at a time. A matching name is not an identity.
 - Write a family story only after the line is tested. Follow the narrative guide linked above.
 - Mark uncertain handwriting instead of guessing, and put it on the human desk with `python3 tools/coord.py uncertain add`.
-- Keep living people and secrets out of Git.
+- Keep living people and secrets out of Git. A person counts as living unless a record proves the death or the birth was more than 110 years ago (`python3 tools/living.py rule`). Keep their names out of every web search, and run `python3 tools/living.py scan PATH` before anything goes out.
 
 ## On a cloud computer
 

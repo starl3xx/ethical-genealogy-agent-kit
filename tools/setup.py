@@ -727,7 +727,7 @@ def write_rules(add: bool = False) -> str:
 # ---------------------------------------------------------------------------
 # The guard: a hook of Claude Code that runs guard.py before each web request
 # ---------------------------------------------------------------------------
-HOOK_FOR = "WebFetch|Bash|mcp__.*"
+HOOK_FOR = "WebFetch|WebSearch|Bash|mcp__.*"  # WebSearch: the guard keeps the names of living people out of a search
 
 
 def is_plugin() -> bool:
@@ -860,8 +860,8 @@ def other_guard(agent: str, switch: str) -> str:
     if agent == "hermes":
         command = json.dumps(f"python3 {shlex.quote(guard)}")
         return ("Add this to ~/.hermes/config.yaml, and accept the hook when Hermes asks:\n\nhooks:\n  pre_tool_call:\n"
-                f'    - matcher: "terminal|web_extract|browser_.*|execute_code|mcp_.*"\n      command: {command}\n      timeout: 10')
-    entry = {"hooks": {"BeforeTool": [{"matcher": "run_shell_command|web_fetch|mcp_.*",
+                f'    - matcher: "terminal|web_extract|web_search|browser_.*|execute_code|mcp_.*"\n      command: {command}\n      timeout: 10')
+    entry = {"hooks": {"BeforeTool": [{"matcher": "run_shell_command|web_fetch|google_web_search|mcp_.*",
                                        "hooks": [{"type": "command", "name": "genealogy-guard", "command": f"python3 {shlex.quote(guard)}", "timeout": 10000}]}]}}
     return "Add this to .gemini/settings.json in this folder:\n\n" + json.dumps(entry, indent=2)
 

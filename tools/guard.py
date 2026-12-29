@@ -5,6 +5,9 @@
 fetch, a browser tool, or a command such as curl. If the request goes to an archive that is for people only,
 or to one that refused us not long ago, the hook refuses it and says how to put the search on the human desk.
 
+It also refuses a web search, a web address or a command that fetches when its text holds the name of a living
+person from your private list (`python3 tools/living.py add "Given Surname"`). With no list it does nothing there.
+
   python3 tools/setup.py guard on       switch it on for this folder (the setup page has a button)
   python3 tools/setup.py guard off      switch it off
   python3 tools/setup.py guard on --for codex      the same hook, in .codex/hooks.json
@@ -42,9 +45,12 @@ BEFORE = {"sudo", "time", "nohup", "env", "xargs", "command", "exec", "nice", "t
 CODE = re.compile(r"\burllib|\brequests\.|\bhttpx\b|\baiohttp\b|\bfetch\(|\baxios\b|\bplaywright\b|\bpuppeteer\b|\bselenium\b|\bwebdriver\b|http\.client|"
                   r"Net::HTTP|\bLWP\b|cloudscraper|curl_cffi|\bmechanize\b|URI\.open|URLSession", re.I)
 KIT_TOOLS = {"coord.py", "desk.py", "setup.py", "loc_bridge.py", "loc_archive_cli.py", "archive_apis.py", "handwriting_queue.py", "guard.py",
-             "kit.py", "genealogy-kit", "search_links.py"}  # they keep the rules themselves
+             "kit.py", "genealogy-kit", "search_links.py", "living.py"}  # they keep the rules themselves
+SEARCHERS = {"loc_bridge.py", "loc_archive_cli.py", "archive_apis.py"}  # kit tools that send the words of a search to an archive
+SEARCH_WORDS = {"apis", "loc"}  # the same two tools through the one command: genealogy-kit apis nara "..."
 HEREDOC = re.compile(r"^(.*?)<<-?[ \t]*(['\"]?)(\w+)\2([^\n]*)\n(.*?)^[ \t]*\3[ \t]*$", re.S | re.M)
 WEB_TOOL = re.compile(r"brows|navigat|goto|fetch|scrap|crawl|preview|playwright|puppeteer|chrome|safari|firefox|selenium|web|http|page|tab|open|read|extract|visit", re.I)
+WEB_SEARCH = re.compile(r"web_?search|search_?(?:the_?)?web|(?:google|bing)_?search|brave|duckduck|tavily|serp|perplexity|kagi|searx", re.I)  # every word of the call goes to a search engine
 
 
 def shared_folder(cwd: str) -> Path | None:
@@ -131,8 +137,9 @@ def words_of(part: str) -> list[str]:
         return part.split()
 
 
-def in_command(command: str, depth: int = 0) -> list[str]:
-    """The hosts that this shell command opens. A command that only names a site, such as grep or git commit, opens nothing."""
+def in_command(command: str, depth: int = 0, sent: list[str] | None = None) -> list[str]:
+    """The hosts that this shell command opens. A command that only names a site, such as grep or git commit, opens nothing.
+    `sent` collects the text of each single command that fetches: these words leave the computer."""
     if depth > 4:
         return []
     out: list[str] = []
@@ -143,14 +150,16 @@ def in_command(command: str, depth: int = 0) -> list[str]:
         line = split(found[1])[0][-1]
         first = next((w.rsplit("/", 1)[-1] for w in words_of(line) if w not in BEFORE and "=" not in w), "")
         if first in SHELLS:
-            out.extend(in_command(found[5], depth + 1))
+            out.extend(in_command(found[5], depth + 1, sent))
         elif RUNNERS.fullmatch(first) and CODE.search(found[5]):
             out.extend(hosts_in(found[5]))
+            if sent is not None:
+                sent.append(found[5])
         return found[1] + found[4]
 
     parts, inside = split(HEREDOC.sub(document, command))
     for text in inside:
-        out += in_command(text, depth + 1)
+        out += in_command(text, depth + 1, sent)
     for part in parts:
         words = words_of(part)
         while words and (words[0].lower() in BEFORE or re.match(r"\w+=|-|\d+[smh]?$", words[0])):
@@ -161,14 +170,20 @@ def in_command(command: str, depth: int = 0) -> list[str]:
         tool = next((w for w in words[:4] if w.rsplit("/", 1)[-1] in KIT_TOOLS), "")
         if tool:
             if "turn" in words and "--" in words:  # `turn run SITE -- COMMAND` opens what the command opens
-                out += in_command(shlex.join(words[words.index("--") + 1:]), depth + 1)
+                out += in_command(shlex.join(words[words.index("--") + 1:]), depth + 1, sent)
+            elif sent is not None and (tool.rsplit("/", 1)[-1] in SEARCHERS or SEARCH_WORDS & set(words[:5])):
+                sent.append(part)
         elif first == "for":
             named += hosts_in(part)
         elif first in SHELLS:
-            out += in_command(" ".join(w for w in words[1:] if not w.startswith("-")), depth + 1)
+            out += in_command(" ".join(w for w in words[1:] if not w.startswith("-")), depth + 1, sent)
         elif first in FETCHERS or RUNNERS.fullmatch(first):
             out += hosts_in(" ".join(words[1:]))
             variable = variable or "$" in part
+            if sent is not None and (first in FETCHERS - {"osascript"} or URL.search(part) or CODE.search(part)):  # a program of your own with no link sends nothing that the guard can see
+                sent.append(part)
+    if sent is not None and variable:  # NAME="..."; curl "...$NAME": the words can stand anywhere in the line
+        sent.append(command)
     return out + (named if variable else [])
 
 
@@ -223,6 +238,53 @@ def made_for(name: str) -> str:
 
 def judge(tool: str, data: dict[str, Any], folder: Path) -> str:
     """Why this tool call may not happen, or nothing."""
+    return closed_archive(tool, data, folder) or living_person(tool, data, folder)
+
+
+def sent_by(tool: str, data: dict[str, Any]) -> list[str]:
+    """The texts of this tool call that leave the computer: the words of a web search, an address, or a command that fetches."""
+    if tool in SHELL_TOOLS:
+        command = data.get("command") or data.get("cmd") or ""
+        sent: list[str] = []
+        in_command(shlex.join(map(str, command)) if isinstance(command, list) else str(command), sent=sent)
+        return sent
+    if WEB_SEARCH.search(tool):
+        return values(data)
+    if tool == "WebFetch":
+        return [str(data.get("url", ""))]
+    if tool == "execute_code":
+        code = str(data.get("code", ""))
+        return [code] if CODE.search(code) else []
+    if tool in FETCH_TOOLS or tool.startswith("browser") or tool.startswith("mcp_") and WEB_TOOL.search(tool):
+        named = [v for k, x in data.items() if k.lower() in ADDRESS for v in values(x)]
+        return named + [v for v in values(data) if URL.match(v.strip())]
+    return []
+
+
+def living_person(tool: str, data: dict[str, Any], folder: Path) -> str:
+    """Why this request may not go out: its text holds the name of a living person. Nothing when there is no list."""
+    if not (folder / "living-people.json").is_file():
+        return ""
+    sent = sent_by(tool, data)
+    if not any(sent):
+        return ""
+    import living  # only now: most calls send nothing, and most folders have no list
+
+    try:
+        entries = living.names(folder)
+    except (ValueError, OSError) as err:  # a list that cannot be read protects nobody, so nothing goes out until it is repaired
+        return f"The guard cannot check this request for the names of living people. {err}"
+    ready = living.prepare(entries)
+    found = next((hit for text in sent for hit in living.find(text, entries, ready=ready)), None)  # each text alone: two commands are not one name
+    if not found:
+        return ""
+    return (f"Its text holds the name of a living person from your private list ({living.hidden(entries[found[1]])}). The names of living people stay on this computer. "
+            "Search with the place, the years and the subject, or with a dead person of the family. If a dead person has the same name, put the search on the human desk: "
+            "python3 tools/desk.py ask. Only a person takes a name off the list.")
+
+
+def closed_archive(tool: str, data: dict[str, Any], folder: Path) -> str:
+    """Why no program may open the archive of this tool call, or nothing."""
     if tool in SHELL_TOOLS:
         command = data.get("command") or data.get("cmd") or ""
         hosts = in_command(shlex.join(map(str, command)) if isinstance(command, list) else str(command))
@@ -234,7 +296,7 @@ def judge(tool: str, data: dict[str, Any], folder: Path) -> str:
         hosts = in_code(str(data.get("code", "")))
     elif tool.startswith("mcp_") and not tool.startswith("mcp__"):  # Hermes: mcp_SERVER_TOOL, and both can hold a "_"
         site = made_for(tool.removeprefix("mcp_"))
-        return closed(site, folder) if site else judge("mcp__" + tool.removeprefix("mcp_").replace("_", "__", 1), data, folder)
+        return closed(site, folder) if site else closed_archive("mcp__" + tool.removeprefix("mcp_").replace("_", "__", 1), data, folder)
     elif tool.startswith("mcp__"):
         server, _, action = tool.removeprefix("mcp__").partition("__")
         site = made_for(server)

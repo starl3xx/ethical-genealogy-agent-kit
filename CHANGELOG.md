@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.34 — 2026-12-29
+
+- New: one rule for who counts as living, and a check that you can test (`tools/living.py`, also `coord.py living`). A person counts as living unless a record proves the death, or the birth was more than 110 years ago. An unknown birth year means living. `living.py rule --born 1931` gives the answer for one person, and why.
+- The names of living people go on a private list in the coordinator folder, where Git never looks: `living.py add "Given Surname"`, or `living.py from-tree family.ged --write`, which reads a tree file by the rule. No command prints a name unless you ask with `--show`.
+- `living.py scan PATH` says where such a name stands in a page or a report, with the name hidden. `living.py canary` plants a made-up name and proves that the scan finds it. A scan that nobody has tested says so.
+- `coord.py check` now scans the files that Git tracks for these names. An archive that keeps living people in Git on purpose, behind a password, names those paths with `living.py private PATH`.
+- The guard now refuses a web search, a web address or a command that fetches when its text holds a name of the list. For Claude Code, the hook now also looks at web searches. If you switched the guard on by hand, run `python3 tools/setup.py guard on` once more.
+- With no list, nothing changes: the check says one line, and the guard does nothing there.
+
 ## 1.0.33 — 2026-12-29
 
 - New: `genealogy-kit`, one command for every tool of the kit. `python3 tools/kit.py connect` puts it on your computer. It remembers the folder of your family research, so an agent that starts somewhere else still reaches the same desk. See [Use the kit with other agents](docs/ANY_AGENT.md).

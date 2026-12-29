@@ -48,6 +48,7 @@ Several practical multi-agent engineering patterns documented in [`docs/ETHICAL_
 - **Poshuk:** the idea that an archive has a mode (a program, a person, or a letter), and that unread terms are no permission.
 - **SkillSpector, SkillGuardrail and cc-audit:** the idea of a check of a skill's text before an agent obeys it. The rules in [`tools/skill_check.py`](tools/skill_check.py) are written from scratch for this field.
 - **strom-research:** the idea of a hook that checks an agent's web requests. The guard is written from scratch.
+- **[found](https://github.com/0xBreadguy/found) (MIT):** a rule for living people that a test can prove: 110 years, an unknown birth year means living, and a made-up person as a control for the scan. **[family-migration-story](https://github.com/f/family-migration-story):** no name of a person in a request that leaves the computer. [`tools/living.py`](tools/living.py) is written from scratch.
 
 ---
 
