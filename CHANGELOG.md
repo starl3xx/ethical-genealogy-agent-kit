@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.44 — 2026-12-29
+
+- The human desk shows files as small cards, and the button *Send to agents* stays in view, also with many files, in a low window and on a phone.
+- A decision with a file shows that file once after you choose, not twice.
+
 ## 1.0.43 — 2026-12-29
 
 - The human desk takes a file with every answer: also with *Not there*, *Blocked* and *Skip*, and with a decision. A picture that you paste never changes the answer that you chose. A small × takes a file away again, as long as no agent works with it.
