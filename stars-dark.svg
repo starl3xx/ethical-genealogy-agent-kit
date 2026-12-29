@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="420" viewBox="0 0 960 420" role="img" aria-label="57 GitHub stars">
+<defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0a868" stop-opacity=".22"/><stop offset="1" stop-color="#f0a868" stop-opacity="0"/></linearGradient></defs>
+<rect width="960" height="420" rx="14" fill="#0d1117"/>
+<text x="72" y="46" font-family="Georgia, 'Times New Roman', serif" font-size="28" fill="#e6edf3">57 stars</text>
+<text x="920" y="44" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" fill="#9da7b3">Updated 29 Dec 2026, 05:26 UTC</text>
+<line x1="72" x2="920" y1="364.0" y2="364.0" stroke="#21262d"/>
+<text x="60" y="369.0" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" fill="#9da7b3">0</text>
+<line x1="72" x2="920" y1="270.7" y2="270.7" stroke="#21262d"/>
+<text x="60" y="275.7" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" fill="#9da7b3">20</text>
+<line x1="72" x2="920" y1="177.3" y2="177.3" stroke="#21262d"/>
+<text x="60" y="182.3" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" fill="#9da7b3">40</text>
+<line x1="72" x2="920" y1="84.0" y2="84.0" stroke="#21262d"/>
+<text x="60" y="89.0" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" fill="#9da7b3">60</text>
+<text x="250.3" y="390" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" fill="#9da7b3">09:00</text>
+<text x="446.9" y="390" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" fill="#9da7b3">15:00</text>
+<text x="643.5" y="390" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" fill="#9da7b3">21:00</text>
+<text x="840.1" y="390" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" fill="#9da7b3">03:00</text>
+<text x="920" y="410" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#9da7b3">28 Dec to 29 Dec 2026, UTC</text>
+<polygon points="72,364 72.0,364.0 217.5,359.3 315.8,354.7 381.3,331.3 414.1,322.0 446.9,317.3 479.6,312.7 512.4,308.0 545.2,284.7 577.9,252.0 610.7,233.3 643.5,214.7 676.2,172.7 709.0,154.0 807.3,130.7 840.1,121.3 872.8,107.3 905.6,98.0 920.0,98.0 920.0,364" fill="url(#fill)"/>
+<polyline points="72.0,364.0 217.5,359.3 315.8,354.7 381.3,331.3 414.1,322.0 446.9,317.3 479.6,312.7 512.4,308.0 545.2,284.7 577.9,252.0 610.7,233.3 643.5,214.7 676.2,172.7 709.0,154.0 807.3,130.7 840.1,121.3 872.8,107.3 905.6,98.0 920.0,98.0" fill="none" stroke="#f0a868" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="920.0" cy="98.0" r="5.5" fill="#f0a868"/>
+</svg>
