@@ -58,7 +58,11 @@ from urllib.parse import SplitResult, parse_qs, urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import desk_sites  # noqa: E402
 import handwriting_queue as handwriting  # noqa: E402
-import setup  # noqa: E402
+
+try:
+    import setup  # noqa: E402
+except ImportError:  # a project that has its own setup leaves setup.py out, and the desk then has no setup page
+    setup = None  # type: ignore[assignment]
 from handwriting_queue import coord_dir, now_iso  # noqa: E402
 
 try:
@@ -552,7 +556,12 @@ def page_data(live: bool) -> dict[str, Any]:
     # The browser keeps drafts and answers for this board, or for this copy, and mixes them with no other.
     board_id = hashlib.sha256(desk_key().encode()).hexdigest()[:10] if live else "copy-" + secrets.token_hex(5)
     return {**view(), "live": live, "board": board_id, "sites": [desk_sites.describe(k) for k in desk_sites.SITES],
-            "facts": desk_sites.FIELDS, "made": now_iso(), "setup": {"facts": setup.facts(), "now": setup.page_view()} if live else None}
+            "facts": desk_sites.FIELDS, "made": now_iso(), "setup": {"facts": setup.facts(), "now": setup.page_view()} if live and setup else None}
+
+
+def tools(base: Path | None = None) -> str:
+    """How to call the kit's tools from the folder of the person."""
+    return setup.tools(base) if setup else "python3 tools/"
 
 
 def in_script(text: str) -> str:
@@ -562,10 +571,10 @@ def in_script(text: str) -> str:
 
 def render(data: dict[str, Any], nonce: str) -> str:
     packed = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
-    code = SETUP.read_text(encoding="utf-8") if data["live"] else ""
+    code = SETUP.read_text(encoding="utf-8") if data["setup"] else ""
     page = PAGE.read_text(encoding="utf-8").replace("__SETUP__", code)
     if data["live"]:  # the commands on the page must work in this person's folder
-        page = page.replace("python3 tools/", in_script(setup.tools()))
+        page = page.replace("python3 tools/", in_script(tools()))
     return page.replace("__NONCE__", nonce).replace("__DATA__", packed)
 
 
@@ -729,9 +738,9 @@ class Desk(BaseHTTPRequestHandler):
                              Content_Security_Policy=CSP.format(nonce=nonce))
         if url.path == "/board":
             return self.send_json(view())
-        if url.path == "/setup":
+        if url.path == "/setup" and setup:
             return self.send_json({"setup": setup.page_view()})
-        if url.path == "/storage":
+        if url.path == "/storage" and setup:
             return self.send_json({"storage": setup.storage()})
         if url.path == "/copy":
             with tempfile.TemporaryDirectory() as tmp:
@@ -806,7 +815,7 @@ class Desk(BaseHTTPRequestHandler):
         elif path == "/import":
             done, refused = bring_in(body)
             return {**view(), "done": done, "refused": refused}
-        elif path.startswith("/setup/"):
+        elif path.startswith("/setup/") and setup:
             return setup.act(path, body)
         else:
             raise DeskError("This is not a request that the desk knows.")
@@ -828,7 +837,7 @@ CODE = code_mark()  # of the code that runs, also after an update on the disk
 
 def folder_mark() -> str:
     """All worktrees share one desk, but the setup page writes skills and rules into the folder where it was opened."""
-    return hashlib.sha256(str(setup.root()).encode()).hexdigest()[:12]
+    return hashlib.sha256(str(setup.root()).encode()).hexdigest()[:12] if setup else ""
 
 
 def running() -> dict[str, Any]:
@@ -926,7 +935,7 @@ def serve(port: int, browser: bool, background: bool = False, page: str = "") ->
     if there:
         address = f"{there['url']}?open={ticket()}{place}"
         print(f"{name}: {address}\nThis address works for 15 minutes, and only on this computer, so an agent may put it in the chat. "
-              f"The browser then remembers the desk, and {there['url']} is enough.\nTo close it: {setup.tools(Path.cwd())}desk.py stop", flush=True)
+              f"The browser then remembers the desk, and {there['url']} is enough.\nTo close it: {tools(Path.cwd())}desk.py stop", flush=True)
         if browser:
             show_page(address)
         return 0

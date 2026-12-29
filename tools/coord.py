@@ -184,12 +184,6 @@ def sanitize_site(site: str) -> str:
     return archives.lock_name(s)  # every host of a closed archive shares one lock
 
 
-def own_archives() -> dict[str, dict[str, Any]]:
-    """What this project found out about archives that the kit does not know. All worktrees share it."""
-    found = read_json(coord_dir() / "archives.json", {})
-    return found if isinstance(found, dict) else {}
-
-
 def read_site_turns() -> list[dict[str, Any]]:
     d = coord_dir() / "research-log" / "turns"
     now = time.time()
@@ -343,81 +337,6 @@ def cmd_release_reservation(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 # Per-Site Turn-Taking & Shared Circuit Breaker
 # ---------------------------------------------------------------------------
-def cmd_who(args: argparse.Namespace) -> int:
-    """0: a program may search it. 2: only a person, or a letter. 3: nobody has checked it."""
-    if args.list or not args.archive:
-        rows = {e["hosts"][0]: e for e in archives.register().values()} | own_archives()
-        for host in sorted(rows):
-            print(f"{rows[host]['who']:<8} {host:<38} {rows[host]['name']}")
-        return 0
-    if "." not in args.archive:  # a name, not a host
-        found = [e for e in {id(e): e for e in archives.register().values()}.values() if args.archive.lower() in e["name"].lower()]
-        for e in found:
-            print("\n".join(archives.in_words(e, e["hosts"][0])))
-        if not found:
-            print(f"No archive with the name {args.archive!r}. Give its address, such as www.example.org.", file=sys.stderr)
-        return 0 if found else 3
-    host = archives.host_of(args.archive)
-    if not host:
-        print(f"Invalid site name: {args.archive!r}", file=sys.stderr)
-        return 2
-    entry = archives.who(host, own_archives())
-    if args.says:
-        if not (args.why.strip() and args.terms.startswith("https://")):
-            print("Say what the rules say, and where you read it: --why \"...\" --terms https://...", file=sys.stderr)
-            return 2
-        new = {"who": args.says, "why": " ".join(args.why.split()), "terms": args.terms}
-    elif args.look and entry["who"] in ("unknown", "program"):
-        state = read_json(coord_dir() / "research-log" / "turns" / f"{sanitize_site(host)}.json", {})
-        if int(state.get("refusals", 0) or 0) > 1 or float(state.get("until", 0) or 0) > time.time():
-            print(f"{host} refused requests not long ago ({state.get('why', '')}). Leave it alone for now.", file=sys.stderr)
-            return 2
-        looked = archives.look(host)
-        if looked is None:
-            print(f"{host} gave no clear answer, so nobody knows its rules yet. Try again later, or let a person look.", file=sys.stderr)
-            return 3
-        new = {**looked, "terms": f"https://{host}/robots.txt"}
-    else:
-        new = {}
-    if new:
-        path = coord_dir() / "archives.json"
-        with file_lock(path.with_suffix(".lock")):
-            mine = own_archives()
-            old = mine.get(host, {})
-            if archives.STRICT[new["who"]] < archives.STRICT.get(old.get("who", ""), 0) and args.look:
-                new = old  # robots.txt says nothing about the terms that somebody read
-            if args.says:  # and the terms say nothing about the paths that robots.txt closes
-                new.update({k: old[k] for k in ("closed", "open", "gap") if k in old})
-            mine[host] = {"hosts": [host], "name": host, "read": now_iso()[:10], "by": args.who_reads or "this project", **new}
-            write_json(path, mine)
-        entry = archives.who(host, own_archives())
-        if archives.STRICT[entry["who"]] > archives.STRICT[mine[host]["who"]]:
-            print("The kit has a stricter entry, and that one counts:")
-    print("\n".join(archives.in_words(entry, host)))
-    if entry["who"] != "program":
-        print("  " + archives.next_step(entry, host))
-    elif new and "robots.txt" in entry.get("why", ""):
-        print("  robots.txt is only half of the rules. Read the terms of the site too. If they keep programs out, say so with --says person.")
-    return {"program": 0, "unknown": 3}.get(entry["who"], 2)
-
-
-def no_entry(host: str, cmd: list[str], state: dict[str, Any]) -> str:
-    """Why this command may not run on this site, or nothing."""
-    entry = archives.who(host, own_archives())
-    if state.get("opened_by_person"):
-        return ""
-    if entry["who"] == "unknown" and state.get("last"):  # in use before the register came
-        print(f"NOTE: nobody has read the rules of {host} yet. {archives.next_step(entry, host)}", file=sys.stderr)
-        return ""
-    if entry["who"] != "program":
-        return f"{entry['name']} is for a person. {archives.reason(entry)} {archives.next_step(entry, host)}"
-    if entry.get("through") and not any(entry["through"] in word for word in cmd):
-        return f"{entry['name']}: use only {entry['tool']}. {archives.reason(entry)}"
-    shut = [u for word in cmd for u in re.findall(r"https?://[^\s'\"<>\\)]+", word)
-            if archives.nearest(archives.host_of(u), {host: entry}) and archives.closed_path(u, entry)]
-    return f"The robots.txt of {host} closes this address to programs: {shut[0]}. Give it to a person: python3 tools/desk.py ask." if shut else ""
-
-
 def cmd_turn(args: argparse.Namespace) -> int:
     turns_dir = coord_dir() / "research-log" / "turns"
     if args.turn_cmd == "list":
@@ -433,7 +352,7 @@ def cmd_turn(args: argparse.Namespace) -> int:
     fp = turns_dir / f"{site}.json"
     lck = turns_dir / f"{site}.lock"
 
-    entry = archives.who(archives.host_of(args.site), own_archives())
+    entry = archives.who(archives.host_of(args.site), archives.own(coord_dir()))
 
     if args.turn_cmd == "status":
         s = read_json(fp, None) or {}
@@ -510,7 +429,9 @@ def cmd_turn(args: argparse.Namespace) -> int:
                 rem = int(float(s["until"]) - now)
                 print(f"BLOCKED: {site} is CLOSED for {rem}s ({s.get('why', '')})", file=sys.stderr)
                 return 2
-            stop = no_entry(archives.host_of(args.site), cmd, s)
+            stop, note = archives.stopped(archives.host_of(args.site), cmd, coord_dir())
+            if note:
+                print(f"NOTE: {note}", file=sys.stderr)
             if stop:
                 print(f"BLOCKED: {stop}", file=sys.stderr)
                 return 2
@@ -1113,14 +1034,7 @@ def build_parser() -> argparse.ArgumentParser:
     a = sub.add_parser("release-reservation", help="Release a source/scan ID reservation")
     a.add_argument("reservation_id")
 
-    w = sub.add_parser("who", help="Who may search this archive: a program, or only a person?")
-    w.add_argument("archive", nargs="?", default="", help="its address or its name; nothing: the whole list")
-    w.add_argument("--look", action="store_true", help="read its robots.txt once, and keep the answer for this project")
-    w.add_argument("--says", choices=["person", "program", "letter"], help="what its terms say, after you read them")
-    w.add_argument("--why", default="", help="the sentence that says so")
-    w.add_argument("--terms", default="", help="the page where it stands")
-    w.add_argument("--by", dest="who_reads", default="", help="who read it")
-    w.add_argument("--list", action="store_true")
+    sub.add_parser("who", help="Who may search this archive: a program, or only a person? (archives.py)")
 
     # turn
     t = sub.add_parser("turn", help="Per-host turn-taking and shared circuit breaker")
@@ -1212,6 +1126,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Missing script: {script}", file=sys.stderr)
             return 1
         return subprocess.run([sys.executable, str(script), *raw[1:]], check=False).returncode
+    if raw and raw[0] == "who":
+        return archives.command(raw[1:], coord_dir())
     parser = build_parser()
     args = parser.parse_args(raw)
     handlers = {
@@ -1222,7 +1138,6 @@ def main(argv: list[str] | None = None) -> int:
         "reserve": cmd_reserve,
         "release-reservation": cmd_release_reservation,
         "turn": cmd_turn,
-        "who": cmd_who,
         "log": cmd_log,
         "dead-end": cmd_dead_end,
         "tactic": cmd_tactic,

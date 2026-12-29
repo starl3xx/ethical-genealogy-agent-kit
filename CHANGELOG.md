@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.31 — 2026-12-29
+
+- The human desk also works in a project that leaves the setup page out (`tools/setup.py`). It then shows no Setup link. A project with its own skills and rules can so use the same desk files.
+- `coord.py who` and the check before a request now live in `tools/archives.py`. A project with another coordinator can call them. The guard also reads a coordinator that keeps one record for each host.
+
 ## 1.0.30 — 2026-12-29
 
 - New: your agents can work with a family tree file (GEDCOM). `tools/tree_file.py` finds mistakes with the worst first, looks people up, shows where a line stops, compares two trees, and makes one web page. The setup page has a button for it.

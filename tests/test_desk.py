@@ -751,12 +751,12 @@ class ServerTests(BoardCase):
         page = body.decode()
         self.assertIn(re.search(r"'nonce-([^']+)'", policy)[1], page)
         self.assertNotIn("__NONCE__", page)
-        code_only = desk.PAGE.read_text(encoding="utf-8") + desk.SETUP.read_text(encoding="utf-8")
+        code_only = desk.PAGE.read_text(encoding="utf-8") + (desk.SETUP.read_text(encoding="utf-8") if desk.setup else "")
         self.assertEqual(re.findall(r"<(?:script|link|img|iframe)[^>]+(?:src|href)=\"(?!data:)", code_only), [])
         for risky in ("innerHTML", "insertAdjacentHTML", "document.write", "eval("):
             self.assertNotIn(risky, code_only)
         self.assertEqual(set(re.findall(r"https?://[^\s\"'`<)$]+", code_only)) - {"http://www.w3.org/2000/svg"},  # links that a person can click
-                         {"https://github.com/starl3xx/ethical-genealogy-agent-kit", "https://github.com/", "https://starl3xx.fun/genealogy", "https://github.com/ParaProServices/open-genealogy-kit"})
+                         {"https://github.com/starl3xx/ethical-genealogy-agent-kit"} | ({"https://github.com/", "https://starl3xx.fun/genealogy", "https://github.com/ParaProServices/open-genealogy-kit"} if desk.setup else set()))
 
     def test_every_script_may_run(self):
         """The browser refuses a script without the code of the page, and says nothing to the person."""
@@ -826,6 +826,7 @@ class BrowserTests(BoardCase):
             desk.show_page("http://127.0.0.1:1/")
         self.assertIn("may not have opened", err.getvalue())
 
+    @unittest.skipUnless(desk.setup, "this project has no setup page")
     def test_any_folder_name_is_safe_in_the_page(self):
         nasty = "python3 '/a b/`${1}\"</script>/tools/'"
         with mock.patch.object(desk.setup, "tools", return_value=nasty):
@@ -844,6 +845,7 @@ class InstallTests(BoardCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         return done.stdout
 
+    @unittest.skipUnless(desk.setup, "this project has no setup page")
     def test_it_works_from_the_plugin_and_from_a_copy_of_tools(self):
         family = self.folder / "family"
         (family / "scans").mkdir(parents=True)
@@ -856,6 +858,12 @@ class InstallTests(BoardCase):
             shutil.copy(TOOLS / name, bare / name)
         self.assertIn("[S001]", self.desk_in(bare, family / "scans", "list"))
         self.desk_in(bare, family, "export", "--out", "copy.html")
+        for name in ("setup.py", "setup.js", "tree_file.py", "skill_check.py", "skill_reviewed.json", "bootstrap_skills.py"):  # a project with its own setup
+            (bare / name).unlink()
+        self.assertIn("[S001]", self.desk_in(bare, family, "list"))
+        look = ("import sys; sys.path.insert(0, 'tools'); import desk; page = desk.render(desk.page_data(live=True), 'n'); "
+                "print(desk.setup, desk.tools(), '\"setup\": null' in page, '__SETUP__' in page, 'function drawSetup' in page, desk.folder_mark() == '')")
+        self.assertEqual(subprocess.run([sys.executable, "-c", look], cwd=family, capture_output=True, text=True, check=True).stdout, "None python3 tools/ True False False True\n")
         self.assertIn("Todd", (family / "copy.html").read_text(encoding="utf-8"))
 
     def test_open_in_the_background_and_stop(self):
