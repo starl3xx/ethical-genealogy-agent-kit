@@ -50,7 +50,7 @@ SEARCHERS = {"loc_bridge.py", "loc_archive_cli.py", "archive_apis.py"}  # kit to
 SEARCH_WORDS = {"apis", "loc"}  # the same two tools through the one command: genealogy-kit apis nara "..."
 HEREDOC = re.compile(r"^(.*?)<<-?[ \t]*(['\"]?)(\w+)\2([^\n]*)\n(.*?)^[ \t]*\3[ \t]*$", re.S | re.M)
 WEB_TOOL = re.compile(r"brows|navigat|goto|fetch|scrap|crawl|preview|playwright|puppeteer|chrome|safari|firefox|selenium|web|http|page|tab|open|read|extract|visit", re.I)
-WEB_SEARCH = re.compile(r"web_?search|search_?(?:the_?)?web|(?:google|bing)_?search|brave|duckduck|tavily|serp|perplexity|kagi|searx", re.I)  # every word of the call goes to a search engine
+WEB_SEARCH = re.compile(r"web_?search|search_?(?:the_?)?web|(?:google|bing)_?search|x_search|brave|duckduck|tavily|serp|perplexity|kagi|searx|firecrawl|linkup|jina|(?:^|_)exa(?:_|$)", re.I)  # every word of the call goes to a search engine
 
 
 def shared_folder(cwd: str) -> Path | None:

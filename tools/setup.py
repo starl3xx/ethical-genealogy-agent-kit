@@ -852,7 +852,8 @@ def other_guard(agent: str, switch: str) -> str:
             return ("Removed the guard from .codex/hooks.json. If the kit is a plugin of Codex, the plugin brings the guard too: "
                     f"`{tools()}setup.py guard off` switches it off for every agent in this folder.")
         (coord_dir() / "guard.json").write_text(json.dumps({"on": True}) + "\n", encoding="utf-8")
-        return "The guard for Codex is on. Trust this folder in Codex, and trust the hook when Codex asks." + keep_out_of_git(".codex/hooks.json")
+        return ("The guard for Codex is on. Trust this folder in Codex, and trust the hook when Codex asks. "
+                "It cannot see the web search of Codex itself, because that runs at OpenAI: the rules in AGENTS.md count there." + keep_out_of_git(".codex/hooks.json"))
     where = "~/.hermes/config.yaml" if agent == "hermes" else ".gemini/settings.json"
     if switch != "on":
         return f"The kit does not read or change the settings of {agent}. The guard is on if {where} has an entry with tools/guard.py. To switch it off, remove that entry."
