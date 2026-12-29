@@ -15,10 +15,11 @@ For agents:
       --place "Springfield, Sangamon, Illinois" --title "..." --why "..." --branch "..." --who Claude
   python3 tools/desk.py ask --site other --task letter --way "The office=https://..." --way "the request=Please send..." \\
       --title "..." --human-because "..."              ready-made links and lines, when the facts cannot say it
+  python3 tools/desk.py decide --title "..." --option "Option A|Why" --option "Option B|Why" --who Claude
   python3 tools/desk.py take S001 --who Claude         "I am working with this answer"
   python3 tools/desk.py reply S001 "..." --who Claude  answer a question (--ask puts it back on the person's list)
   python3 tools/desk.py close S001 "..." --who Claude  what you did with the answer
-  python3 tools/desk.py sites | build | list | wait | export | import
+  python3 tools/desk.py sites | build | list | wait | watch | handoff | park | unpark | export | import
 
 For the person:
   python3 tools/desk.py open                           open the page in the browser (--background: and give the terminal back)
@@ -179,13 +180,15 @@ def next_id(items: list[dict[str, Any]], letter: str) -> str:
 
 
 def find(data: dict[str, Any], item_id: str) -> dict[str, Any]:
-    """The search or note, or the desk's record of a handwriting item."""
+    """The search, decision, or note, or the desk's record of a handwriting or blind-review item."""
     wanted = item_id.strip().upper()
     for item in data["items"]:
         if item["id"] == wanted:
             return item
     if re.fullmatch(r"U\d{3,}", wanted) and any(u["id"] == wanted for u in handwriting.list_items("all")):
         return data["hand"].setdefault(wanted, {"id": wanted, "thread": []})
+    if re.fullmatch(r"B\d{3,}", wanted) and any(b["id"] == wanted for b in _raw_blinds()):
+        return data.setdefault("blind", {}).setdefault(wanted, {"id": wanted, "thread": []})
     raise DeskError(f"There is no {item_id} on the desk.")
 
 
@@ -299,7 +302,105 @@ def answer(item_id: str, verdict: str, note: str = "", control: str = "", where:
                           "ran": [tidy(r, 200) for r in (ran or [])][:20]}
         item["status"] = "answered"
         item.pop("taken", None)
+        item.pop("parked", None)
         add_line(item, by, "person", " ".join(x for x in (note, f"Control: {control}." if control else "", where) if x), verdict)
+
+
+def parse_option(text: str) -> dict[str, str]:
+    """One decision choice from 'Label|Optional detail' or plain 'Label'."""
+    label, _, detail = str(text or "").partition("|")
+    label, detail = tidy(label, 140), tidy(detail, 320)
+    if not label:
+        raise DeskError("Write a label for each option.")
+    return {"label": label, "detail": detail}
+
+
+def decide(title: str, options: list[dict[str, str]], *, why: str = "", more: str = "", branch: str = "",
+           priority: int = 2, who: str = "agent", allow_other: bool = True) -> dict[str, Any]:
+    """Put a structured decision card on the person's Decisions tab."""
+    title = tidy(title, 200)
+    if not title:
+        raise DeskError("Write a short title for the decision.")
+    clean_opts = [parse_option(o if isinstance(o, str) else f"{o.get('label', '')}|{o.get('detail', '')}") for o in (options or [])]
+    if len(clean_opts) < 2:
+        raise DeskError("A decision needs at least two options.")
+    if priority not in (1, 2, 3):
+        raise DeskError("The priority is 1 (first), 2 or 3 (when there is time).")
+    item = {
+        "kind": "decision", "title": title, "why": short(why), "more": tidy(more), "options": clean_opts[:8],
+        "allow_other": bool(allow_other), "branch": tidy(branch, 80), "priority": priority,
+        "who": tidy(who, 60) or "agent", "created": now_iso(), "status": "open", "answer": None, "files": [], "thread": [],
+    }
+    with board(write=True) as data:
+        item["id"] = next_id(data["items"], "D")
+        add_line(item, item["who"], "agent", "Asked for a decision.", "asked")
+        data["items"].append(item)
+    return item
+
+
+def choose(item_id: str, choice: str, note: str = "", by: str = "You") -> None:
+    """Record the person's decision on a D### decision card or B### blind-review tie-breaker."""
+    choice, note = tidy(choice, 400), tidy(note)
+    if not choice:
+        raise DeskError("Choose an option or write your decision.")
+    wanted = item_id.strip().upper()
+    with board(write=True) as data:
+        item = find(data, wanted)
+        if wanted.startswith("B"):
+            if item.get("closed"):
+                raise DeskError(f"{item_id} is closed. Send a message to open it again.")
+            item["answer"] = {"choice": choice, "note": note, "at": now_iso()}
+            item.pop("taken", None)
+            item.pop("parked", None)
+            add_line(item, by, "person", f"Chose “{choice}”." + (f" {note}" if note else ""), "decided")
+            return
+        if item.get("kind") != "decision":
+            raise DeskError(f"{item_id} is not a decision.")
+        if item["status"] == "closed":
+            raise DeskError(f"{item_id} is closed. Send a message to open it again.")
+        item["answer"] = {"choice": choice, "note": note, "at": now_iso()}
+        item["status"] = "answered"
+        item.pop("taken", None)
+        item.pop("parked", None)
+        add_line(item, by, "person", f"Chose “{choice}”." + (f" {note}" if note else ""), "decided")
+
+
+def park(item_id: str, reason: str = "Later", until: str = "", by: str = "You") -> None:
+    """Park an open item out of the active queue without rejecting or closing it."""
+    reason, until = tidy(reason, 120) or "Later", tidy(until, 40)
+    with board(write=True) as data:
+        item = find(data, item_id)
+        if item.get("status", "open") != "open" and not item["id"].startswith(("U", "B")):
+            raise DeskError(f"{item_id} is not open.")
+        item["parked"] = {"reason": reason, "until": until, "at": now_iso()}
+        add_line(item, by, "person", f"Parked: {reason}." + (f" Until {until}." if until else ""), "parked")
+
+
+def unpark(item_id: str, by: str = "You") -> None:
+    """Bring a parked item back into the active queue."""
+    with board(write=True) as data:
+        item = find(data, item_id)
+        if not item.get("parked"):
+            return
+        item.pop("parked", None)
+        add_line(item, by, "person", "Returned to the active list.", "unparked")
+
+
+def lead(text: str, title: str = "", branch: str = "", by: str = "You") -> dict[str, Any]:
+    """Drop a new human lead, tip, or document batch directly to all agents."""
+    text, title, branch = tidy(text), tidy(title, 140), tidy(branch, 80)
+    if not text and not title:
+        raise DeskError("Write a note or title for the lead.")
+    with board(write=True) as data:
+        item = {
+            "id": next_id(data["items"], "N"), "kind": "note",
+            "title": title or (text.splitlines()[0][:90] if text else "New lead"),
+            "who": by, "branch": branch, "priority": 2, "created": now_iso(),
+            "status": "answered", "question": True, "files": [], "thread": [],
+        }
+        add_line(item, by, "person", text or title)
+        data["items"].append(item)
+    return item
 
 
 def at_archive(item: dict[str, Any]) -> bool:
@@ -337,6 +438,7 @@ def read_word(item_id: str, reading: str, note: str = "", by: str = "You") -> No
                         resolution_note=note, resolved_at=now_iso(), **seen)
         record.pop("closed", None)
         record.pop("taken", None)
+        record.pop("parked", None)
         add_line(record, by, "person", f"I read “{reading}”." + (f" {note}" if note else ""), verdict)
 
 
@@ -348,12 +450,18 @@ def undo(item_id: str) -> None:
             del item["sent"], item["taken"]
         if item.get("taken") or item.get("closed") or item.get("status") == "closed":
             raise DeskError("An agent has this answer already. Send a message instead.")
-        if item.get("kind") == "note" or item.get("status") == "open":
+        if item.get("kind") == "note" or (item.get("status") == "open" and not item["id"].startswith("B")):
             raise DeskError("There is no answer to take back.")
         if item["id"].startswith("U"):
             with handwriting.queue_lock(write=True) as words:
                 word = next(i for i in words if i["id"] == item["id"])
                 word.update(status="open", verified_reading="", verdict="", verified_by="", resolution_note="", resolved_at="")
+        elif item["id"].startswith("B"):
+            if not item.get("answer"):
+                raise DeskError("There is no answer to take back.")
+            item.pop("answer", None)
+        elif item["kind"] == "decision":
+            item.update(status="open", answer=None)
         elif item["kind"] == "search":
             item.update(status="open", answer=None)
             if item.get("sent"):  # the letter is still on its way: nobody must send it twice
@@ -398,10 +506,14 @@ def reply(item_id: str, text: str, who: str, ask_again: bool = False) -> None:
                 with handwriting.queue_lock(write=True) as words:
                     next(i for i in words if i["id"] == item["id"])["status"] = "open"
                 item.pop("closed", None)
-            elif item["kind"] == "search":
+            elif item["id"].startswith("B"):
+                item.pop("answer", None)
+                item.pop("closed", None)
+            elif item["kind"] in ("search", "decision"):
                 item["status"] = "open"
                 item.pop("sent", None)
             item.pop("taken", None)
+            item.pop("parked", None)
         add_line(item, who, "agent", text)
 
 
@@ -425,8 +537,11 @@ def close(item_id: str, note: str, who: str) -> None:
             if any(w["id"] == item["id"] and w.get("status", "open") == "open" for w in handwriting.list_items("all")):
                 raise DeskError(f"{item['id']} has no reading yet.")
             item["closed"] = now_iso()
+        elif item["id"].startswith("B"):
+            item["closed"] = now_iso()
         else:
             item["status"] = "closed"
+        item.pop("parked", None)
         item["question"] = False
         add_line(item, who, "agent", note, "closed")
 
@@ -474,6 +589,174 @@ def _page_of(word: dict[str, Any]) -> dict[str, Any]:
     return {"page": "/scan/" + word["id"] if word.get("box") and scan_of(word) else "", "page_box": word.get("box")}
 
 
+def _raw_blinds() -> list[dict[str, Any]]:
+    """Blind reviews of coord.py that need a person: the second reader disagreed, or settled nothing. A review that still waits
+    for the second AI reader is not for the person yet, and two readers that agree need no tie-breaker."""
+    folder = coord_dir()
+    rows: list[dict[str, Any]] = []
+    for path, key in ((folder / "blind.json", None), (folder / "state.json", "blind_queue")):
+        if not path.is_file():
+            continue
+        with contextlib.suppress(Exception):
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+            found = loaded if key is None else (loaded.get(key) if isinstance(loaded, dict) else [])
+            if isinstance(found, list):
+                rows.extend(r for r in found if isinstance(r, dict) and r.get("id"))
+    seen: set[str] = set()
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        bid = str(r["id"]).upper()
+        if bid not in seen and re.fullmatch(r"B\d{3,}", bid) and r.get("verdict") in ("disagreed", "inconclusive"):
+            seen.add(bid)
+            out.append({**r, "id": bid})
+    return out
+
+
+def _blind_scan_of(entry: dict[str, Any]) -> Path | None:
+    raw = str(entry.get("image") or entry.get("path") or "")
+    if not raw:
+        return None
+    root = (handwriting.git_common_dir() or Path.cwd() / ".git").parent.resolve()
+    p = Path(raw)
+    path = p.resolve() if p.is_absolute() else (root / raw).resolve()
+    if path.suffix.lower() in SCAN_TYPES and path.is_relative_to(root) and path.is_file():
+        return path
+    return None
+
+
+def _blind_view(entry: dict[str, Any], record: dict[str, Any], since: str) -> dict[str, Any]:
+    answered, talk = bool(record.get("answer")), record.get("thread") or []
+    # A tie from before the desk existed is old news. It comes back only when somebody writes about it.
+    old = str(entry.get("resolved_at") or "") < since and not talk and not record.get("answer")
+    status = "closed" if record.get("closed") or old else "answered" if answered else "open"
+    who, created = entry.get("who") or entry.get("requested_by") or "agent", entry.get("created_at") or entry.get("requested_at") or ""
+    readings = [str(x).strip() for x in (entry.get("readings") or []) if str(x).strip()]
+    options = [{"label": r, "detail": "Independent AI reading"} for r in sorted(set(readings), key=str.casefold)]
+    if not options:
+        options = [{"label": "Matches claim", "detail": "The scan confirms the proposed reading"},
+                   {"label": "Does not match", "detail": "The scan disagrees or is inconclusive"}]
+    asked = {"at": created, "who": who, "role": "agent", "kind": "asked", "text": entry.get("question") or "Blind-review check needed."}
+    second = f"The second reader ({entry.get('reviewer') or 'another AI'}) {'disagreed' if entry.get('verdict') == 'disagreed' else 'could not settle it'}."
+    return {
+        "id": entry["id"], "kind": "blind", "title": f"Blind review · {entry.get('source_id') or entry['id']}",
+        "source": entry.get("source_id", ""), "why": entry.get("question", ""), "more": f"{second} {entry.get('notes') or ''}".strip(),
+        "options": options, "allow_other": True, "image": "/blind/" + entry["id"] if _blind_scan_of(entry) else "",
+        "branch": record.get("branch", entry.get("branch", "")), "priority": record.get("priority", 1),
+        "who": who, "created": created, "status": status,
+        "parked": record.get("parked"), "taken": record.get("taken"), "question": record.get("question", False),
+        "files": record.get("files", []), "thread": [asked, *(record.get("thread") or [])],
+        "answer": record.get("answer"),
+    }
+
+
+def _waiters_path() -> Path:
+    return coord_dir() / "desk-waiters.json"
+
+
+def _pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if os.name == "nt":  # there, signal 0 is Ctrl+C and no question. The heartbeat of 30 seconds must do.
+        return True
+    try:
+        os.kill(pid, 0)
+        return True
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+def _set_waiter(item_id: str, who: str) -> None:
+    path = _waiters_path()
+    now = time.time()
+    rows: list[dict[str, Any]] = []
+    with contextlib.suppress(Exception):
+        if path.is_file():
+            rows = json.loads(path.read_text(encoding="utf-8"))
+    pid = os.getpid()
+    mine = [r for r in rows if isinstance(r, dict) and r.get("pid") == pid and r.get("id") == item_id]
+    rows = [r for r in rows if isinstance(r, dict) and r not in mine and now - float(r.get("ts", 0)) < 30]
+    began = mine[0].get("at") if mine else now_iso()  # `at` stays: a time that moves would redraw the page every two seconds
+    rows.append({"id": item_id, "who": tidy(who, 60) or "agent", "pid": pid, "ts": now, "at": began})
+    with contextlib.suppress(OSError):
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(rows) + "\n", encoding="utf-8")
+        tmp.replace(path)
+
+
+def _clear_waiter(item_id: str) -> None:
+    path = _waiters_path()
+    if not path.is_file():
+        return
+    with contextlib.suppress(Exception):
+        rows = json.loads(path.read_text(encoding="utf-8"))
+        pid = os.getpid()
+        rows = [r for r in rows if isinstance(r, dict) and not (r.get("pid") == pid and r.get("id") == item_id)]
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(rows) + "\n", encoding="utf-8")
+        tmp.replace(path)
+
+
+def _active_waiters() -> list[dict[str, Any]]:
+    path = _waiters_path()
+    if not path.is_file():
+        return []
+    now = time.time()
+    out: list[dict[str, Any]] = []
+    with contextlib.suppress(Exception):
+        for r in json.loads(path.read_text(encoding="utf-8")):
+            if not isinstance(r, dict):
+                continue
+            demo = bool(r.get("demo"))
+            if demo or (now - float(r.get("ts", 0)) < 30 and _pid_alive(int(r.get("pid", 0)))):
+                out.append({"id": str(r.get("id", "")).upper(), "who": str(r.get("who") or "agent"), "at": str(r.get("at") or "")})
+    return out
+
+
+def _active_claims() -> list[dict[str, Any]]:
+    folder = coord_dir()
+    rows: list[dict[str, Any]] = []
+    for path, key in ((folder / "claims.json", None), (folder / "state.json", "claims")):
+        if not path.is_file():
+            continue
+        with contextlib.suppress(Exception):
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+            found = loaded if key is None else (loaded.get(key) if isinstance(loaded, dict) else [])
+            if isinstance(found, list):
+                rows.extend(r for r in found if isinstance(r, dict) and r.get("status") == "active")
+    seen: set[str] = set()
+    out: list[dict[str, Any]] = []
+    for c in rows:
+        cid = str(c.get("id") or "")
+        if cid and cid in seen:
+            continue
+        if cid:
+            seen.add(cid)
+        out.append({
+            "id": cid, "who": str(c.get("who") or "agent"), "scope": str(c.get("scope") or c.get("line") or ""),
+            "branch": str(c.get("branch") or ""), "people": list(c.get("people") or [])[:12],
+            "at": str(c.get("created_at") or c.get("updated_at") or ""),
+        })
+    return out[:20]
+
+
+def pulse(items: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Live multi-agent pulse: active claims, agents paused on wait(), and recent closed wins."""
+    claims = _active_claims()
+    waiters = _active_waiters()
+    closed_wins: list[dict[str, Any]] = []
+    for i in items or []:
+        if i.get("status") != "closed":
+            continue
+        last = next((m for m in reversed(i.get("thread") or []) if m.get("kind") == "closed"), None)
+        if last:
+            closed_wins.append({"id": i["id"], "kind": i["kind"], "title": i["title"], "who": last.get("who", "agent"),
+                                "text": last.get("text", ""), "at": last.get("at", "")})
+    closed_wins.sort(key=lambda x: x["at"], reverse=True)
+    return {"claims": claims, "waiters": waiters, "wins": closed_wins[:6]}
+
+
 def _hand_view(word: dict[str, Any], record: dict[str, Any], since: str) -> dict[str, Any]:
     resolved = word.get("status") == "resolved"
     # A reading from before the desk existed was used already. It does not come back as news.
@@ -492,7 +775,7 @@ def _hand_view(word: dict[str, Any], record: dict[str, Any], since: str) -> dict
         "word": word.get("word_crop", ""), "strip": word.get("line_crop", ""),
         "box": word.get("box"), **_page_of(word),
         "branch": record.get("branch", ""), "priority": record.get("priority", 2), "who": word.get("who", "agent"),
-        "created": word.get("created_at", ""), "status": status, "taken": record.get("taken"),
+        "created": word.get("created_at", ""), "status": status, "parked": record.get("parked"), "taken": record.get("taken"),
         "question": record.get("question", False), "files": record.get("files", []), "thread": [asked, *thread],
         "answer": {"verdict": word.get("verdict"), "reading": word.get("verified_reading"), "note": word.get("resolution_note", ""),
                    "at": word.get("resolved_at", "")} if resolved else None,
@@ -516,11 +799,14 @@ def view() -> dict[str, Any]:
                 shown["reason"] = item.get("because") or desk_sites.why_human(item["site"])
             items.append(shown)
         items += [_hand_view(w, data["hand"].get(w["id"], {}), data["since"]) for w in handwriting.list_items("all")]
+        blinds = data.get("blind") or {}
+        items += [_blind_view(b, blinds.get(b["id"], {}), data["since"]) for b in _raw_blinds()]
     for shown in items:
         if warning_of(shown):
             shown["warning"] = warning_of(shown)
-    rev = hashlib.sha256(json.dumps(items, sort_keys=True).encode()).hexdigest()[:16]
-    return {"rev": rev, "items": items}
+    live_pulse = pulse(items)
+    rev = hashlib.sha256(json.dumps({"items": items, "pulse": live_pulse}, sort_keys=True).encode()).hexdigest()[:16]
+    return {"rev": rev, "items": items, "pulse": live_pulse}
 
 
 def waiting_for_agents(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -530,7 +816,31 @@ def waiting_for_agents(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def summary() -> dict[str, int]:
     """For the board in coord.py: how much waits for the person, and how much waits for an agent."""
     items = view()["items"]
-    return {"person": sum(i["status"] == "open" for i in items), "agents": len(waiting_for_agents(items))}
+    return {"person": sum(i["status"] == "open" and not i.get("parked") for i in items), "agents": len(waiting_for_agents(items))}
+
+
+def handoff_text(items: list[dict[str, Any]] | None = None) -> str:
+    """One concise batch handoff for pasting into any agent chat."""
+    ready = waiting_for_agents(items if items is not None else view()["items"])
+    if not ready:
+        return "Nothing new waits on the human desk."
+    ids = ", ".join(i["id"] for i in ready)
+    lines = [f"I finished {len(ready)} item(s) on my human desk ({ids}). Read them with `python3 tools/desk.py inbox`, use what I found, and close each item with what came of it:"]
+    for i in ready[:25]:
+        said = i.get("answer") or {}
+        if i["kind"] == "hand":
+            brief = f"read “{said.get('reading', '')}”"
+        elif i["kind"] in ("decision", "blind"):
+            brief = f"chose “{said.get('choice', '')}”"
+        elif i["kind"] == "note":
+            brief = "new lead / note"
+        elif said.get("verdict"):
+            brief = verdict_of(i).lower()
+        else:
+            brief = "message"
+        extra = f" — {len(i.get('files') or [])} file(s)" if i.get("files") else ""
+        lines.append(f"- [{i['id']}] {i['title']}: {brief}{extra}")
+    return "\n".join(lines)
 
 
 def matching(needles: list[str]) -> list[str]:
@@ -574,6 +884,15 @@ def text_of(item: dict[str, Any]) -> str:
         lines.append(f"  Line    : {item['line']}")
         if said:
             lines.append(f"  Reading : {said['reading']!r} ({said['verdict']})" + (f" - {said['note']}" if said["note"] else ""))
+    elif item["kind"] in ("decision", "blind"):
+        if item.get("why"):
+            lines.append(f"  Question: {item['why']}")
+        if item.get("options"):
+            lines.append(f"  Options : {' | '.join(o['label'] for o in item['options'])}")
+        if said:
+            lines.append(f"  Decision: {said['choice']!r}" + (f" - {said['note']}" if said.get("note") else ""))
+    if item.get("parked"):
+        lines.append(f"  Parked  : {item['parked'].get('reason', 'Later')}")
     lines += [f"  File    : {files_dir() / f['name']}" for f in item.get("files") or []]
     talk = [m for m in item.get("thread") or [] if m.get("kind") == "said"]
     lines += [f"  {m['who']}: {m['text']}" for m in talk[-4:]]
@@ -590,7 +909,10 @@ CSP = ("default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline
 def page_data(live: bool) -> dict[str, Any]:
     # The browser keeps drafts and answers for this board, or for this copy, and mixes them with no other.
     board_id = hashlib.sha256(desk_key().encode()).hexdigest()[:10] if live else "copy-" + secrets.token_hex(5)
-    return {**view(), "live": live, "board": board_id, "sites": [desk_sites.describe(k) for k in desk_sites.SITES],
+    seen = view()
+    if not live:  # what the agents are doing now says nothing on a copy, and it holds the names of their branches
+        seen["pulse"] = {"claims": [], "waiters": [], "wins": seen["pulse"]["wins"]}
+    return {**seen, "live": live, "board": board_id, "sites": [desk_sites.describe(k) for k in desk_sites.SITES],
             "facts": desk_sites.FIELDS, "made": now_iso(), "setup": {"facts": setup.facts(), "now": setup.page_view()} if live and setup else None}
 
 
@@ -619,6 +941,7 @@ def export(out: Path) -> int:
     crops = handwriting.crops_dir()
     for item in data["items"]:
         item.pop("page", None)  # a whole page is too large for the file; the word and its line go in
+        item.pop("image", None)  # the scan of a blind review too: the page says where to see it
         for key in ("word", "strip"):
             path = crops / item.get(key, "") if item.get(key) else None
             if path and CROP_RE.fullmatch(path.name) and path.is_file():
@@ -646,11 +969,20 @@ def bring_in(payload: Any) -> tuple[int, list[str]]:
             if mark and mark in earlier:
                 continue
             if row.get("say"):
-                say(item_id, row["say"])
+                if not item_id and (row.get("title") or row.get("branch")):
+                    lead(row["say"], row.get("title", ""), row.get("branch", ""))
+                else:
+                    say(item_id, row["say"])
+            elif row.get("park"):
+                park(item_id, row.get("reason", "Later"), row.get("until", ""))
+            elif row.get("unpark"):
+                unpark(item_id)
             elif row.get("sent"):
                 sent(item_id, row.get("note", ""))
             elif row.get("unsent"):
                 undo(item_id)
+            elif item_id.upper().startswith(("D", "B")) or row.get("choice"):
+                choose(item_id, row.get("choice", ""), row.get("note", ""))
             elif item_id.upper().startswith("U"):
                 read_word(item_id, row.get("reading", ""), row.get("note", ""))
             else:
@@ -669,7 +1001,21 @@ def bring_in(payload: Any) -> tuple[int, list[str]]:
 # ---------------------------------------------------------------------------
 CROP_RE = re.compile(r"U\d{3,}-(?:(?:word|line)\.png|page\.jpg)")
 SCAN_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif"}
-FILE_RE = re.compile(r"[SUN]\d{3,}-\d+-[A-Za-z0-9._-]{1,70}")
+FILE_RE = re.compile(r"[SUNDB]\d{3,}-\d+-[A-Za-z0-9._-]{1,70}")
+
+
+def _board_stamp() -> tuple[tuple[str, int, int], ...]:
+    """Cheap filesystem fingerprint for Server-Sent Events without re-parsing JSON every tick."""
+    folder = coord_dir()
+    out = []
+    for name in ("desk.json", "uncertain-handwriting.json", "desk-waiters.json", "claims.json", "blind.json", "state.json"):
+        p = folder / name
+        try:
+            st = p.stat()
+            out.append((name, st.st_mtime_ns, st.st_size))
+        except OSError:
+            out.append((name, 0, 0))
+    return tuple(out)
 
 
 def ticket(now: float | None = None) -> str:
@@ -773,6 +1119,10 @@ class Desk(BaseHTTPRequestHandler):
                              Content_Security_Policy=CSP.format(nonce=nonce))
         if url.path == "/board":
             return self.send_json(view())
+        if url.path == "/handoff":
+            return self.send_json({"text": handoff_text(), "count": len(waiting_for_agents(view()["items"]))})
+        if url.path == "/events":
+            return self.stream_events()
         if url.path == "/setup" and setup:
             return self.send_json({"setup": setup.page_view()})
         if url.path == "/storage" and setup:
@@ -794,7 +1144,59 @@ class Desk(BaseHTTPRequestHandler):
             path = scan_of(word) if word else None
             if path:
                 return self.send(200, path.read_bytes(), SCAN_TYPES[path.suffix.lower()])
+        if re.fullmatch(r"/blind/B\d{3,}", url.path):
+            entry = next((b for b in _raw_blinds() if b["id"] == url.path[7:]), None)
+            path = _blind_scan_of(entry) if entry else None
+            if path:
+                return self.send(200, path.read_bytes(), SCAN_TYPES[path.suffix.lower()])
         return self.send(404, b"Not here.", "text/plain; charset=utf-8")
+
+    def stream_events(self) -> None:
+        """Tell the page at once when the board changes (Server-Sent Events). A browser has six lines to one address, and each
+        stream keeps one. So a few streams at most: 204 tells the page to stop asking, and it then looks every five seconds."""
+        with STREAMS_LOCK:
+            full = self.server.streams >= MAX_STREAMS
+            self.server.streams += not full
+        if full:
+            return self.send(204, b"", "text/plain; charset=utf-8")
+        try:
+            self.push_changes()
+        finally:
+            with STREAMS_LOCK:
+                self.server.streams -= 1
+
+    def push_changes(self) -> None:
+        self.send_response(200)
+        for name, value in {
+            "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff", "X-Accel-Buffering": "no", "Connection": "keep-alive",
+        }.items():
+            self.send_header(name, value)
+        self.end_headers()
+        if self.command == "HEAD":
+            return
+        last_stamp, last_rev = _board_stamp(), view()["rev"]
+        last_ping = time.monotonic()
+        with contextlib.suppress(BrokenPipeError, ConnectionResetError, OSError):
+            self.wfile.write(f"event: ready\ndata: {json.dumps({'rev': last_rev})}\n\n".encode())
+            self.wfile.flush()
+            while not (getattr(self.server, "_desk_stop", False) or getattr(self.server, "_BaseServer__shutdown_request", False)):
+                time.sleep(0.3)
+                if getattr(self.server, "_desk_stop", False) or getattr(self.server, "_BaseServer__shutdown_request", False):
+                    break
+                stamp = _board_stamp()
+                if stamp != last_stamp:
+                    last_stamp, rev = stamp, view()["rev"]
+                    if rev == last_rev:
+                        continue
+                    last_rev = rev
+                    self.wfile.write(f"event: board\ndata: {json.dumps({'rev': rev})}\n\n".encode())
+                    self.wfile.flush()
+                    last_ping = time.monotonic()
+                elif time.monotonic() - last_ping >= 15.0:
+                    self.wfile.write(b": keepalive\n\n")
+                    self.wfile.flush()
+                    last_ping = time.monotonic()
 
     do_HEAD = do_GET  # noqa: N815
 
@@ -841,6 +1243,15 @@ class Desk(BaseHTTPRequestHandler):
             sent(text("id"), text("note"))
         elif path == "/read":
             read_word(text("id"), text("reading"), text("note"))
+        elif path == "/choose":
+            choose(text("id"), text("choice"), text("note"))
+        elif path == "/park":
+            park(text("id"), text("reason") or "Later", text("until"))
+        elif path == "/unpark":
+            unpark(text("id"))
+        elif path == "/lead":
+            created = lead(text("text"), text("title"), text("branch"))
+            return {**view(), "created_id": created["id"]}
         elif path == "/undo":
             undo(text("id"))
         elif path == "/say":
@@ -857,7 +1268,7 @@ class Desk(BaseHTTPRequestHandler):
         return view()
 
 
-CODE_FILES = ("desk.py", "desk_sites.py", "desk.html", "setup.py", "setup.js", "disk_hygiene.py", "bootstrap_skills.py", "archive_apis.py",
+CODE_FILES = ("desk.py", "desk_sites.py", "desk.html", "desk_mcp.py", "setup.py", "setup.js", "disk_hygiene.py", "bootstrap_skills.py", "archive_apis.py",
               "handwriting_queue.py", "coord.py", "archives.py", "archives.json", "guard.py", "skill_check.py", "skill_reviewed.json", "tree_file.py",
               "text_check.py", "refusals.py")
 
@@ -901,6 +1312,20 @@ def stop() -> bool:
     raise DeskError(f"The desk did not close (process {there['pid']}).")
 
 
+MAX_STREAMS, STREAMS_LOCK = 4, threading.Lock()
+
+
+class DeskServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+    _desk_stop = False
+    streams = 0  # open /events lines
+
+    def shutdown(self) -> None:
+        self._desk_stop = True
+        super().shutdown()
+
+
 def start(port: int = 0) -> ThreadingHTTPServer:
     """A server on this computer only. Without a port it takes the one from last time, so that a bookmark works."""
     note = coord_dir() / "desk-server.json"
@@ -910,7 +1335,7 @@ def start(port: int = 0) -> ThreadingHTTPServer:
     handler = type("OneDesk", (Desk,), {"key": desk_key(), "folder": folder_mark()})
     for number in [port] if port else [*([last] if last else []), *range(PORT, PORT + 20), 0]:
         try:
-            server = ThreadingHTTPServer(("127.0.0.1", number), handler)
+            server = DeskServer(("127.0.0.1", number), handler)
         except OSError:
             continue
         note.write_text(json.dumps({"port": server.server_address[1]}) + "\n", encoding="utf-8")
@@ -1044,8 +1469,11 @@ def cmd_inbox(args: argparse.Namespace) -> int:
 
 
 def cmd_list(args: argparse.Namespace) -> int:
-    lanes = {"open": ("open",), "answered": ("answered",), "closed": ("closed",), "all": ("open", "answered", "closed")}
-    items = [i for i in view()["items"] if i["status"] in lanes[args.status] and (not args.branch or i.get("branch") == args.branch)]
+    lanes = {"open": ("open",), "answered": ("answered",), "closed": ("closed",), "parked": ("open",), "all": ("open", "answered", "closed")}
+    items = [i for i in view()["items"] if i["status"] in lanes[args.status]
+             and (args.status != "parked" or bool(i.get("parked")))
+             and (args.status != "open" or not i.get("parked"))
+             and (not args.branch or i.get("branch") == args.branch)]
     if args.json:
         print(json.dumps(items, indent=2, ensure_ascii=False))
     else:
@@ -1053,20 +1481,89 @@ def cmd_list(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_wait(args: argparse.Namespace) -> int:
-    """Return as soon as the person answers. For an agent that has nothing else to do."""
-    wanted, until = args.item_id.strip().upper(), time.monotonic() + args.minutes * 60
+def cmd_decide(args: argparse.Namespace) -> int:
+    item = decide(args.title, [parse_option(o) for o in args.option], why=args.why, more=args.more,
+                  branch=args.branch, priority=args.priority, who=args.who, allow_other=not args.no_other)
+    print(f"On the person's Decisions tab: [{item['id']}] {item['title']}")
+    return 0
+
+
+def cmd_handoff(args: argparse.Namespace) -> int:
+    ready = waiting_for_agents(view()["items"])
+    if args.json:
+        print(json.dumps({"count": len(ready), "ids": [i["id"] for i in ready], "text": handoff_text(ready)}, indent=2, ensure_ascii=False))
+    else:
+        print(handoff_text(ready))
+    return 0
+
+
+def _desktop_notify(title: str, body: str) -> None:
+    """Gentle optional local desktop notification when watch --notify is enabled."""
+    title_c = title.replace("\\", "\\\\").replace('"', '\\"')[:120]
+    body_c = body.replace("\\", "\\\\").replace('"', '\\"')[:220]
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        if sys.platform == "darwin" and shutil.which("osascript"):
+            subprocess.Popen(["osascript", "-e", f'display notification "{body_c}" with title "{title_c}"'],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        elif shutil.which("notify-send"):
+            subprocess.Popen(["notify-send", title[:120], body[:220]],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def _item_sig(item: dict[str, Any]) -> str:
+    return hashlib.sha256(json.dumps([item.get("status"), item.get("answer"), item.get("question"), len(item.get("thread") or []), len(item.get("files") or [])], sort_keys=True).encode()).hexdigest()[:12]
+
+
+def cmd_watch(args: argparse.Namespace) -> int:
+    """Watch the desk and emit newly answered items, decisions, or leads as they arrive."""
+    seen: dict[str, str] = {}
+    if not args.include_existing:
+        for i in waiting_for_agents(view()["items"]):
+            seen[i["id"]] = _item_sig(i)
+    until = time.monotonic() + args.minutes * 60 if args.minutes > 0 else float("inf")
     while True:
-        item = next((i for i in view()["items"] if i["id"] == wanted), None)
-        if item is None:
-            raise DeskError(f"There is no {args.item_id} on the desk.")
-        if (item["status"] != "open" and not at_archive(item)) or item.get("question"):  # a letter: until the reply comes
-            print(text_of(item))
+        ready = waiting_for_agents(view()["items"])
+        if args.who:
+            mine = [i for i in ready if i.get("who", "").lower() == args.who.lower()]
+            ready = mine + [i for i in ready if i not in mine]
+        fresh = [i for i in ready if seen.get(i["id"]) != _item_sig(i)]
+        for i in fresh:
+            seen[i["id"]] = _item_sig(i)
+            if args.json:
+                print(json.dumps(i, ensure_ascii=False), flush=True)
+            else:
+                print(text_of(i) + "\n", flush=True)
+            if args.notify:
+                _desktop_notify(f"Human desk · {i['id']}", i["title"])
+            if args.exec_cmd:
+                env = {**os.environ, "DESK_ITEM_ID": i["id"], "DESK_ITEM_KIND": i["kind"]}
+                subprocess.run(args.exec_cmd, shell=True, env=env, input=json.dumps(i, ensure_ascii=False), text=True, check=False)
+        if fresh and args.once:
             return 0
         if time.monotonic() >= until:
-            print(f"No answer to {wanted} yet.", file=sys.stderr)
-            return 3
-        time.sleep(min(2.0, max(0.05, until - time.monotonic())))
+            return 3 if args.once else 0
+        time.sleep(min(max(0.2, args.interval), max(0.05, until - time.monotonic())))
+
+
+def cmd_wait(args: argparse.Namespace) -> int:
+    """Return as soon as the person answers. Registers a live waiter heartbeat for the desk UI."""
+    wanted, until = args.item_id.strip().upper(), time.monotonic() + args.minutes * 60
+    who = getattr(args, "who", "") or os.environ.get("WHO") or "agent"
+    try:
+        while True:
+            item = next((i for i in view()["items"] if i["id"] == wanted), None)
+            if item is None:
+                raise DeskError(f"There is no {args.item_id} on the desk.")
+            if (item["status"] != "open" and not at_archive(item)) or item.get("question"):  # a letter: until the reply comes
+                print(text_of(item))
+                return 0
+            _set_waiter(wanted, who)
+            if time.monotonic() >= until:
+                print(f"No answer to {wanted} yet.", file=sys.stderr)
+                return 3
+            time.sleep(min(2.0, max(0.05, until - time.monotonic())))
+    finally:
+        _clear_waiter(wanted)
 
 
 def cmd_sites(args: argparse.Namespace) -> int:
@@ -1114,11 +1611,11 @@ def cmd_demo(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def command(name: str, text: str) -> argparse.ArgumentParser:
-        return sub.add_parser(name, help=text, description=text)
+        return sub.add_parser(name, help=text, description=text, allow_abbrev=False)  # the guard looks for `--exec`, not for `--exe`
 
     def facts(a: argparse.ArgumentParser) -> None:
         a.add_argument("--site", required=True, choices=list(desk_sites.SITES), metavar="SITE", help="see: desk.py sites")
@@ -1155,8 +1652,40 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--json", action="store_true")
 
     a = command("list", "the work on the desk")
-    a.add_argument("--status", choices=["open", "answered", "closed", "all"], default="open")
+    a.add_argument("--status", choices=["open", "parked", "answered", "closed", "all"], default="open")
     a.add_argument("--branch", default="")
+    a.add_argument("--json", action="store_true")
+
+    a = command("decide", "put a structured decision card on the person's Decisions tab")
+    a.add_argument("--title", required=True, help="the question in a few words")
+    a.add_argument("--why", default="", help=f"what this settles, in {MAX_WHY} characters or less")
+    a.add_argument("--more", default="", help="optional background behind the fold")
+    a.add_argument("--option", action="append", required=True, metavar="LABEL[|DETAIL]",
+                   help="one choice (repeat at least twice)")
+    a.add_argument("--branch", default="")
+    a.add_argument("--priority", type=int, default=2, choices=[1, 2, 3])
+    a.add_argument("--no-other", action="store_true", help="do not offer a free-text custom choice")
+    a.add_argument("--who", default=who)
+
+    a = command("park", "park an open item for later without rejecting it")
+    a.add_argument("item_id")
+    a.add_argument("--reason", default="Later")
+    a.add_argument("--until", default="")
+
+    a = command("unpark", "return a parked item to the active list")
+    a.add_argument("item_id")
+
+    a = command("handoff", "print a concise batch handoff of all items waiting for agents")
+    a.add_argument("--json", action="store_true")
+
+    a = command("watch", "watch for new answers, decisions, or leads and emit them live")
+    a.add_argument("--who", default=os.environ.get("WHO", ""))
+    a.add_argument("--once", action="store_true", help="exit after emitting the first batch of new answers")
+    a.add_argument("--include-existing", action="store_true", help="emit items already waiting when watch starts")
+    a.add_argument("--minutes", type=float, default=0, help="stop after N minutes (0 = forever)")
+    a.add_argument("--interval", type=float, default=1.5, help="poll interval in seconds")
+    a.add_argument("--notify", action="store_true", help="send a local desktop notification on new items")
+    a.add_argument("--exec", dest="exec_cmd", default="", help="run this shell command for each new item: the item comes as JSON on stdin, and its number in $DESK_ITEM_ID")
     a.add_argument("--json", action="store_true")
 
     a = command("take", "say that you work with an answer")
@@ -1192,6 +1721,7 @@ def build_parser() -> argparse.ArgumentParser:
     a = command("wait", "wait until the person answers one item")
     a.add_argument("item_id")
     a.add_argument("--minutes", type=float, default=30)
+    a.add_argument("--who", default=who)
 
     for name, text in (("open", "open the page in the browser"), ("demo", "try the page with made-up work")):
         a = command(name, text)
@@ -1220,7 +1750,7 @@ def label(item_id: str, branch: str | None, priority: int | None) -> None:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        if args.cmd in ("take", "reply", "close", "label", "sent", "brief"):
+        if args.cmd in ("take", "reply", "close", "label", "sent", "brief", "park", "unpark"):
             if args.cmd == "take":
                 take(args.item_id, args.who)
             elif args.cmd == "sent":
@@ -1231,6 +1761,10 @@ def main(argv: list[str] | None = None) -> int:
                 close(args.item_id, args.text, args.who)
             elif args.cmd == "brief":
                 brief(args.item_id, args.text, args.more)
+            elif args.cmd == "park":
+                park(args.item_id, args.reason, args.until)
+            elif args.cmd == "unpark":
+                unpark(args.item_id)
             else:
                 label(args.item_id, args.branch, args.priority)
             print(f"[{args.item_id.upper()}] {args.cmd}: done")
@@ -1244,7 +1778,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "stop":
             print("The desk is closed." if stop() else "The desk was not open.")
             return 0
-        return {"ask": cmd_ask, "sites": cmd_sites, "inbox": cmd_inbox, "list": cmd_list, "wait": cmd_wait,
+        return {"ask": cmd_ask, "decide": cmd_decide, "sites": cmd_sites, "inbox": cmd_inbox, "list": cmd_list,
+                "wait": cmd_wait, "watch": cmd_watch, "handoff": cmd_handoff,
                 "export": cmd_export, "import": cmd_import, "demo": cmd_demo}[args.cmd](args)
     except (ValueError, OSError) as err:
         print(f"ERROR: {err}", file=sys.stderr)

@@ -49,12 +49,34 @@ SEARCHES = [
      {"title": "Baptism of Lars Solheim", "branch": "Solheim", "who": "Claude", "why": "The entry names the farm where his parents lived."}),
 ]
 LETTER = {
-    "title": "Ask for the pension file of Mary Lincoln", "branch": "Todd", "who": "Codex", "priority": 3, "task": "letter",
+    "title": "Ask for the pension file of Mary Lincoln", "branch": "Todd", "who": "Codex", "priority": 2, "task": "letter",
     "why": "Congress gave her a pension in 1870. The file can hold letters about her income and her health.",
     "because": "A person has to sign the request, and there may be a fee for copies.",
     "ways": ["The National Archives=https://www.archives.gov/contact",
              "The request=Hello,\n\nI would like to order a copy of the file on the pension that Congress gave to Mary Lincoln, the widow of Abraham Lincoln, in 1870. "
              "Do you have it, and what does a copy cost?\n\nThank you."]}
+VISIT = {
+    "title": "Inspect original marriage bond at Sangamon County Clerk", "branch": "Todd", "who": "Claude", "priority": 3, "task": "visit",
+    "why": "The state index gives the volume and page. The loose bond packet may list a bondsman from the Todd family.",
+    "because": "Loose 1842 bonds are unfilmed and only available in the reading room.",
+    "ways": ["Sangamon County Clerk=https://sangamonil.gov/departments/a-c/county-clerk",
+             "Call slip=Marriage license & loose bond packet: Abraham Lincoln & Mary Todd, 4 Nov 1842"]}
+DECISIONS = [
+    {"title": "Which Hardin County record to check next for Thomas Lincoln?", "branch": "Lincoln", "who": "Codex", "priority": 1,
+     "why": "Two unindexed record series cover 1803–1816. Picking one focuses the next research pass.",
+     "more": "Both series are on FamilySearch full-text search, but road orders are faster to scan while deed books give metes-and-bounds neighbors.",
+     "options": [
+         {"label": "Road order & court minute books", "detail": "Fastest way to spot neighbors who served on the same road crew."},
+         {"label": "Deed books & land surveys", "detail": "Slower to transcribe, but directly names adjoining landowners."},
+         {"label": "Check both in parallel", "detail": "Split across two agents; adds one extra human search card."},
+     ]},
+    {"title": "Hold or publish the 1860 Springfield household note?", "branch": "Lincoln", "who": "Claude", "priority": 2,
+     "why": "Two boarders on the census sheet still have uncertain surname spellings in the handwriting queue.",
+     "options": [
+         {"label": "Wait until U001 and U002 are read", "detail": "Keeps uncertain bracket marks out of the published narrative."},
+         {"label": "Publish draft with inline [a|b] marks", "detail": "Shares the verified family lines now while flagging the two boarders."},
+     ]},
+]
 # Invented, so that the demo never looks at this computer.
 STORAGE = {
     "disk": {"free": 34 * 1024 ** 3, "total": 460 * 1024 ** 3, "warn_gib": 40.0, "low": True}, "can_go": 1_900_000_000, "scratch": [],
@@ -79,6 +101,9 @@ WORDS = [
 def fill() -> None:
     ids = [desk.ask(site, facts, **about)["id"] for site, facts, about in SEARCHES]
     desk.ask("other", {}, **{**LETTER, "ways": [desk.read_way(w) for w in LETTER["ways"]]})
+    desk.ask("other", {}, **{**VISIT, "ways": [desk.read_way(w) for w in VISIT["ways"]]})
+    for dec in DECISIONS:
+        desk.decide(**dec)
     desk.reply(ids[1], "The computer often reads this name as Linkhorn. Please open that link too.", "Codex")
     desk.answer(ids[6], "found", "“Mrs. Kari Solheim, 78, died Tuesday at the home of her son Anton. Four children survive.”",
                 where="County Journal, 12 February 1931, page 5, column 2", ran=["The search"])
@@ -87,6 +112,15 @@ def fill() -> None:
     desk.close(ids[7], "I wrote down that this index does not have him. The control shows that the search works. "
                        "Next I look in the parish book itself, which is free to read.", "Claude")
     now = desk.now_iso()
+    # Demo live agent pulse: two active research claims + one agent waiting on S002
+    folder = desk.coord_dir()
+    (folder / "claims.json").write_text(json.dumps([
+        {"id": "C001", "who": "Claude", "branch": "research/lincoln-1860", "scope": "Springfield 1860 household & neighbors", "people": ["L1", "L2"], "status": "active", "created_at": now},
+        {"id": "C002", "who": "Codex", "branch": "research/hardin-deeds", "scope": "Hardin County land & Todd pension file", "people": ["L3", "T1"], "status": "active", "created_at": now},
+    ], indent=2) + "\n", encoding="utf-8")
+    (folder / "desk-waiters.json").write_text(json.dumps([
+        {"id": ids[1], "who": "Codex", "pid": 0, "ts": 0, "at": now, "demo": True},
+    ]) + "\n", encoding="utf-8")
     with handwriting.queue_lock(write=True) as items:
         for uid, line, readings, who, note, _, _, (left, top, width, height) in WORDS:
             crops = [f"{uid}-{part}.png" for part in ("word", "line")]

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.41 — 2026-12-29
+
+- The human desk has a new page. The list and the open job stand side by side and scroll on their own, and the answers stay in view at the bottom. Keys 1 to 4 choose an answer. Paste a link, a quote or a picture anywhere on a job, and it goes into the answer.
+- Letters and visits have their own tab, *Outreach*. *Park* puts a job aside without an answer. *Companion* makes one narrow column that fits beside the website of an archive. Cmd+K or Ctrl+K jumps to any job.
+- New tab *Decisions*: an agent asks you to choose between two to eight ways (`desk.py decide`). A blind review comes here when the two readers do not agree.
+- Handwriting: move between the words of one scan, straighten a crooked film, compare before and after, and use a magnifier. As before, nothing redraws or guesses a letter.
+- *+ Lead* gives all agents a hint, a photo or a PDF. The dot at the top shows which agent works on what, and which one waits for you. An answer reaches an open page at once.
+- For agents: `desk.py watch` reports each new answer, `desk.py handoff` sums up all of them, and `tools/desk_mcp.py` gives them the desk as MCP tools. It runs on your computer only, opens no website, and never returns the key of the desk.
+- The desk reads the same board file as before.
+- A new logo and new banners.
+
 ## 1.0.40 — 2026-12-29
 
 - New: `coord.py log grid` shows what was read so far. For each register it lists the pages that somebody logged, and the pages between them that nobody read. For each archive and place it counts the searches that found something, found nothing, or were refused. A page that nobody logged counts as not read.

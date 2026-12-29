@@ -106,9 +106,20 @@ python3 tools/desk.py ask --site proquest --given John --surname Smith --also "S
   --event death --from 1885-03-02 --to 1885-03-09 --title "Death notice of John Smith" \
   --why "It should name his parents." --branch "Smith" --who claude-worker
 
-python3 tools/desk.py inbox --who claude-worker     # what the person found, and what they ask
+python3 tools/desk.py inbox --who claude-worker     # what the person found, decided, or dropped as a lead
 python3 tools/desk.py take S001 --who claude-worker
 python3 tools/desk.py close S001 "Added as source IA15. His mother was a Miller." --who claude-worker
+
+# Post a structured decision card onto the person's Decisions tab
+python3 tools/desk.py decide --title "Which deed book first?" \
+  --option "Road order books|Fastest way to map neighbors" \
+  --option "Land deeds|Names adjoining owners directly" \
+  --branch "Smith" --who claude-worker
+
+# Live coordination: batch handoff, watcher daemon, or zero-dependency local MCP server
+python3 tools/desk.py handoff
+python3 tools/desk.py watch --who claude-worker --notify
+python3 tools/desk_mcp.py --print-config
 ```
 - `desk.py sites` lists the archives, and how each one reads `?`, `*`, spellings, dates and places. `desk.py build` takes the same facts and shows the search without putting it on the list.
 - Some archives also permit programs. For those, `ask` wants the reason why a person should do it: `--human-because "the scan is too faint for me"`.

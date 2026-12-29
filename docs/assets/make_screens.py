@@ -191,7 +191,7 @@ def shoot_desk(root: Path, out: Path, png: bool) -> None:
                 body = body.replace(b'<html lang="en">', f'<html lang="en" data-mode="{mode}" data-colors="{colors}">'.encode())
                 super().send(code, body.replace(b"</style>", css.encode() + b"</style>", 1), kind, **extra)
 
-        with ThreadingHTTPServer(("127.0.0.1", 0), Themed) as server:
+        with desk.DeskServer(("127.0.0.1", 0), Themed) as server:
             threading.Thread(target=server.serve_forever, daemon=True).start()
             picture(f"http://127.0.0.1:{server.server_port}/?open={desk.ticket()}#/{page}", f"{name}-{mode}", size, folder, keep_png, "--force-prefers-reduced-motion")
             server.shutdown()

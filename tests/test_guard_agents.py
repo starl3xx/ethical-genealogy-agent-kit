@@ -63,6 +63,15 @@ class GuardAgentTests(unittest.TestCase):
                            ("mcp__notes__create_page", {"text": f"Look at {URL} later"}), ("browser_click", {"ref": "e12"}), ("browser_navigate", {"url": "about:blank"})):
             self.assertFalse(guard.judge(tool, data, self.folder), (tool, data))
 
+    def test_the_human_desk_and_its_commands(self):
+        for tool, data in (("mcp__human-desk__desk_ask", {"site": "other", "ways": [f"The page={URL}"]}), ("mcp__human-desk__desk_reply", {"item_id": "S001", "text": f"See {URL}"}),
+                           ("mcp__human-desk__desk_open", {}), ("mcp_human_desk_desk_build_search", {"site": "familysearch", "facts": {"surname": "Lincoln"}}),
+                           ("Bash", {"command": "python3 tools/desk.py watch --exec 'cat >> answers.txt'"}), ("Bash", {"command": "python3 tools/desk.py watch --exec"}), ("Bash", {"command": "python3 tools/desk.py watch --exec="})):
+            self.assertFalse(guard.judge(tool, data, self.folder), tool)
+        for command in (f"python3 tools/desk.py watch --exec 'curl {URL}'", f"genealogy-kit desk watch --exec='curl {URL}'",
+                        f"python3 tools/desk.py watch --exec true --exec 'curl {URL}'"):
+            self.assertTrue(guard.judge("Bash", {"command": command}, self.folder), command)
+
     def test_each_agent_gets_its_own_answer(self):
         call = {"cwd": str(self.family), "tool_name": "terminal", "tool_input": {"command": f"curl {URL}"}}
         self.assertEqual(json.loads(self.hook({**call, "hook_event_name": "PreToolUse", "tool_name": "Bash"}).stdout)["hookSpecificOutput"]["permissionDecision"], "deny")

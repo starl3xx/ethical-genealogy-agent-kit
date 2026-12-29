@@ -8,6 +8,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -632,9 +633,99 @@ class BoardTests(BoardCase):
         # Only public history and the invented family of ui/sample.
         names = {i["search"].get(k) for i in items if i["kind"] == "search" for k in ("surname", "spouse_surname")} - {None}
         self.assertEqual(names, {"Lincoln", "Todd", "Solheim"})
+        self.assertTrue(any(i["kind"] == "decision" for i in items))
+        self.assertTrue(any(i.get("task") == "visit" for i in items))
+        self.assertGreaterEqual(len(desk.view()["pulse"]["claims"]), 2)
+
+    def test_decisions_park_lead_and_handoff(self):
+        dec = desk.decide("Which deed book first?", [{"label": "Book A", "detail": "1803–1808"}, {"label": "Book B", "detail": "1809–1816"}],
+                          why="Narrows the first pass.", branch="Lincoln", priority=1, who="Claude")
+        self.assertEqual(dec["id"], "D001")
+        self.assertEqual(desk.summary(), {"person": 1, "agents": 0})
+        desk.park("D001", "Wait for maps")
+        self.assertEqual(desk.summary(), {"person": 0, "agents": 0}, "parked items leave active needs-you count")
+        self.assertIn("D001", self.run_desk("list", "--status", "parked")[1])
+        desk.unpark("D001")
+        self.assertEqual(desk.summary(), {"person": 1, "agents": 0})
+        desk.choose("D001", "Book A", "Start with the earliest land entry.")
+        self.assertEqual(desk.summary(), {"person": 0, "agents": 1})
+        self.assertIn("Book A", self.run_desk("inbox")[1])
+        self.assertIn("D001", desk.handoff_text())
+        desk.undo("D001")
+        self.assertEqual(desk.summary(), {"person": 1, "agents": 0})
+        desk.choose("D001", "Book B")
+        desk.take("D001", "Claude")
+        desk.close("D001", "Searched Book B first.", "Claude")
+        self.assertEqual(self.item("D001")["status"], "closed")
+        # Human drop-in lead
+        item = desk.lead("Grandmother kept letters from 1884.", title="Box of 1884 letters", branch="Todd")
+        self.assertEqual((item["id"], item["branch"]), ("N001", "Todd"))
+        self.assertIn("Box of 1884 letters", self.run_desk("inbox")[1])
+
+    def test_blind_review_tie_breaker_and_watch(self):
+        (self.folder / "blind.json").write_text(json.dumps([
+            {"id": "B001", "source_id": "VR10", "image": "", "question": "Does the village read Kampen or Kemp?",
+             "readings": ["Kemp", "Kampen"], "who": "Claude", "status": "resolved", "verdict": "disagreed", "reviewer": "Gemini",
+             "notes": "I read Kemp.", "created_at": desk.now_iso(), "resolved_at": "2999-01-01T00:00:00+00:00"},
+            {"id": "B002", "source_id": "DOC11", "image": "", "question": "x", "who": "Claude", "status": "pending", "created_at": desk.now_iso()},
+            {"id": "B003", "source_id": "DOC12", "image": "", "question": "x", "who": "Claude", "status": "resolved", "verdict": "agreed", "resolved_at": "2999-01-01T00:00:00+00:00"},
+            {"id": "B004", "source_id": "DOC13", "path": "x.png", "question": "x", "requested_by": "Codex", "requested_at": "2020-01-01T00:00:00+00:00",
+             "status": "done", "verdict": "disagreed", "resolved_at": "2020-01-02T00:00:00+00:00"},
+        ]), encoding="utf-8")
+        shown = {i["id"]: i for i in desk.view()["items"]}
+        self.assertEqual(sorted(shown), ["B001", "B004"], "one that waits for the second reader, or two that agree, are not for the person")
+        self.assertEqual((shown["B001"]["status"], shown["B004"]["status"], shown["B004"]["who"]), ("open", "closed", "Codex"), "an old tie is no news")
+        self.assertIn("Gemini) disagreed. I read Kemp.", shown["B001"]["more"])
+        shown = self.item("B001")
+        self.assertEqual(shown["kind"], "blind")
+        self.assertEqual([o["label"] for o in shown["options"]], ["Kampen", "Kemp"], "alphabetical, equal weight")
+        desk.choose("B001", "Kampen", "Tail of the n is clear.")
+        self.assertIn("B001", self.run_desk("inbox")[1])
+        code, out, _ = self.run_desk("watch", "--once", "--include-existing", "--minutes", "0.05", "--json")
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out.strip())["id"], "B001")
+        desk.close("B001", "Locked reading as Kampen.", "Claude")
+        self.assertEqual(self.item("B001")["status"], "closed")
+
+
+    def test_no_short_form_of_an_option(self):
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            desk.build_parser().parse_args(["watch", "--exe", "true"])
+
+    def test_a_waiting_agent_does_not_redraw_the_page(self):
+        desk.ask("familysearch", {"surname": "Todd"})
+        desk._set_waiter("S001", "Claude")
+        rev = desk.view()["rev"]
+        with mock.patch.object(desk, "now_iso", return_value="2999-01-01T00:00:00+00:00"):
+            desk._set_waiter("S001", "Claude")
+        self.assertEqual(desk.view()["rev"], rev)
+        copy = desk.page_data(live=False)["pulse"]
+        self.assertEqual((copy["claims"], copy["waiters"]), ([], []), "a copy for the phone says nothing about the agents")
+
+    def test_watch_gives_the_item_to_the_command_as_data(self):
+        desk.ask("familysearch", {"surname": "Todd"})
+        desk.answer("S001", "found", "x" * 7_000 + "; touch " + str(self.folder / "bad"))
+        out = self.folder / "seen.json"
+        self.assertEqual(self.run_desk("watch", "--once", "--include-existing", "--minutes", "0.05", "--exec", f"cat > '{out}'; echo $DESK_ITEM_ID > '{out}.id'")[0], 0)
+        self.assertEqual(json.loads(out.read_text(encoding="utf-8"))["id"], "S001")
+        self.assertEqual(Path(f"{out}.id").read_text(encoding="utf-8").strip(), "S001")
+        self.assertFalse((self.folder / "bad").exists())
 
 
 class ServerTests(BoardCase):
+    def test_a_browser_keeps_free_lines(self):
+        """A browser has six lines to one address. Each open tab wants a stream, and the seventh tab must still load."""
+        lines = [socket.create_connection(("127.0.0.1", self.port), timeout=10) for _ in range(desk.MAX_STREAMS)]
+        try:
+            for line in lines:
+                line.sendall(f"GET /events HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\nCookie: {self.crumb}\r\n\r\n".encode())
+                self.assertIn(b"event: ready", line.recv(4096) + line.recv(4096))
+            self.assertEqual(self.call("GET", "/events")[0], 204)
+            self.assertEqual(self.call("GET", "/events", Cookie="")[0], 401, "and never without the key")
+        finally:
+            for line in lines:
+                line.close()
+
     def setUp(self):
         super().setUp()
         desk.ask("familysearch", {"surname": "Todd"})
@@ -666,6 +757,21 @@ class ServerTests(BoardCase):
         self.assertEqual((code, said["items"][0]["answer"]["note"]), (200, "Line 4"))
         self.assertIn("Line 4", self.run_desk("inbox")[1])
         self.assertEqual(self.post("/undo", {"id": "S001"})[1]["items"][0]["status"], "open")
+        # Park, unpark, decide, lead, handoff endpoints
+        self.assertEqual(self.post("/park", {"id": "S001", "reason": "Library trip"})[0], 200)
+        self.assertEqual(self.item("S001")["parked"]["reason"], "Library trip")
+        self.assertEqual(self.post("/unpark", {"id": "S001"})[0], 200)
+        self.assertIsNone(self.item("S001").get("parked"))
+        desk.decide("Choose path", [{"label": "A"}, {"label": "B"}], who="Claude")
+        self.assertEqual(self.post("/choose", {"id": "D001", "choice": "A", "note": "Better source"})[0], 200)
+        code, led = self.post("/lead", {"title": "Bible scan", "branch": "Todd", "text": "Births listed 1842-1855"})
+        self.assertEqual((code, led["created_id"]), (200, "N001"))
+        code, body, _ = self.call("GET", "/handoff")
+        self.assertEqual(code, 200)
+        self.assertGreaterEqual(json.loads(body)["count"], 2)
+        code, _, headers = self.call("HEAD", "/events")
+        self.assertEqual(code, 200)
+        self.assertIn("text/event-stream", headers["Content-Type"])
 
     def test_only_the_person_gets_in(self):
         self.assertEqual(self.server.server_address[0], "127.0.0.1")

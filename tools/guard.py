@@ -171,6 +171,11 @@ def in_command(command: str, depth: int = 0, sent: list[str] | None = None) -> l
         if tool:
             if "turn" in words and "--" in words:  # `turn run SITE -- COMMAND` opens what the command opens
                 out += in_command(shlex.join(words[words.index("--") + 1:]), depth + 1, sent)
+            elif any(w.split("=", 1)[0] == "--exec" for w in words):  # `desk.py watch --exec COMMAND` runs the command. The last one counts, so look at each.
+                for w, after in zip(words, [*words[1:], ""]):
+                    name, eq, value = w.partition("=")
+                    if name == "--exec":
+                        out += in_command(value if eq else after, depth + 1, sent)
             elif sent is not None and (tool.rsplit("/", 1)[-1] in SEARCHERS or SEARCH_WORDS & set(words[:5])):
                 sent.append(part)
         elif first == "for":
