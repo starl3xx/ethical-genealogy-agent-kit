@@ -171,7 +171,8 @@ nav.ready i { transition: transform .24s var(--out), width .24s var(--out); }
   nav a:not([aria-current]):hover, .lanes button:hover:not([aria-pressed=true]) { color: var(--ink); }
   .opt-card:hover, .chip:hover, .todo label:hover, .picks label:hover span, .tiles label:hover span { border-color: var(--accent); }
   .batch-chip:hover:not([aria-pressed=true]):not([aria-current=page]), .ink-hud button:hover:not([aria-pressed=true]) { border-color: var(--accent); color: var(--ink); }
-  .kept button:hover { border-color: var(--accent); color: var(--accent); }
+  .kept button:hover, .file-rm:hover { border-color: var(--accent); color: var(--accent); }
+  .file-card a:hover { color: var(--accent); }
   a.pulse-row:hover { border-color: var(--accent); background: var(--subtle); }
   #palette .pal-item:hover:not([aria-selected=true]) { background: var(--subtle); }
   .steps a:hover { background: var(--rose); }
@@ -327,13 +328,19 @@ details ul:not(.more):not(.todo) li::before { content: ""; position: absolute; l
 .field > small { display: block; color: var(--soft); font-size: 12.5px; margin: -1px 0 5px; }
 .field input { width: 100%; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.drop { display: block; padding: 10px 14px; border: 1.5px dashed var(--rose-line); border-radius: 9px; color: var(--soft); font-size: 13.5px; cursor: pointer; text-align: center; transition: border-color .14s, background-color .14s; }
+.drop { display: block; padding: 9px 12px; border: 1.5px dashed var(--rose-line); border-radius: 8px; color: var(--soft); font-size: 13px; cursor: pointer; text-align: center; transition: border-color .14s, background-color .14s; }
 .drop:focus-within, .drop.over { border-color: var(--accent); background: var(--rose); }
 .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .drop u { color: var(--accent); }
 .files { display: flex; flex-wrap: wrap; gap: 8px; }
-.files a { display: grid; gap: 4px; max-width: 164px; font-size: 12.5px; line-height: 1.3; overflow-wrap: anywhere; }
-.files img { max-width: 100%; max-height: 92px; border-radius: 7px; border: 1px solid var(--line); object-fit: cover; object-position: top; }
+.file-card { position: relative; display: grid; gap: 4px; max-width: 172px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); font-size: 12px; line-height: 1.3; }
+.file-card a { display: grid; gap: 4px; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.file-card a > span:first-of-type { padding-right: 22px; }
+.file-card img { max-width: 100%; max-height: 82px; border-radius: 5px; border: 1px solid var(--line); object-fit: cover; object-position: top; }
+.file-card .file-meta { color: var(--soft); font-size: 11px; font-variant-numeric: tabular-nums; }
+.file-rm { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--soft); cursor: pointer; display: grid; place-items: center; font-size: 13px; line-height: 1; transition: border-color .14s, color .14s; }
+.file-rm::after { content: ""; position: absolute; inset: -9px; }
+.file-cleaned { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 99px; border: 1px solid var(--line); background: var(--paper); color: var(--soft); font-size: 12px; }
 .said { padding: 12px 14px; border-radius: 10px; background: var(--ok-back); font-size: 14px; }
 .said.wait { background: var(--rose); }
 .said b { font-weight: 600; }
@@ -1043,8 +1050,21 @@ function conversation(i, title = "Conversation") {
     i.question ? h("p.soft.xs", {}, "An agent will pick this up on its next check.") : null,
     h("div.say", {}, box, h("button.ghost.tiny", { type: "button", onclick: send }, "Send")));
 }
-function filesPart(i) {
-  const list = i.files?.length ? h("div.files", {}, i.files.map((f) => h("a", { href: LIVE ? "/file/" + f.name : null, target: "_blank", rel: "noopener noreferrer" }, LIVE && /\.(png|jpe?g|gif|webp)$/.test(f.name) ? h("img", { src: "/file/" + f.name, alt: "" }) : null, f.name))) : null;
+const fmtBytes = (n) => !n ? "" : n < 1000 ? `${n} B` : n < 1e6 ? `${Math.max(1, Math.round(n / 1000))} KB` : `${(n / 1e6).toFixed(1)} MB`;
+function filesPart(i, prompt) {
+  const canEdit = LIVE && i.status !== "closed" && !i.taken;
+  const remove = async (name) => {
+    try { await post("/unfile", { id: i.id, name }); draw(); toast(`Removed ${name}`); }
+    catch (err) { toast(err.message); }
+  };
+  const list = i.files?.length ? h("div.files", {}, i.files.map((f) => f.cleaned
+    ? h("span.file-cleaned", { title: f.saved ? "Now in your project: " + f.saved : "Deleted 30 days after the job was closed" }, f.name, f.saved ? " · in your project" : " · deleted")
+    : h("div.file-card", {},
+      h("a", { href: LIVE ? "/file/" + f.name : null, target: "_blank", rel: "noopener noreferrer" },
+        LIVE && /\.(png|jpe?g|gif|webp)$/.test(f.name) ? h("img", { src: "/file/" + f.name, alt: "" }) : null,
+        h("span", {}, f.name),
+        f.size ? h("span.file-meta", {}, fmtBytes(f.size), f.until && i.status === "closed" ? ` · here until ${new Date(f.until + "T12:00").toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : "") : null),
+      canEdit ? h("button.file-rm", { type: "button", "aria-label": `Remove ${f.name}`, title: "Remove attachment", onclick: () => remove(f.name) }, "×") : null))) : null;
   if (!LIVE || i.status === "closed") return list;
   const add = async (files) => {
     for (const f of files) {
@@ -1056,9 +1076,10 @@ function filesPart(i) {
   };
   const input = h("input", { type: "file", multiple: true, accept: ".pdf,.png,.jpg,.jpeg,.gif,.webp,.tif,.tiff", onchange: (e) => add([...e.target.files]) });
   const drop = h("label.drop", {
+    title: "Your agents get the file with your answer. After the job is closed it stays for 30 days, and no longer than it must when it is saved in your project.",
     ondragover: (e) => { e.preventDefault(); drop.classList.add("over"); }, ondragleave: () => drop.classList.remove("over"),
     ondrop: (e) => { e.preventDefault(); drop.classList.remove("over"); add([...e.dataTransfer.files]); },
-  }, input, "Drop scan/PDF, paste image (⌘V), or ", h("u", {}, "choose file"));
+  }, input, prompt || "Drop scan or PDF, paste (⌘V), or ", h("u", {}, "choose file"));
   S.addFiles = add;
   return [list, drop];
 }
@@ -1202,10 +1223,11 @@ function searchDock(i) {
   const letter = i.task === "letter", d = draft(i.id), send = () => {
     if (!d.verdict) return toast("Choose a verdict first");
     const body = { id: i.id, verdict: d.verdict, note: d.note || "", control: d.verdict === "not-found" && !letter ? d.control || "" : "", where: d.verdict === "found" ? d.where || "" : "", ran: S.ran[i.id] || [] };
-    const need = d.verdict === "found" && !(body.note + body.where).trim() ? ["note", "Write what the page says or where it is"]
+    const hasFiles = (i.files || []).some((f) => !f.cleaned);
+    const need = d.verdict === "found" && !(body.note + body.where).trim() && !hasFiles ? ["note", "Write what the page says, paste a link, or attach a file"]
       : letter && d.verdict === "not-found" && !body.note.trim() ? ["note", "Write what the office replied"]
       : !letter && d.verdict === "not-found" && !body.control.trim() ? ["control", "Enter one positive-control name found in the same archive"]
-      : d.verdict === "blocked" && !body.note.trim() ? ["note", "Say what stopped you"] : null;
+      : d.verdict === "blocked" && !body.note.trim() && !hasFiles ? ["note", "Say what stopped you or attach a screenshot"] : null;
     if (need) { toast(need[1]); $(`${i.id}-${need[0]}`)?.focus(); return; }
     sent(i, async () => { if (LIVE) return post("/answer", body); queue(body); }, "Sent to agents");
   };
@@ -1218,7 +1240,7 @@ function searchDock(i) {
   const buildForm = () => !d.verdict ? null : h("div.dock-form", {},
     d.verdict === "found" ? [
       field(i.id, "note", letter ? "What did they reply?" : "What does the record say?", "Copy verbatim, including spelling quirks.", { rows: 2 }),
-      field(i.id, "where", "Source link or citation", "URL, film + image, or newspaper + date + page."), filesPart(i)] : null,
+      field(i.id, "where", "Source link or citation", "URL, film + image, or newspaper + date + page.")] : null,
     letter && d.verdict === "not-found" ? field(i.id, "note", "What did the office say?", null, { rows: 2 }) : null,
     !letter && d.verdict === "not-found" ? [
       field(i.id, "control", "Positive control (required)", "One known name that the same search did find, proving the archive works."),
@@ -1227,6 +1249,7 @@ function searchDock(i) {
       h("div.chips", {}, reasons.map((r) => h("button.ghost.tiny", { type: "button", onclick: () => { d.note = r; keep(); const ta = $(`${i.id}-note`); if (ta) { ta.value = r; ta.focus(); } } }, r))),
       field(i.id, "note", "What stopped you?", null, { rows: 2 })] : null,
     d.verdict === "skipped" ? field(i.id, "note", "Why skip? (optional)", null, { rows: 2 }) : null,
+    filesPart(i, d.verdict === "found" ? "Drop scan or PDF, paste (⌘V), or " : "Attach screenshot or PDF (optional) — drop, paste (⌘V), or "),
     h("div.acts", {}, h("button.btn", { type: "button", onclick: send }, "Send to agents"),
       h("button.ghost.tiny", { type: "button", onclick: () => {
         d.verdict = ""; keep(); S.addFiles = null;
@@ -1288,9 +1311,11 @@ function decisionDock(i) {
   const hint = h("span.dock-hint", { hidden: !!d.choice }, "Press 1–9 to pick an option");
   const renderFields = () => !d.choice ? null : h("div.dock-form", {},
     d.choice === "~other" ? field(i.id, "other", "Your decision", null, { placeholder: "Check the probate docket first…" }) : null,
-    field(i.id, "note", "Note for the agents (optional)", null, { rows: 2 }));
+    field(i.id, "note", "Note for the agents (optional)", null, { rows: 2 }),
+    filesPart(i, "Attach screenshot or PDF (optional) — drop, paste (⌘V), or "));
   if (d.choice) slot.replaceChildren(renderFields());
   S.syncDecision = () => {
+    S.addFiles = null;
     const wasOpen = reveal.classList.contains("open");
     confirmBtn.disabled = !d.choice;
     shortcut.hidden = !d.choice;
@@ -1302,7 +1327,9 @@ function decisionDock(i) {
     }
     if (d.choice === "~other") $(i.id + "-other")?.focus();
   };
-  return h("div.dock", {}, h("div.dock-inner", {}, reveal,
+  const hasActiveFiles = (i.files || []).some((f) => !f.cleaned);
+  const preFiles = !d.choice && hasActiveFiles ? filesPart(i)[0] : null;
+  return h("div.dock", {}, h("div.dock-inner", {}, preFiles, reveal,
     h("div.dock-bar", {}, h("div.acts", {}, confirmBtn, shortcut, hint))));
 }
 
@@ -1567,7 +1594,7 @@ function drawStage(i) {
     bodyParts = handParts(i);
     if (i.status === "open") dock = handDock(i);
   } else if (i.kind === "decision" || i.kind === "blind") {
-    bodyParts = decisionParts(i);
+    bodyParts = [...decisionParts(i), i.status !== "open" ? filesPart(i) : null];
     if (i.status === "open") dock = decisionDock(i);
   } else {
     if (atArchive(i) || i.status === "open") { bodyParts = searchParts(i); dock = searchDock(i); }
@@ -1665,7 +1692,7 @@ function drawBuild() {
 }
 
 /* ---------- activity, handoff, MCP & offline export ---------- */
-const DID = { asked: "added", "found": "found", "not-found": "not there", blocked: "blocked", skipped: "skipped", decided: "decided", parked: "parked", unparked: "unparked", said: "", taken: "", closed: "closed", undone: "took back", file: "", confirmed: "", alternate: "", "still-illegible": "" };
+const DID = { asked: "added", "found": "found", "not-found": "not there", blocked: "blocked", skipped: "skipped", decided: "decided", parked: "parked", unparked: "unparked", said: "", taken: "", closed: "closed", undone: "took back", file: "", unfile: "", confirmed: "", alternate: "", "still-illegible": "" };
 function drawActivity() {
   const lines = S.items.flatMap((i) => (i.thread || []).map((m) => ({ ...m, item: i }))).reverse().sort((a, b) => (b.at || "").localeCompare(a.at || "")).slice(0, 80);
   const notes = S.items.filter((i) => i.kind === "note" && i.status !== "closed").reverse().slice(0, 6);
@@ -1830,7 +1857,7 @@ addEventListener("resize", () => {
 addEventListener("paste", (e) => {
   if (document.querySelector("dialog[open]") || !STUDIO_TABS.includes(route().page)) return; // the job behind a window is not meant
   const files = [...(e.clipboardData?.files || [])], job = byId(shown);
-  if (files.length && !S.addFiles && LIVE && job?.kind === "search" && job.status === "open") filesPart(job); // before an answer is chosen: a picture is a find
+  if (files.length && !S.addFiles && LIVE && job && job.status === "open" && ["search", "decision", "blind"].includes(job.kind)) filesPart(job);
   if (files.length && S.addFiles) { e.preventDefault(); S.addFiles(files); return; }
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && !["radio", "checkbox"].includes(e.target.type);
   if (typing) return;

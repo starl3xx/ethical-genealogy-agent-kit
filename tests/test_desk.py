@@ -816,6 +816,80 @@ class ServerTests(BoardCase):
         name = json.loads(body)["items"][0]["files"][0]["name"]
         self.assertEqual((code, self.call("GET", f"/file/{name}")[1]), (200, b"%PDF-1.4 x"))
 
+    def test_staged_file_lifecycle_and_auto_cleanup(self):
+        code, _, _ = self.call("POST", "/file?id=S001&name=page.pdf", b"%PDF-1.4 x")
+        self.assertEqual(code, 200)
+        code, _, _ = self.call("POST", "/file?id=S001&name=shot.png", b"\x89PNG\r\n\x1a\n1234")
+        self.assertEqual(code, 200)
+        self.assertEqual(len(self.item("S001")["files"]), 2)
+        # Offline export and page_data must never leak local filesystem paths on files
+        self.assertFalse(any("path" in f for f in desk.page_data(live=False)["items"][0]["files"]))
+        # Remove first file via /unfile: unlinks from disk and avoids name collision on next upload
+        first_name = self.item("S001")["files"][0]["name"]
+        self.assertTrue((desk.files_dir() / first_name).is_file())
+        self.assertEqual(self.post("/unfile", {"id": "S001", "name": first_name})[0], 200)
+        self.assertFalse((desk.files_dir() / first_name).is_file())
+        code, _, _ = self.call("POST", "/file?id=S001&name=shot2.png", b"\x89PNG\r\n\x1a\n5678")
+        self.assertEqual(code, 200)
+        names = [f["name"] for f in self.item("S001")["files"]]
+        self.assertEqual(len(set(names)), 2)
+        # Answer with Not there + inbox --json gives local staging paths for agents
+        self.post("/answer", {"id": "S001", "verdict": "not-found", "control": "Abraham Lincoln", "note": "See attached screenshot"})
+        inbox_items = json.loads(self.run_desk("inbox", "--json")[1])
+        self.assertTrue(all(f["staged"] and Path(f["path"]).is_file() for f in inbox_items[0]["files"]))
+        self.assertIn("Save it in the project", self.run_desk("inbox")[1])
+
+    def test_no_file_of_the_person_gets_lost(self):
+        """A file goes only when a copy is in Git, or 30 days after the job was closed. What still waits keeps its files."""
+        project = self.folder / "project"
+        (project / "media").mkdir(parents=True)
+        subprocess.run(["git", "init", "-q", str(project)], check=True)
+        here = os.getcwd()
+        os.chdir(project)
+        self.addCleanup(os.chdir, here)
+        for n, raw in ((1, b"%PDF-1.4 one"), (2, b"%PDF-1.4 two"), (3, b"%PDF-1.4 three")):
+            self.assertEqual(self.call("POST", f"/file?id=S001&name=p{n}.pdf", raw)[0], 200)
+        disk = lambda: sorted(p.name[7:-4] for p in desk.files_dir().iterdir())  # noqa: E731
+        self.assertEqual(self.post("/answer", {"id": "S001", "verdict": "found"})[0], 200, "a file says it too")
+        (project / "media" / "a.pdf").write_bytes(b"%PDF-1.4 one")
+        (project / "media" / "b.pdf").write_bytes(b"%PDF-1.4 two")
+        (project / "media" / "old.pdf").write_bytes(b"%PDF-1.4 old!!")
+        subprocess.run(["git", "add", "media/old.pdf"], cwd=project, check=True)
+        (project / "media" / "old.pdf").write_bytes(b"%PDF-1.4 three")  # Git knows this file, but not these bytes
+        subprocess.run(["git", "add", "media/a.pdf"], cwd=project, check=True)
+        out = self.run_desk("close", "S001", "Read it.")[1]
+        self.assertIn("1 file(s) lie in this project already", out)
+        self.assertIn("No copy in this project: S001-2-p2.pdf, S001-3-p3.pdf", out, "a copy that Git does not know can go away")
+        files = self.item("S001")["files"]
+        self.assertEqual((disk(), files[0]["saved"], bool(files[1]["until"])), (["p2", "p3"], "media/a.pdf", True))
+        later = lambda days: mock.patch.object(desk, "_in_days", side_effect=lambda n: (desk.datetime.now(desk.timezone.utc) + desk.timedelta(days=days + n)).date().isoformat())  # noqa: E731
+        with later(29):
+            self.assertEqual(desk.clean_files()["cleaned_files"], 0)
+        with later(31):
+            self.assertEqual(desk.clean_files(dry_run=True)["cleaned_files"], 2)
+            self.assertEqual(disk(), ["p2", "p3"], "a dry run deletes nothing")
+            desk.say("S001", "Wait, I have a question.")
+            self.assertEqual(desk.clean_files()["cleaned_files"], 0, "a job with a new question is not over")
+            self.assertNotIn("until", self.item("S001")["files"][1])
+            desk.close("S001", "Answered.", "Claude")
+        with later(70):
+            self.assertEqual((desk.clean_files()["cleaned_files"], disk()), (2, []))
+        self.assertEqual([f["size"] for f in self.item("S001")["files"]], [12, 12, 14], "name, size and hash stay")
+
+    def test_the_cleaning_leaves_open_work_alone(self):
+        old = 1_000_000
+        with desk.board(write=True) as data:  # a word of handwriting that waits, a closed job from before this rule, and a file that nobody names
+            data["hand"]["U001"] = {"id": "U001", "thread": [], "files": [{"name": "U001-1-a.png", "size": 1, "sha256": "x"}]}
+            data["items"][0].update(status="closed", files=[{"name": "S001-1-b.png", "size": 1, "sha256": "y"}, {"name": "S001-2-c.png", "size": 1, "sha256": "z", "keep": True}])
+        for name in ("U001-1-a.png", "S001-1-b.png", "S001-2-c.png", "S999-1-nobody.png", "S998-1-new.png", "somebody-else.png"):
+            (desk.files_dir() / name).write_bytes(b"x")
+            if name != "S998-1-new.png":
+                os.utime(desk.files_dir() / name, (old, old))
+        self.assertEqual(json.loads(self.run_desk("clean", "--json")[1])["cleaned_files"], 1)
+        left = {p.name for p in desk.files_dir().iterdir()}
+        self.assertEqual(left, {"U001-1-a.png", "S001-1-b.png", "S001-2-c.png", "S998-1-new.png", "somebody-else.png"})
+        self.assertTrue(self.item("S001")["files"][0]["until"], "it gets its 30 days now")
+
     def test_the_scan_of_a_word_and_nothing_else(self):
         root = self.folder / "project"
         (root / "scans").mkdir(parents=True)

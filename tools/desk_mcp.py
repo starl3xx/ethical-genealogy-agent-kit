@@ -145,13 +145,14 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "desk_close",
-        "description": "Close an item and tell the person in plain words what came of their answer.",
+        "description": "Close an item and tell the person in plain words what came of their answer. Save each attached file that proves something in the project first: the desk deletes it 30 days later, or at once when the same file lies in the project.",
         "inputSchema": {
             "type": "object",
             "required": ["item_id", "note"],
             "properties": {
                 "item_id": {"type": "string"},
                 "note": {"type": "string", "description": "What you did with the answer and what it proved or unlocked."},
+                "keep_files": {"type": "boolean", "default": False, "description": "Keep the files of this item on the desk for good."},
                 "who": {"type": "string", "default": "agent"},
             },
             "additionalProperties": False,
@@ -221,6 +222,7 @@ def _status_payload() -> dict[str, Any]:
             "waiting_for_agents": len(waiting),
             "total_open": len(open_active),
         },
+        "staged_files": desk.staged_stats(),
         "pulse": v.get("pulse", {}),
     }
 
@@ -247,7 +249,7 @@ def call_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 if who:
                     mine = [i for i in items if str(i.get("who", "")).lower() == who.lower()]
                     items = mine + [i for i in items if i not in mine]
-                text = json.dumps(items, indent=2, ensure_ascii=False)
+                text = json.dumps(desk.attach_file_paths(items), indent=2, ensure_ascii=False)
             else:
                 text = _inbox_text(who)
         elif name == "desk_list":
@@ -302,8 +304,8 @@ def call_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
             desk.reply(str(args["item_id"]), str(args["text"]), str(args.get("who") or "agent"), bool(args.get("ask_again")))
             text = f"[{str(args['item_id']).upper()}] reply posted."
         elif name == "desk_close":
-            desk.close(str(args["item_id"]), str(args["note"]), str(args.get("who") or "agent"))
-            text = f"[{str(args['item_id']).upper()}] closed."
+            files = desk.about_files(desk.close(str(args["item_id"]), str(args["note"]), str(args.get("who") or "agent"), keep_files=bool(args.get("keep_files"))))
+            text = f"[{str(args['item_id']).upper()}] closed. {files}".strip()
         elif name == "desk_build_search":
             site = str(args["site"])
             facts = args.get("facts") or {}

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.43 — 2026-12-29
+
+- The human desk takes a file with every answer: also with *Not there*, *Blocked* and *Skip*, and with a decision. A picture that you paste never changes the answer that you chose. A small × takes a file away again, as long as no agent works with it.
+- Files no longer fill your disk. When an agent closes a job, a file that lies in your project already, byte for byte the same and in Git, leaves the desk. Any other file stays for 30 days, and the desk tells the agent to save it. A file of a job that still waits is never deleted. `desk.py clean --dry-run` shows what would go.
+- `desk.py inbox --json` and the MCP tool `desk_inbox` give agents the place of each file.
+- NewspaperArchive for Iowa: the way to free access through the State Historical Society is now easier to understand.
+
 ## 1.0.42 — 2026-12-29
 
 - The human desk is easier to use with a finger, with the keyboard, and with a screen reader: larger areas to click, a clear ring around the thing that has the focus, and names for each part of the jump menu (Cmd+K or Ctrl+K).
