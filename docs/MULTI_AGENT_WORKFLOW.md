@@ -73,7 +73,7 @@ python3 tools/coord.py turn run archive.org --gap 5 -- curl -sSL "https://archiv
   ```
   After 2 refusals, the host automatically locks across all worktrees so no sibling agent wastes retries.
 
-**Who may search here?** [`tools/archives.json`](../tools/archives.json) says it for 206 archives: `program`, `person` or `letter` (it answers only a written request). Each entry has the reason, the day on which somebody read the rules, and who that was.
+**Who may search here?** [`tools/archives.json`](../tools/archives.json) says it for more than 200 archives: `program`, `person` or `letter` (it answers only a written request). Each entry has the reason, the day on which somebody read the rules, and who that was.
 ```bash
 python3 tools/coord.py who digitalarkivet.no               # what the register says, and what to do instead
 python3 tools/coord.py who www.example.org --look          # read its robots.txt once, and keep the answer
@@ -83,7 +83,7 @@ python3 tools/coord.py who www.example.org --says person --why "The terms prohib
 - A site is for a person if its `robots.txt` turns away the program of any AI company, or closes the site to all programs. `turn run` also stops an address that `robots.txt` closes, and it keeps the pause that the site asks for.
 - `robots.txt` is only half of the rules. Read the terms too, and write down what they say.
 - If two entries disagree, the stricter one wins. Your own entry can close an archive, and it can never open one that the kit has closed. Only a person with permission from the archive runs `turn clear HOST --force`.
-- 116 entries come from [flip-genealogy](https://github.com/lavallee/flip-genealogy) (MIT), which read them on 26 December 2026. They keep its words, so “our script” is theirs. Rules change: if an entry is wrong, open an issue.
+- 114 entries come from [flip-genealogy](https://github.com/lavallee/flip-genealogy) (MIT), which read them on 26 December 2026. They keep its words, so “our script” is theirs. Rules change: if an entry is wrong, open an issue.
 
 **The guard (optional, Claude Code).** `turn run` stops only the commands that go through it. The guard also looks at the agent's own web fetch, its browser tools, and commands such as `curl`. It stops a request to an archive that is for people only, or to one that refused you not long ago, and it tells the agent how to put the search on the desk.
 ```bash

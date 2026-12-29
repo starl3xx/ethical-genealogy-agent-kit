@@ -63,6 +63,8 @@ GUARDRAILS = [
         ["log", "search", "Marriage index", "Sangamon County", "Dinkel", "--result", "none"]]),
     ("FamilySearch stays with a person", [
         ["turn", "run", "familysearch.org", "--", "curl", "https://www.familysearch.org/"]]),
+    ("One register says who may search more than 200 archives", [
+        ["who", "digitalarkivet.no"], ["who", "archive.org"]]),
 ]
 
 TERMINAL = """<!doctype html><meta charset="utf-8"><style>
@@ -254,7 +256,7 @@ def main() -> None:
         if args.picture == "desk":
             return shoot_desk(Path(tmp), args.out.resolve(), args.png)
         if args.picture == "guardrails":
-            page, size = guardrails(Path(tmp)), (960, 640)
+            page, size = guardrails(Path(tmp)), (960, 964)
         elif args.scan:
             page, size = review_sheet(Path(tmp), args.scan), (960, 905)
         else:

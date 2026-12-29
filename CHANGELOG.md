@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.28 — 2026-12-28
+
+- The register of archives: 11 entries had the name of one collection in place of the name of the archive. One entry gave a reason that belongs to another website, so it now stands under that website, and two others are gone for the same reason. The register now holds 204 archives.
+- The picture of the guardrails in the README shows the register too.
+
 ## 1.0.27 — 2026-12-28
 
 - New: a check of a skill's text before an agent obeys it (`tools/skill_check.py`). It finds an order to use a closed archive by program, to work in your signed-in browser, to try a CAPTCHA, to use a false browser name, or to ignore other rules, and also hidden signs and files that change your agent's settings. It works on any skill folder.
