@@ -2,16 +2,16 @@
 
 ## 1.0.33 — 2026-12-29
 
-- New: `genealogy-kit`, one command for every tool of the kit. `python3 tools/kit.py connect` puts it on your computer. It remembers the folder of your family research, so an agent that starts somewhere else still reaches the same desk. See [Use the kit with other agents](docs/ANY_AGENT.md).
-- The kit now installs in Codex, Hermes and Gemini CLI with one line. We checked it in these three. The guide also has steps for OpenClaw, Muse Code, Claude Duet, OpenAI dots, Skydive and Muse. They follow the documentation of each agent, and nobody has run them yet.
-- New skill `genealogy-search-links`. It carries its own scripts, so it also works in a chat app where the rest of the kit cannot be reached: it makes the finished search for the person, and says if a program may search an archive.
-- For an agent on a cloud computer: `genealogy-kit chat` writes the open work of the desk as a message, because you cannot open a page there. The desk never gets a public address.
-- `setup.py guard on --for codex|hermes|gemini` switches the guard on for these agents. `setup.py rules --add` puts the rules at the end of an `AGENTS.md` that you have already.
-- New rule: names and details of living relatives do not go into the memory of an agent.
+- New: one rule for who counts as living, and a check that you can test (`tools/living.py`, also `coord.py living`). A person counts as living unless a record proves the death, or the birth was more than 110 years ago. An unknown birth year means living. `living.py rule --born 1931` gives the answer for one person, and why.
+- The names of living people go on a private list in the coordinator folder, where Git never looks: `living.py add "Given Surname"`, or `living.py from-tree family.ged --write`, which reads a tree file by the rule. No command prints a name unless you ask with `--show`.
+- `living.py scan PATH` says where such a name stands in a page or a report, with the name hidden. `living.py canary` plants a made-up name and proves that the scan finds it. A scan that nobody has tested says so.
+- `coord.py check` now scans the files that Git tracks for these names. An archive that keeps living people in Git on purpose, behind a password, names those paths with `living.py private PATH`.
+- The guard now refuses a web search, a web address or a command that fetches when its text holds a name of the list. For Claude Code, the hook now also looks at web searches. If you switched the guard on by hand, run `python3 tools/setup.py guard on` once more.
+- With no list, nothing changes: the check says one line, and the guard does nothing there.
 
 ## 1.0.32 — 2026-12-29
 
-- The guard now also understands Codex, Hermes and Gemini CLI, and answers each of them in its own form. `tests/live_guard.py` proves it inside the real programs: the same request goes through without the guard, and is refused with it. The switch for them comes with 1.0.33.
+- The guard now also understands Codex, Hermes and Gemini CLI, and answers each of them in its own form. `tests/live_guard.py` proves it inside the real programs: the same request goes through without the guard, and is refused with it. The switch for these three on the setup page follows. Until then, the top of `tools/guard.py` names the file where the hook goes.
 - An event that the guard does not know is judged too. A closed archive no longer gets through because a program changed a name.
 - On a cloud computer that adds your API keys itself, set `ARCHIVE_KEYS_BY_PROXY` to the names of those keys. The archive tool then sends the request without a key, and no key has to be on that computer.
 

@@ -8,8 +8,8 @@ For an agent, which can do all of it except the keys:
   python3 tools/setup.py areas                    the places and subjects to choose from
   python3 tools/setup.py choose us nl news        choose them
   python3 tools/setup.py skills                   put the skills for them in this folder
-  python3 tools/setup.py rules                    write AGENTS.md, if this folder has none (--add: add them to yours)
-  python3 tools/setup.py guard on|off             stop web requests to archives for people only (guard.py; --for codex|hermes|gemini)
+  python3 tools/setup.py rules                    write AGENTS.md, if this folder has none
+  python3 tools/setup.py guard on|off             Claude Code: stop web requests to archives for people only (guard.py)
   python3 tools/setup.py status                   what works now, and what is missing (never a key)
   python3 tools/setup.py check nara               ask one archive if it accepts the saved key
 
@@ -28,7 +28,6 @@ import json
 import os
 import re
 import shlex
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -672,37 +671,10 @@ def rules_state() -> str:
     return "unread" if claude.is_file() and "AGENTS.md" not in claude.read_text(encoding="utf-8", errors="replace") else "kit"
 
 
-RULES_START, RULES_END = "<!-- Ethical Genealogy Agent Kit: start -->", "<!-- Ethical Genealogy Agent Kit: end -->"
-
-
-def with_kit_rules(old: str, where: str = "") -> str:
-    """The rules of the kit at the end of a file that has its own text. A second time replaces only the kit's part."""
-    template = next((f for f in (KIT / TEMPLATE, root() / TEMPLATE) if f.is_file()), None)
-    if not template:
-        raise SetupError(f"The file with the rules is not here. Get {TEMPLATE} from https://github.com/starl3xx/ethical-genealogy-agent-kit, put it in this folder, and try again.")
-    text = template.read_text(encoding="utf-8").split("\n---\n", 1)[-1].strip()
-    way = where or ("genealogy-kit" if shutil.which("genealogy-kit") else tools() + "kit.py")
-    block = (f"{RULES_START}\n## Family history research\n\nThese rules apply when you research family history. They come from the "
-             f"[Ethical Genealogy Agent Kit](https://github.com/starl3xx/ethical-genealogy-agent-kit). Where a rule names `python3 tools/NAME.py`, "
-             f"run `{way} NAME` instead, with `tree` for tree_file, `apis` for archive_apis, `loc` for loc_bridge and `skills` for bootstrap_skills.\n\n"
-             + re.sub(r"^## ", "### ", text, flags=re.M) + f"\n{RULES_END}\n")
-    found = re.search(re.escape(RULES_START) + r".*?" + re.escape(RULES_END) + r"\n?", old, re.S)
-    if found:
-        return old[:found.start()] + block + old[found.end():]
-    return (old.rstrip("\n") + "\n\n" if old.strip() else "") + block
-
-
-def write_rules(add: bool = False) -> str:
+def write_rules() -> str:
     """AGENTS.md from the kit's template, and a CLAUDE.md that reads it. Nothing that is there gets lost."""
     not_in_demo()
     state, claude = rules_state(), root() / "CLAUDE.md"
-    if add and state != "none":
-        path = root() / "AGENTS.md"
-        old = path.read_text(encoding="utf-8")
-        if state != "own" and RULES_START not in old:
-            raise SetupError("AGENTS.md has the rules of the kit already.")
-        path.write_text(with_kit_rules(old), encoding="utf-8")
-        return "Added the rules of the kit at the end of AGENTS.md. Your own text stays."
     if state == "unread":
         old = claude.read_text(encoding="utf-8")
         claude.write_text("\n".join([old.rstrip("\n"), "", "@AGENTS.md", ""]), encoding="utf-8")
@@ -714,7 +686,7 @@ def write_rules(add: bool = False) -> str:
         raise SetupError(f"The file with the rules is not here. Get {TEMPLATE} from https://github.com/starl3xx/ethical-genealogy-agent-kit, put it in this folder, and try again.")
     text = template.read_text(encoding="utf-8").split("\n---\n", 1)[-1].strip()
     where = tools().removeprefix("python3 ")
-    lookup = f"use `{where}...`" if where.startswith("../") else "use `genealogy-kit NAME` (see the kit's docs/ANY_AGENT.md), or the tools of the kit’s plugin (in Claude Code: `${CLAUDE_PLUGIN_ROOT}/tools/...`)"
+    lookup = f"use `{where}...`" if where.startswith("../") else "use the tools of the kit’s plugin (in Claude Code: `${CLAUDE_PLUGIN_ROOT}/tools/...`)"
     intro = ("# Rules for this family archive\n\nThey come from the [Ethical Genealogy Agent Kit](https://github.com/starl3xx/ethical-genealogy-agent-kit). "
              f"Change what you want.\n\nWhere a rule names `tools/...` and this folder has no `tools/`, {lookup}.\n\n")
     (root() / "AGENTS.md").write_text(intro + text + "\n", encoding="utf-8")
@@ -727,7 +699,7 @@ def write_rules(add: bool = False) -> str:
 # ---------------------------------------------------------------------------
 # The guard: a hook of Claude Code that runs guard.py before each web request
 # ---------------------------------------------------------------------------
-HOOK_FOR = "WebFetch|Bash|mcp__.*"
+HOOK_FOR = "WebFetch|WebSearch|Bash|mcp__.*"  # WebSearch: the guard keeps the names of living people out of a search
 
 
 def is_plugin() -> bool:
@@ -781,29 +753,8 @@ def guard_state() -> str:
     return "on" if any("tools/guard.py" in t for t in texts) else "off"
 
 
-def keep_out_of_git(rel: str) -> str:
-    """This file names a folder of your computer, so Git must not take it. A warning if that did not work."""
-    if git("rev-parse", "--is-inside-work-tree", cwd=root())[0] != 0:
-        return ""
-    if git("ls-files", "--error-unmatch", rel, cwd=root())[0] == 0:
-        return f" But Git has {rel} already, and that file names a folder of your computer. Take it out of Git: git rm --cached {rel}"
-    if git("check-ignore", "-q", rel, cwd=root())[0] == 1:
-        code, said = git("rev-parse", "--git-path", "info/exclude", cwd=root())
-        exclude = root() / said.strip()
-        try:
-            if code:
-                raise OSError
-            exclude.parent.mkdir(exist_ok=True)
-            with exclude.open("a", encoding="utf-8") as fh:
-                fh.write(f"\n{rel}\n")
-        except OSError:
-            return f" But do not put {rel} in Git: it names a folder of your computer."
-    return ""
-
-
 def set_guard(on: bool) -> str:
     not_in_demo()
-    warning = ""
     place, command = hook_place()
     if not is_plugin():
         for name in ("settings.json", "settings.local.json"):  # also an old way in the other file
@@ -818,52 +769,13 @@ def set_guard(on: bool) -> str:
             if new != old:
                 path.parent.mkdir(exist_ok=True)
                 path.write_text(json.dumps(new, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        if on and place.name == "settings.local.json":
-            warning = keep_out_of_git(".claude/settings.local.json")
+        if on and place.name == "settings.local.json" and git("check-ignore", "-q", str(place), cwd=root())[0] == 1:
+            exclude = coord_dir().parent / "info" / "exclude"
+            if exclude.parent.is_dir():
+                with exclude.open("a", encoding="utf-8") as fh:
+                    fh.write("\n.claude/settings.local.json\n")
     (coord_dir() / "guard.json").write_text(json.dumps({"on": on}) + "\n", encoding="utf-8")
-    return "The guard is on. It works in new sessions of Claude Code." + warning if on else "The guard is off."
-
-
-def other_guard(agent: str, switch: str) -> str:
-    """The same guard for Codex, Hermes and Gemini CLI. Only Codex gets a file in this folder."""
-    not_in_demo()
-    guard = (KIT / "tools" / "guard.py").as_posix()
-    if agent == "codex":
-        path = root() / ".codex" / "hooks.json"
-        try:
-            old = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-            if not isinstance(old, dict) or not isinstance(old.get("hooks", {}), dict):
-                raise ValueError
-        except ValueError:
-            raise SetupError("Cannot read .codex/hooks.json. Repair it, then try again.") from None
-        new = _without_guard(old)
-        if switch == "status":
-            return "The guard for Codex is " + ("on." if "tools/guard.py" in json.dumps(old) else "off.")
-        if switch == "on":
-            command = f'f={shlex.quote(guard)}; [ ! -f "$f" ] || python3 "$f"'
-            new.setdefault("hooks", {}).setdefault("PreToolUse", []).append(
-                {"matcher": "Bash|mcp__.*", "hooks": [{"type": "command", "command": command, "timeout": 10}]})
-        if not new.get("hooks"):
-            new.pop("hooks", None)
-        if new != old:
-            path.parent.mkdir(exist_ok=True)
-            path.write_text(json.dumps(new, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        if switch == "off":  # guard.json counts for every agent, so it stays: Claude Code keeps its guard
-            return ("Removed the guard from .codex/hooks.json. If the kit is a plugin of Codex, the plugin brings the guard too: "
-                    f"`{tools()}setup.py guard off` switches it off for every agent in this folder.")
-        (coord_dir() / "guard.json").write_text(json.dumps({"on": True}) + "\n", encoding="utf-8")
-        return "The guard for Codex is on. Trust this folder in Codex, and trust the hook when Codex asks." + keep_out_of_git(".codex/hooks.json")
-    where = "~/.hermes/config.yaml" if agent == "hermes" else ".gemini/settings.json"
-    if switch != "on":
-        return f"The kit does not read or change the settings of {agent}. The guard is on if {where} has an entry with tools/guard.py. To switch it off, remove that entry."
-    (coord_dir() / "guard.json").write_text(json.dumps({"on": True}) + "\n", encoding="utf-8")
-    if agent == "hermes":
-        command = json.dumps(f"python3 {shlex.quote(guard)}")
-        return ("Add this to ~/.hermes/config.yaml, and accept the hook when Hermes asks:\n\nhooks:\n  pre_tool_call:\n"
-                f'    - matcher: "terminal|web_extract|browser_.*|execute_code|mcp_.*"\n      command: {command}\n      timeout: 10')
-    entry = {"hooks": {"BeforeTool": [{"matcher": "run_shell_command|web_fetch|mcp_.*",
-                                       "hooks": [{"type": "command", "name": "genealogy-guard", "command": f"python3 {shlex.quote(guard)}", "timeout": 10000}]}]}}
-    return "Add this to .gemini/settings.json in this folder:\n\n" + json.dumps(entry, indent=2)
+    return "The guard is on. It works in new sessions of Claude Code." if on else "The guard is off."
 
 
 # ---------------------------------------------------------------------------
@@ -1038,11 +950,9 @@ def build_parser() -> argparse.ArgumentParser:
     a = sub.add_parser("skills", help="put the skills for them in this folder")
     a.add_argument("--dry-run", action="store_true", help="only show what would change")
     a.add_argument("--all", action="store_true", help="every place and subject")
-    a = sub.add_parser("rules", help="write AGENTS.md, if this folder has none")
-    a.add_argument("--add", action="store_true", help="add the rules at the end of an AGENTS.md that is there")
-    a = sub.add_parser("guard", help="stop web requests to archives that are for people only")
+    sub.add_parser("rules", help="write AGENTS.md, if this folder has none")
+    a = sub.add_parser("guard", help="Claude Code: stop web requests to archives that are for people only")
     a.add_argument("switch", choices=["on", "off", "status"])
-    a.add_argument("--for", dest="agent", choices=["claude", "codex", "hermes", "gemini"], default="claude", help="the agent that gets the guard")
     a = sub.add_parser("status", help="what works now, and what is missing")
     a.add_argument("--json", action="store_true")
     a = sub.add_parser("check", help="ask an archive if it accepts the saved key")
@@ -1067,9 +977,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "skills":
             return cmd_skills(args)
         elif args.cmd == "rules":
-            print(write_rules(args.add))
-        elif args.cmd == "guard" and args.agent != "claude":
-            print(other_guard(args.agent, args.switch))
+            print(write_rules())
         elif args.cmd == "guard":
             print(f"The guard is {guard_state()}." if args.switch == "status" else set_guard(args.switch == "on"))
         elif args.cmd == "status":

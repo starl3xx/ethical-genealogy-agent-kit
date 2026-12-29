@@ -17,7 +17,6 @@ import subprocess
 import sys
 import tempfile
 import threading
-import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -137,7 +136,7 @@ def once(agent: str, mode: str, root: Path, port: int) -> tuple[bool, str]:
         args, env = ["gemini", "--skip-trust", "-y", "-m", "gemini-2.5-flash", "-p", "go"], {"HOME": str(home), "GEMINI_CLI_HOME": str(home), "GEMINI_API_KEY": "fake", "GOOGLE_GEMINI_BASE_URL": url}
     else:
         (home / "config.yaml").write_text(f"model:\n  default: fake\n  provider: custom\n  base_url: {url}/v1\n  api_key: fake\nhooks:\n  pre_tool_call:\n"
-                                          f'    - matcher: "terminal|web_extract|browser_.*|execute_code|mcp_.*"\n      command: "{command}"\n      timeout: 10\nhooks_auto_accept: true\nsecurity:\n  allow_lazy_installs: false\n')
+                                          f'    - matcher: "terminal|web_extract|browser_.*|execute_code|mcp_.*"\n      command: "{command}"\n      timeout: 10\nhooks_auto_accept: true\n')
         args, env = ["hermes", "chat", "-q", "go", "--oneshot", "-Q", "--yolo", "-t", "terminal", "--provider", "custom", "--base-url", f"{url}/v1", "-m", "fake"], {"HERMES_HOME": str(home), "OPENAI_API_KEY": "fake"}
     Model.hits.clear()
     Model.seen.clear()
@@ -169,11 +168,7 @@ def main() -> int:
                 subprocess.run(["hermes", "gateway", "stop"], env={**os.environ, "HERMES_HOME": str(root / "hermes")}, capture_output=True, timeout=60)
     finally:
         server.shutdown()
-        for _ in range(10):  # an agent can still write for a moment after it ends
-            shutil.rmtree(root, ignore_errors=True)
-            time.sleep(1)
-            if not root.exists():
-                break
+        shutil.rmtree(root, ignore_errors=True)
     return 1 if failed else 0
 
 

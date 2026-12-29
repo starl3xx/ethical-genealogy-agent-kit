@@ -1,13 +1,13 @@
 ---
 name: family-tree-file
-description: Check, search and compare a family tree file (GEDCOM, .ged) while living people stay hidden. Use when a person has a .ged export.
+description: Read, check and compare a family tree file (GEDCOM, .ged) with a pinned offline program. Use when a person has a .ged file or an export from Ancestry, MyHeritage, FamilySearch, Geni, RootsMagic, Gramps or another program, and wants to find mistakes, look up people, see where a line stops, compare two trees, or make a page to share. Living people stay hidden, and the file is never changed.
 ---
 
 # Family tree file
 
 Never open a `.ged` file yourself: it holds living people, and what you read goes to your AI provider. Use `tools/tree_file.py`. It shows a living person only as “Living”.
 
-If `genealogy-kit` is on the PATH, run `genealogy-kit tree ...` in place of `python3 tools/tree_file.py ...`. Otherwise, if this project has no `tools/tree_file.py`, use the kit beside it, or the kit two folders above this skill's folder (in Claude Code: `${CLAUDE_PLUGIN_ROOT}/tools/tree_file.py`). Run it from the folder of the family research. If you cannot reach the tool, stop and tell the person.
+If this project has no `tools/tree_file.py`, use the kit beside it, or the plugin (in Claude Code: `${CLAUDE_PLUGIN_ROOT}/tools/tree_file.py`). Run it from the folder of the family research.
 
 ```bash
 python3 tools/tree_file.py status                              # is the program here?

@@ -836,6 +836,21 @@ def scan_files_for_issues(repo_root: Path, located: list[str] | None = None) -> 
     return errors
 
 
+def living_people(repo_root: Path) -> list[str]:
+    """Names of living people in the files that Git tracks (living.py), with each name hidden. With no list it says one line.
+    A list that cannot be read is an error, not silence."""
+    if not (Path(__file__).resolve().parent / "living.py").is_file():
+        return []
+    try:
+        import living
+        errors, notes = living.check(repo_root, coord_dir())
+    except (ValueError, OSError) as err:
+        return [f"LIVING PEOPLE: {err}"]
+    for note in notes:
+        print(f"NOTE: {note}")
+    return errors
+
+
 def cmd_check(args: argparse.Namespace) -> int:
     repo_root = Path(args.root).expanduser().resolve() if args.root else Path.cwd().resolve()
     branch = current_branch(repo_root)
@@ -846,6 +861,7 @@ def cmd_check(args: argparse.Namespace) -> int:
 
     located: list[str] = []
     errors.extend(scan_files_for_issues(repo_root, located))
+    errors.extend(living_people(repo_root))
 
     if located:
         print(f"WARNING: {len(located)} image(s) say where they were taken. A photo can give away the home of a living person:")
@@ -1113,15 +1129,20 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("desk", help="The human desk: searches and handwriting for a person (ask, inbox, open, demo, sites, ...)")
     sub.add_parser("disk", help="Free space, worktrees, and old downloads: what to keep and what may go (it deletes nothing)")
+    sub.add_parser("living", help="Who counts as living, the private list of their names, and a scan of what goes out (rule, add, from-tree, scan, canary)")
     sub.add_parser("uncertain", help="Word-level uncertain-handwriting human verification queue (add, page, list, sheet, resolve)")
 
     return p
 
 
+# Commands that are a tool of their own: `coord.py NAME ...` runs that script with the rest of the line.
+FORWARD = {"uncertain": "handwriting_queue.py", "desk": "desk.py", "disk": "disk_hygiene.py", "living": "living.py"}
+
+
 def main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
-    if raw and raw[0] in ("uncertain", "desk", "disk"):
-        script = ROOT / "tools" / {"uncertain": "handwriting_queue.py", "desk": "desk.py", "disk": "disk_hygiene.py"}[raw[0]]
+    if raw and raw[0] in FORWARD:
+        script = ROOT / "tools" / FORWARD[raw[0]]
         if not script.exists():
             print(f"Missing script: {script}", file=sys.stderr)
             return 1

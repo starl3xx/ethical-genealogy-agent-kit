@@ -109,4 +109,4 @@ All tests run 100% offline with mocked HTTP responses.
 
 ## License
 
-MIT License — see [LICENSE](https://github.com/starl3xx/ethical-genealogy-agent-kit/blob/main/LICENSE). Archival materials remain subject to their respective Library of Congress / partner rights statements.
+MIT License — see [`../../LICENSE`](../../LICENSE). Archival materials remain subject to their respective Library of Congress / partner rights statements.

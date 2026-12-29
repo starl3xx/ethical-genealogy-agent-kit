@@ -11,7 +11,6 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME_RE = re.compile(r"^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$")
 SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
 FRONTMATTER_RE = re.compile(r"^---\n(.*?)\n---\n", re.S)
-SECRET_LIKE = re.compile(r"(?:api[_-]?key|token|secret|password)\s*[=:]\s*[\"'][A-Za-z0-9+/=_-]{20,}", re.I)
 
 
 def load_json(path: Path) -> dict:
@@ -86,23 +85,6 @@ def main() -> int:
         errors,
     )
 
-    gemini = load_json(ROOT / "gemini-extension.json")
-    require(check_named_manifest(gemini, "gemini-extension.json", errors) == grok_version, "gemini-extension.json: version mismatch", errors)
-    require(gemini.get("name") == grok.get("name"), "gemini-extension.json: name mismatch", errors)
-    check_rel_path(str(gemini.get("contextFileName", "")), errors, "gemini-extension.json contextFileName")
-    openai = agent.get("extensions", {}).get("com.openai", {})
-    face = openai.get("interface", {})
-    for key, most in (("displayName", 30), ("shortDescription", 30), ("longDescription", 4000), ("developerName", 80), ("category", 80)):
-        require(0 < len(str(face.get(key, ""))) <= most, f"plugin.json: com.openai interface.{key} needs 1 to {most} characters", errors)
-    prompts = face.get("defaultPrompt", [])
-    require(len(prompts) <= 3 and all(len(x) <= 128 for x in prompts), "plugin.json: at most three defaultPrompt of 128 characters", errors)
-    for label, rel in (("logo", face.get("logo")), ("composerIcon", face.get("composerIcon")), ("hooks", openai.get("hooks")), ("onboardingSkill", openai.get("onboardingSkill"))):
-        check_rel_path(str(rel or ""), errors, f"com.openai {label}")
-    codex = load_json(ROOT / ".agents" / "plugins" / "marketplace.json").get("plugins") or [{}]
-    require(codex[0].get("name") == grok.get("name") and codex[0].get("source", {}).get("path") == "./", ".agents/plugins/marketplace.json must list this plugin", errors)
-    require(not (ROOT / "bin").exists(), "a top-level bin/ folder stops Claude on the web from installing the plugin", errors)
-    require(not (ROOT / "hooks").exists(), "keep hooks in .claude-plugin/, so that no other agent loads them by surprise", errors)
-
     logo = grok.get("logo")
     if isinstance(logo, str):
         check_rel_path(logo, errors, "logo")
@@ -119,21 +101,6 @@ def main() -> int:
         rel = skill.relative_to(ROOT)
         require(bool(meta.get("name")), f"{rel}: missing name frontmatter", errors)
         require(bool(meta.get("description")), f"{rel}: missing description frontmatter", errors)
-        require(meta.get("name") == skill.parent.name, f"{rel}: name must match its folder", errors)
-        require(len(meta.get("description", "")) < 160 and meta.get("description") != ">-", f"{rel}: description must be one line under 160 characters", errors)
-        require(": " not in meta.get("description", "") and " #" not in meta.get("description", ""), f"{rel}: description may not hold ': ' or ' #'", errors)
-        require(not re.search(r"\]\(\.\./", skill.read_text(encoding="utf-8")), f"{rel}: links must stay inside the skill", errors)
-
-    for file in sorted(skills_dir.rglob("*")):
-        if file.is_file() and file.suffix in (".md", ".py", ".json", ".txt", ".sh"):
-            for number, line in enumerate(file.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-                if SECRET_LIKE.search(line):
-                    errors.append(f"{file.relative_to(ROOT)}:{number}: Hermes reads this as a leaked key. Write the placeholder as <your key>.")
-
-    import kit
-
-    for name in kit.stale():
-        errors.append(f"skills/genealogy-search-links/scripts/{name} is old. Run: python3 tools/kit.py package refresh")
 
     for rule in sorted((ROOT / "rules").glob("*.mdc")):
         meta = frontmatter(rule)

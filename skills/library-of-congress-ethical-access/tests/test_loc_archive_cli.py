@@ -80,7 +80,7 @@ class LocArchiveCliTests(unittest.TestCase):
         env_p = Path(self.tmp.name) / ".env"
         env_p.write_text(
             '# comment\n'
-            'DPLA_API_KEY="' + "0123456789abcdef" * 2 + '"\n'
+            'DPLA_API_KEY="0123456789abcdef0123456789abcdef"\n'
             'export LOC_USER_AGENT="Tool/1.0 (contact: person@example.org)"\n',
             encoding="utf-8",
         )

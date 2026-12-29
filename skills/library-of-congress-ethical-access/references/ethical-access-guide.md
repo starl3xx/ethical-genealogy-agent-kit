@@ -70,7 +70,7 @@ The **Digital Public Library of America** aggregates millions of records from th
    ```
 2. Copy the 32-character key from the email into your git-ignored `.env`:
    ```bash
-   DPLA_API_KEY=<your 32-character key>
+   DPLA_API_KEY="your_32_character_key_here"
    ```
 3. Verify:
    ```bash
