@@ -226,6 +226,69 @@ class GuardTests(SharedCase):
         done = subprocess.run([sys.executable, str(ROOT / "tools" / "guard.py")], input="no json", capture_output=True, text=True, check=False)
         self.assertEqual((done.returncode, done.stdout), (1, ""), "2 would be a no to every tool")
 
+    def protect(self, *names: tuple[str, str]) -> None:
+        """The private list of living people. Everybody here is invented."""
+        (self.folder / "living-people.json").write_text(json.dumps({"names": [{"given": g, "surname": s} for g, s in names]}), encoding="utf-8")
+
+    def test_a_search_for_a_living_person_is_stopped(self):
+        search = {"query": "Ingrid Solheim Minneapolis"}
+        self.assertFalse(self.stops("WebSearch", **search), "no list, so the guard does nothing")
+        self.protect(("Ingrid", "Solheim"), ("Fiona Catriona", "MacRae"))
+        self.assertTrue(self.stops("WebSearch", **search))
+        why = guard.judge("WebSearch", search, self.folder)
+        self.assertIn("I... S...", why)
+        self.assertNotIn("Solheim", why, "the reason goes into the chat, so the name stays hidden")
+        self.assertIn("python3 tools/desk.py ask", why, "it says what to do next")
+        for query in ("Anders Solheim 1880 emigrant Norway", "Solheim family Bergen cooper", "Ingrid Weber 1915", "MacRae clan history", "Fiona Weber obituary 1950"):
+            self.assertFalse(self.stops("WebSearch", query=query), query)
+        for query in ("solheim, ingrid", '"MacRae, Catriona" Inverness', "INGRID M. SOLHEIM address"):
+            self.assertTrue(self.stops("WebSearch", query=query), query)
+
+    def test_a_request_with_the_name_of_a_living_person_is_stopped(self):
+        self.protect(("Ingrid", "Solheim"))
+        self.assertTrue(self.stops("WebFetch", url="https://archive.org/advancedsearch.php?q=Ingrid+Solheim", prompt="x"))
+        self.assertTrue(self.stops("WebFetch", url="https://example.org/people/ingrid-solheim/"))
+        self.assertFalse(self.stops("WebFetch", url="https://archive.org/details/x", prompt="Is Ingrid Solheim named on this page?"), "only the address goes to the site")
+        self.assertTrue(self.stops("mcp__brave-search__brave_web_search", query="Ingrid Solheim"))
+        self.assertTrue(self.stops("mcp__playwright__browser_navigate", url="https://example.org/?name=Solheim%2C%20Ingrid"))
+        self.assertFalse(self.stops("mcp__notes__search_notes", query="Ingrid Solheim"), "the person's own notes are no web search")
+        self.assertFalse(self.stops("mcp__playwright__browser_type", text="Ingrid Solheim"))
+        self.assertFalse(self.stops("Read", file_path="people/ingrid-solheim.md"))
+        self.assertFalse(self.stops("Write", file_path="notes.md", content="Ingrid Solheim"))
+        for command in ("curl -s 'https://archive.org/advancedsearch.php?q=Ingrid+Solheim'", "wget https://example.org/ingrid_solheim.html", "safari search 'Ingrid Solheim Bergen'",
+                        "Q='Ingrid Solheim'; curl \"https://archive.org/advancedsearch.php?q=$Q\"", "python3 tools/archive_apis.py nara 'Solheim, Ingrid'", "genealogy-kit apis nara 'Ingrid Solheim'", "genealogy-kit --project ~/family loc sru 'Solheim, Ingrid'",
+                        "python3 tools/coord.py turn run archive.org --gap 5 -- curl 'https://archive.org/x?q=ingrid%20solheim'",
+                        "python3 -c \"import urllib.request; urllib.request.urlopen('https://example.org/?q=Ingrid+Solheim')\"",
+                        "python3 grab.py https://example.org/search 'Ingrid Solheim'", "echo $(curl 'https://example.org/?q=Ingrid Solheim')"):
+            self.assertTrue(self.stops("Bash", command=command), command)
+        for command in ("git commit -m 'A page for Ingrid Solheim'", "python3 tools/living.py add 'Ingrid Solheim'", "python3 tools/living.py remove 'Ingrid Solheim'",
+                        "python3 tools/tree_file.py find family.ged 'Ingrid Solheim'", "grep -rn 'Ingrid Solheim' notes", "echo 'Ingrid Solheim' >> notes.md && curl https://archive.org/details/x",
+                        "curl 'https://archive.org/advancedsearch.php?q=Anders+Solheim+1880'", "python3 tools/desk.py ask --site other --given Anders --surname Solheim", "genealogy-kit apis nara 'Anders Solheim 1880'", "genealogy-kit living add 'Ingrid Solheim'",
+                        "python3 build.py --person 'Ingrid Solheim'", "wget https://example.org/ingrid.html; wget https://example.org/solheim.html", "osascript -e 'display notification \"Ingrid Solheim\"'", "'"):
+            self.assertFalse(self.stops("Bash", command=command), command)
+
+    def test_the_hook_stops_the_search_and_a_broken_list_stops_every_search(self):
+        call = {"cwd": str(self.folder), "tool_name": "WebSearch", "tool_input": {"query": "Ingrid Solheim Minneapolis"}}
+        self.assertEqual(self.hook(call, GENEALOGY_COORD_DIR=str(self.folder)).stdout, "", "no list")
+        self.protect(("Ingrid", "Solheim"))
+        said = json.loads(self.hook(call, GENEALOGY_COORD_DIR=str(self.folder)).stdout)["hookSpecificOutput"]
+        self.assertEqual(said["permissionDecision"], "deny")
+        self.assertIn("living person", said["permissionDecisionReason"])
+        self.assertNotIn("Solheim", said["permissionDecisionReason"])
+        before = sorted(p.name for p in self.folder.iterdir())
+        fine = self.hook({**call, "tool_input": {"query": "Anders Solheim 1880"}}, GENEALOGY_COORD_DIR=str(self.folder))
+        self.assertEqual((fine.returncode, fine.stdout), (0, ""))
+        self.assertEqual(sorted(p.name for p in self.folder.iterdir()), before, "the guard writes nothing")
+        (self.folder / "living-people.json").write_text("{", encoding="utf-8")
+        broken = json.loads(self.hook(call, GENEALOGY_COORD_DIR=str(self.folder)).stdout)["hookSpecificOutput"]
+        self.assertEqual(broken["permissionDecision"], "deny", "a list that cannot be read protects nobody, so the search waits")
+        self.assertIn("cannot be read", broken["permissionDecisionReason"])
+        self.assertIn("Repair the file", broken["permissionDecisionReason"], "it says what to do next")
+        other = self.hook({**call, "tool_name": "Read", "tool_input": {"file_path": "notes.md"}}, GENEALOGY_COORD_DIR=str(self.folder))
+        self.assertEqual((other.returncode, other.stdout), (0, ""), "work that sends nothing goes on")
+        archive = self.hook({**call, "tool_name": "WebFetch", "tool_input": {"url": "https://www.familysearch.org/"}}, GENEALOGY_COORD_DIR=str(self.folder))
+        self.assertIn("deny", archive.stdout, "the first reason still works when the list is broken")
+
     def test_the_plugin_brings_the_same_hook(self):
         plugin = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
         hook = json.loads((ROOT / plugin["hooks"]).read_text(encoding="utf-8"))["hooks"]["PreToolUse"][0]

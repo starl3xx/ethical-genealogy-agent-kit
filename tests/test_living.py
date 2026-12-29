@@ -1,0 +1,469 @@
+#!/usr/bin/env python3
+"""Offline tests for tools/living.py: the rule, the private list, the tree file, the scan and its control.
+Every person here is invented (the families Solheim, Weber and MacRae)."""
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import living  # noqa: E402
+
+TREE = """0 HEAD
+1 CHAR UTF-8
+0 @PERSON1@ INDI
+1 NAME Ingrid /Solheim/
+1 BIRT
+2 DATE 3 MAR 1985
+1 FAMC @FAMILY1@
+0 @PERSON2@ INDI
+1 NAME Anders /Solheim/
+1 BIRT
+2 DATE 1880
+1 DEAT
+2 DATE 4 MAY 1950
+0 @PERSON3@ INDI
+1 NAME Karl /Weber/
+1 FAMS @FAMILY2@
+1 FAMC @FAMILY3@
+0 @PERSON4@ INDI
+1 NAME Marta /Weber/
+0 @PERSON5@ INDI
+1 NAME Fiona Catriona /MacRae/
+1 NAME Fiona /Solheim/
+1 BIRT
+2 DATE 1930
+1 DEAT Y
+0 @PERSON6@ INDI
+1 NAME Hamish /MacRae/
+1 BIRT
+2 DATE ABT 1910
+0 @PERSON7@ INDI
+1 NAME Greta /Weber/
+1 BIRT
+2 DATE 1940
+1 DEAT
+2 DATE 2 FEB 2001
+0 @PERSON8@ INDI
+1 SEX F
+1 BIRT
+2 DATE 1990
+0 @PERSON9@ INDI
+1 NAME Olav /Solheim/
+1 BIRT
+2 DATE 1935
+1 DEAT
+2 DATE ABT 1990
+0 @PERSON10@ INDI
+1 NAME Wilhelm /Weber/
+1 FAMS @FAMILY3@
+0 @PERSON11@ INDI
+1 NAME Lotte /Weber/
+1 BIRT
+2 DATE 1900
+1 FAMC @FAMILY2@
+0 @PERSON12@ INDI
+1 NAME Unknown /MacRae/
+1 FAMS @FAMILY4@
+1 FAMC @FAMILY4@
+0 @PERSON13@ INDI
+1 NAME Rolf /Weber/
+1 BIRT
+2 DATE AFT 1890
+1 DEAT
+2 DATE 2090
+0 @FAMILY1@ FAM
+1 CHIL @PERSON1@
+0 @FAMILY2@ FAM
+1 HUSB @PERSON3@
+1 CHIL @PERSON11@
+1 CHIL @PERSON404@
+0 @FAMILY3@ FAM
+1 HUSB @PERSON10@
+0 @FAMILY4@ FAM
+1 CHIL @PERSON12@
+0 TRLR
+"""
+
+
+def people(*texts: str) -> list[dict[str, str]]:
+    return [living.split_name(text) for text in texts]  # type: ignore[misc]
+
+
+class RuleTests(unittest.TestCase):
+    def test_more_than_110_years(self):
+        self.assertEqual(living.status(1916, today=2026)[0], "living", "exactly 110 years is not more than 110")
+        self.assertEqual(living.status(1915, today=2026)[0], "not living")
+        self.assertEqual(living.status(1915, today=2020)[0], "living", "the year of today can be another one")
+        self.assertEqual(living.status(2040, today=2026)[0], "living", "a birth in the future is a mistake, and a mistake hides nobody")
+        self.assertIn("95 years before 2026", living.status(1931, today=2026)[1])
+
+    def test_no_birth_year_means_living(self):
+        result, why = living.status(today=2026)
+        self.assertEqual(result, "living")
+        self.assertIn("Nobody knows the birth year", why)
+        self.assertEqual(living.status(died=1990, today=2026)[0], "living")
+
+    def test_an_estimated_year_counts_with_its_latest_value(self):
+        self.assertEqual(living.status(1905, today=2026)[0], "not living")
+        self.assertEqual(living.status(1905, latest=1925, today=2026)[0], "living")
+        self.assertEqual(living.status(latest=1910, today=2026)[0], "not living")
+        self.assertEqual(living.status(1925, latest=1905, today=2026)[0], "living", "the later of the two years counts")
+
+    def test_a_child_gives_the_latest_birth_year_only_when_nothing_else_is_known(self):
+        result, why = living.status(child_born=1925, today=2026)
+        self.assertEqual(result, "not living")
+        self.assertIn("1913", why)
+        self.assertEqual(living.status(child_born=1930, today=2026)[0], "living", "1918 is 108 years ago")
+        self.assertEqual(living.status(1950, child_born=1925, today=2026)[0], "living", "a birth year from a record comes first")
+
+    def test_a_death_counts_only_with_a_record(self):
+        result, why = living.status(1931, died=1999, today=2026)
+        self.assertEqual(result, "living")
+        self.assertIn("only claimed", why)
+        self.assertEqual(living.status(1931, died=1999, death_record=True, today=2026), ("not living", "A record proves the death in 1999."))
+        self.assertEqual(living.status(1931, death_record=True, today=2026)[0], "not living")
+        result, why = living.status(1931, died=2090, death_record=True, today=2026)
+        self.assertEqual(result, "living")
+        self.assertIn("in the future", why)
+
+    def test_the_latest_year_of_a_date(self):
+        for date, expected in {"12 JAN 1931": (1931, True), "1931": (1931, True), "ABT 1915": (1925, False), "EST 1915": (1925, False), "Cal 1915": (1925, False),
+                               "BET 1910 AND 1920": (1920, False), "BEF 1920": (1920, False), "FROM 1910 TO 1920": (1920, False), "AFT 1900": (None, False),
+                               "1731/32": (1731, True), "": (None, False), "5 MAY 31": (None, False), "(in the spring)": (None, False), "1920?": (1920, False)}.items():
+            self.assertEqual(living.latest_year(date), expected, date)
+
+    def test_the_command_explains_the_answer(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(living.main(["rule", "--born", "1931", "--died", "1999", "--today", "2026"]), 0)
+            self.assertEqual(living.main(["rule", "--born", "1931", "--died", "1999", "--death-record", "yes", "--json"]), 0)
+        first, _, second = out.getvalue().partition("{")
+        self.assertEqual(first.splitlines()[0], "living")
+        self.assertIn("--death-record yes", first)
+        self.assertEqual(json.loads("{" + second)["result"], "not living")
+
+
+class NameTests(unittest.TestCase):
+    def hits(self, text: str, *names: str, **more) -> list[tuple[int, int, str]]:
+        return living.find(text, people(*names), **more)
+
+    def test_how_a_name_is_split(self):
+        for text, expected in {"Ingrid Solheim": ("Ingrid", "Solheim"), "MacRae, Fiona Catriona": ("Fiona Catriona", "MacRae"), "Fiona Catriona MacRae": ("Fiona Catriona", "MacRae"),
+                               "Lars van der Weber": ("Lars", "van der Weber"), "Van Weber": ("Van", "Weber"), "Fiona /MacRae/": ("Fiona", "MacRae"),
+                               "Erik Solheim Jr.": ("Erik", "Solheim"), "Erik Solheim, Jr.": ("Erik", "Solheim"), "Solheim, Erik III": ("Erik", "Solheim"), "  Ingrid   Solheim ": ("Ingrid", "Solheim"), "Renée /de la Weber/ II": ("Renée", "de la Weber")}.items():
+            self.assertEqual(living.split_name(text), {"given": expected[0], "surname": expected[1]}, text)
+        for text in ("Solheim", "I. Solheim", "Solheim, I.", "/Solheim/", "Ingrid //", "", "Unknown /Weber/", "Living Solheim"):
+            self.assertIsNone(living.split_name(text), text)
+
+    def test_both_names_near_each_other_in_either_order(self):
+        for text in ("Ingrid Solheim", "ingrid solheim", "INGRID SOLHEIM", "Solheim, Ingrid", "SOLHEIM Ingrid", "Ingrid M. Solheim", "Ingrid (born Weber) Solheim", "Ingrid\nSolheim",
+                     "Solheim | 1985 | Ingrid", "ingrid-solheim", "ingrid_solheim.jpg", "https://example.org/search?q=Ingrid+Solheim&x=1", "q=ingrid%20solheim",
+                     "<b>Ingrid</b> <span class='family last sort key'>Solheim</span>", "Ingrid&nbsp;Solheim", "Ingrid and Erik Solheim", "Ingrid's sister, Mrs Solheim"):
+            self.assertEqual([hit[1:] for hit in self.hits(text, "Ingrid Solheim")], [(0, "name")], text)
+        for text in ("Anders Solheim, born in 1880", "Ingrid went to the old harbour and there she met Mr Solheim", "Ingrid", "Solheim", "IngridSolheim", "Ingrid Solheimer",
+                     "Solheims and Ingrid", "Astrid Solheim", "I. Solheim", "Solheim, I.", ""):
+            self.assertEqual(self.hits(text, "Ingrid Solheim"), [], text)
+
+    def test_a_word_is_a_whole_word(self):
+        for text in ("The Webers of Savannah", "Savannah Weber", "Anna Webers", "Joanna Weber", "Weberanna", "Anna-Lena Weberson", "Hannah Weber"):
+            self.assertEqual(self.hits(text, "Anna Weber"), [], text)
+        for text in ("Anna Weber", "Anna Weber2", "(Anna)[Weber]", "anna.weber", "anna1985@weber9"):
+            self.assertEqual(len(self.hits(text, "Anna Weber")), 1, text)
+
+    def test_accents_and_other_alphabets(self):
+        for text in ("Renée Weber", "RENEE WEBER", "Rene\u0301e Weber", "Ren%C3%A9e+Weber", 'Ren\\u00e9e Weber', "Weber, Renée"):
+            self.assertEqual(len(self.hits(text, "Renée Weber")), 1, text)
+        self.assertEqual(len(self.hits("Søren Weber and Soren Weber", "Søren Weber")), 1, "one line, one entry")
+        self.assertEqual(len(self.hits("Ольга Вебер", "Ольга Вебер")), 1)
+
+    def test_a_surname_with_small_words(self):
+        for text in ("Lars van der Weber", "LARS VAN DER WEBER", "Weber, Lars van der", "Lars Weber", "Lars v.d. Weber", "lars-van-der-weber"):
+            self.assertEqual(len(self.hits(text, "Lars van der Weber")), 1, text)
+        self.assertEqual(self.hits("the house of van der Weber", "Lars van der Weber"), [])
+        self.assertEqual(self.hits("a letter to de Weber", "Carmen de Lourdes Weber"), [], "a small word is no given name")
+        self.assertEqual(len(self.hits("Van Weber", "Van Weber")), 1, "unless it is the only given name")
+
+    def test_more_than_one_given_name_and_more_than_one_entry(self):
+        for text in ("Fiona MacRae", "Catriona MacRae", "Fiona C. MacRae", "MacRae, Catriona", "Fiona Catriona MacRae"):
+            self.assertEqual(len(self.hits(text, "MacRae, Fiona Catriona")), 1, text)
+        self.assertEqual(self.hits("Ingrid Solheim\nno name here\nMacRae, Hamish and Fiona", "Ingrid Solheim", "Fiona MacRae", "Hamish MacRae"), [(1, 0, "name"), (3, 1, "name"), (3, 2, "name")])
+        self.assertEqual(len(self.hits("Ana Weber Solheim", "Weber Solheim, Ana", "Ana Weber")), 2, "a surname of two words, and a shorter one that begins the same")
+
+    def test_an_initial_counts_only_on_request(self):
+        for text in ("I. Solheim", "Solheim, I.", "I. van Solheim", "I.M. Solheim"):
+            self.assertEqual(self.hits(text, "Ingrid Solheim"), [], text)
+            self.assertEqual([hit[2] for hit in self.hits(text, "Ingrid Solheim", initials=True)], ["initial"], text)
+        for text in ("I Solheim", "A. Solheim", "I. and the Solheim"):
+            self.assertEqual(self.hits(text, "Ingrid Solheim", initials=True), [], text)
+        self.assertEqual([hit[2] for hit in self.hits("I. Solheim (Ingrid Solheim)", "Ingrid Solheim", initials=True)], ["name"], "the whole name comes first")
+
+    def test_a_long_line_and_a_word_at_the_edge(self):
+        far = "Ingrid " + "x" * 200 + " Solheim"
+        self.assertEqual(self.hits(far, "Ingrid Solheim"), [])
+        cut = "Joanna" + " " * (living.WINDOW - 4) + "Weber"  # the window begins inside "Joanna"
+        self.assertEqual(self.hits(cut, "Anna Weber"), [])
+
+    def test_a_report_hides_the_name(self):
+        self.assertEqual(living.hidden({"given": "Ingrid", "surname": "Solheim"}), "I... S...")
+        self.assertEqual(living.hidden({"given": "lars", "surname": "van der Weber"}), "L... W...")
+        self.assertEqual(living.shown({"given": "Ingrid", "surname": "Solheim"}), "Solheim, Ingrid")
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.shared, self.box = Path(tmp.name) / "shared", Path(tmp.name) / "box"
+        self.shared.mkdir()
+        self.box.mkdir()
+        patch = mock.patch.dict(os.environ, {"GENEALOGY_COORD_DIR": str(self.shared)})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def run_cmd(self, *args: str) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = living.main([str(a) for a in args])
+        return code, out.getvalue(), err.getvalue()
+
+
+class ListTests(Case):
+    def test_add_list_and_remove(self):
+        code, out, _ = self.run_cmd("add", "Ingrid Solheim", "MacRae, Fiona Catriona", "Lars van der Weber")
+        self.assertEqual((code, "Added 3 name(s)" in out), (0, True))
+        self.assertNotIn("Solheim", out, "no command prints a name that nobody asked for")
+        self.assertIn("Added 0 name(s)", self.run_cmd("add", "INGRID SOLHEIM", "Solheim, Ingrid")[1], "the same name is one entry")
+        code, out, _ = self.run_cmd("list")
+        self.assertIn("holds 3 name(s)", out)
+        self.assertNotRegex(out, "Solheim|MacRae|Weber|Ingrid")
+        self.assertNotIn("shown", json.loads(self.run_cmd("list", "--json")[1]))
+        self.assertIn("  van der Weber, Lars", self.run_cmd("list", "--show")[1])
+        self.assertEqual(json.loads(self.run_cmd("list", "--json", "--show")[1])["shown"][0], {"given": "Fiona Catriona", "surname": "MacRae"})
+
+        code, out, _ = self.run_cmd("remove", "Ingrid Solheim", "Astrid Solheim")
+        self.assertEqual(code, 1, "a person must look: one name was not there")
+        self.assertIn("Removed 1 name(s)", out)
+        self.assertIn("1 name(s) were not on the list", out)
+        self.assertNotIn("Solheim", out)
+        self.assertEqual(len(living.names(self.shared)), 2)
+        before = json.loads((self.shared / living.BEFORE).read_text(encoding="utf-8"))["names"]
+        self.assertEqual(len(before), 3, "the list before the removal is kept")
+
+    def test_only_the_person_can_read_the_file(self):
+        self.run_cmd("add", "Ingrid Solheim")
+        if os.name == "posix":
+            self.assertEqual((self.shared / living.LIST).stat().st_mode & 0o077, 0)
+        self.assertFalse((self.shared / "living-people.tmp").exists())
+
+    def test_a_name_that_the_scan_cannot_use_is_refused(self):
+        self.run_cmd("add", "Ingrid Solheim")
+        for bad in ("Solheim", "F. MacRae", "MacRae, F."):
+            code, out, err = self.run_cmd("add", "Fiona MacRae", bad)
+            self.assertEqual((code, out), (2, ""), bad)
+            self.assertIn("Nothing was changed", err)
+        self.assertEqual(len(living.names(self.shared)), 1)
+
+    def test_a_broken_list_stops_the_work(self):
+        (self.shared / living.LIST).write_text('{"names": [{"given": "Ingrid"', encoding="utf-8")
+        for args in (["scan", self.box], ["list"], ["add", "Fiona MacRae"]):
+            code, _, err = self.run_cmd(*args)
+            self.assertEqual(code, 2, args)
+            self.assertIn("cannot be read", err)
+            self.assertIn(living.BEFORE, err, "the message says what to do")
+        self.assertEqual((self.shared / living.LIST).read_text(encoding="utf-8"), '{"names": [{"given": "Ingrid"', "and nothing writes over it")
+
+    def test_a_private_path_is_inside_the_project(self):
+        self.assertEqual(self.run_cmd("private", "data/family.json", "./notes/")[0], 0)
+        self.assertEqual(living.load(self.shared)["private"], ["data/family.json", "notes"])
+        for bad in ("/", ".", "../other", "/tmp/x"):
+            self.assertEqual(self.run_cmd("private", bad)[0], 2, bad)
+        self.run_cmd("private", "notes", "--undo")
+        self.assertEqual(living.load(self.shared)["private"], ["data/family.json"])
+        self.run_cmd("add", "Ingrid Solheim")
+        self.assertEqual(living.load(self.shared)["private"], ["data/family.json"], "a new name keeps the paths")
+
+
+class TreeTests(Case):
+    def test_who_counts_as_living_in_a_tree_file(self):
+        found = living.from_tree(TREE, today=2026)
+        names = sorted(living.shown(e) for e in found["names"])
+        self.assertEqual(names, ["MacRae, Fiona Catriona", "MacRae, Hamish", "Solheim, Fiona", "Solheim, Ingrid", "Solheim, Olav", "Weber, Marta", "Weber, Rolf"])
+        self.assertEqual((found["people"], found["living"], found["no_birth"], found["claimed"], found["nameless"]), (13, 8, 3, 3, 2))
+        # Anders: a death with a date. Greta: the same. Lotte: born in 1900. Karl: his child was born in 1900, so 1888 at the latest.
+        # Wilhelm: the father of Karl, so 1876 at the latest. Marta: nothing is known. Fiona: a death with no date. Hamish: about 1910 can be 1920.
+        # Olav: a death "about 1990" is no record. Rolf: "after 1890" has no latest year, and his death is in the future.
+        # PERSON8 has no name, and PERSON12 is their own parent and has no given name: both count as living, and the scan cannot look for them.
+
+    def test_the_year_of_today_decides(self):
+        self.assertEqual(living.from_tree(TREE, today=2100)["living"], 3, "Marta and the person who is their own parent have no birth year, and 1990 is exactly 110 years before")
+        self.assertIn("Weber, Lotte", [living.shown(e) for e in living.from_tree(TREE, today=1990)["names"]])
+
+    def test_a_file_from_another_program(self):
+        other = "\ufeff" + TREE.replace("\n", "\r\n").replace("1 NAME", "  1 name").replace("2 DATE", "2 date")
+        self.assertEqual(living.from_tree(other, today=2026)["living"], 8)
+        self.assertEqual(living.from_tree("this is no tree\n\n0\n1 NAME x\n", today=2026)["people"], 0)
+        only_child = "0 @PERSON1@ INDI\n1 NAME Karl /Weber/\n1 FAMS @FAMILY1@\n0 @PERSON2@ INDI\n1 NAME Lotte /Weber/\n1 BIRT\n2 DATE 1900\n1 FAMC @FAMILY1@\n"
+        self.assertEqual(living.from_tree(only_child, today=2026)["living"], 0, "the family is named only at the child and at the parent")
+
+    def test_the_command_counts_and_writes_only_on_request(self):
+        tree = self.box / "family.ged"
+        tree.write_bytes(TREE.encode("utf-8"))
+        code, out, _ = self.run_cmd("from-tree", tree, "--today", "2026")
+        self.assertEqual(code, 0)
+        self.assertIn("family.ged: 13 people. Living by the rule: 8.", out)
+        self.assertIn("7 name(s) for the list", out)
+        self.assertIn("Nothing was written", out)
+        self.assertNotRegex(out, "Solheim|MacRae|Weber|Ingrid|Fiona")
+        self.assertFalse((self.shared / living.LIST).exists())
+        self.assertNotIn("shown", json.loads(self.run_cmd("from-tree", tree, "--today", "2026", "--json")[1]))
+        self.assertIn("  Solheim, Ingrid", self.run_cmd("from-tree", tree, "--today", "2026", "--show")[1])
+
+        self.run_cmd("add", "Ingrid Solheim", "Astrid Solheim")
+        code, out, _ = self.run_cmd("from-tree", tree, "--today", "2026", "--write")
+        self.assertIn("Added 6 name(s). The list of living people holds 8 now.", out)
+        self.assertIn("Solheim, Astrid", [living.shown(e) for e in living.names(self.shared)], "a tree file never takes a name off the list")
+        self.assertEqual(tree.read_bytes(), TREE.encode("utf-8"), "the tree file is never changed")
+
+    def test_the_sample_tree_of_the_kit(self):
+        code, out, _ = self.run_cmd("from-tree", ROOT / "tests" / "fixtures" / "lincoln.ged", "--today", "2026")
+        self.assertIn("lincoln.ged: 6 people. Living by the rule: 1.", out)
+        self.assertNotIn("Livingperson", out)
+
+    def test_no_file_and_no_tree(self):
+        self.assertEqual(self.run_cmd("from-tree", self.box / "none.ged")[0], 2)
+        (self.box / "notes.txt").write_text("Dear Ingrid,\n", encoding="utf-8")
+        code, _, err = self.run_cmd("from-tree", self.box / "notes.txt")
+        self.assertEqual(code, 2)
+        self.assertIn("GEDCOM", err)
+        latin = self.box / "old.ged"
+        latin.write_bytes("0 @PERSON1@ INDI\n1 NAME Renée /Weber/\n1 BIRT\n2 DATE 1990\n".encode("cp1252"))
+        self.assertIn("  Weber, Renée", self.run_cmd("from-tree", latin, "--show")[1])
+
+
+class ScanTests(Case):
+    def setUp(self):
+        super().setUp()
+        self.run_cmd("add", "Ingrid Solheim", "MacRae, Fiona Catriona")
+        (self.box / "site").mkdir()
+        (self.box / "site" / "index.html").write_text("<h1>The Solheim family</h1>\n<p>Anders Solheim came in 1880.</p>\n<p>His great-granddaughter <b>Ingrid</b> Solheim lives in Bergen.</p>\n", encoding="utf-8")
+        (self.box / "site" / "people.csv").write_text('name,born\n"Solheim, Anders",1880\n"MacRae, Fiona",1930\n', encoding="utf-8")
+        (self.box / "site" / "clean.md").write_text("# Anders Solheim (1880-1950)\n\nHe was a cooper.\n", encoding="utf-8")
+
+    def test_it_reports_the_file_and_the_line_and_hides_the_name(self):
+        code, out, _ = self.run_cmd("scan", self.box / "site")
+        self.assertEqual(code, 1)
+        self.assertRegex(out, r"site/index\.html:3\s+I\.\.\. S\.\.\.")
+        self.assertRegex(out, r"site/people\.csv:3\s+F\.\.\. M\.\.\.")
+        self.assertIn("2 place(s) in 2 file(s) name a living person", out)
+        self.assertIn("3 file(s) read, for 2 name(s).", out)
+        self.assertNotRegex(out, "Ingrid|Fiona|MacRae")
+        self.assertRegex(self.run_cmd("scan", self.box / "site", "--show")[1], r"index\.html:3\s+Solheim, Ingrid")
+
+    def test_json_for_an_agent(self):
+        code, out, _ = self.run_cmd("scan", self.box / "site" / "people.csv", "--json")
+        found = json.loads(out)
+        self.assertEqual(code, 1)
+        self.assertEqual(found["hits"], [{"file": str(self.box / "site" / "people.csv"), "line": 3, "name": "F... M...", "kind": "name"}])
+        self.assertEqual((found["files"], found["names"], found["skipped"], found["tested"]), (1, 2, [], False))
+
+    def test_a_clean_folder_is_no_proof(self):
+        code, out, _ = self.run_cmd("scan", self.box / "site" / "clean.md")
+        self.assertEqual(code, 0)
+        self.assertIn("No name of the list was found. That is no proof", out)
+
+    def test_it_says_what_it_passed_over(self):
+        photos = self.box / "photos"
+        photos.mkdir()
+        (photos / "ingrid-solheim-2019.jpg").write_bytes(b"\xff\xd8\xff\xe0 Ingrid Solheim")
+        (photos / "scan.bin").write_bytes(b"\x00\x01 Ingrid Solheim")
+        (photos / "big.txt").write_bytes(b"Ingrid Solheim\n" + b"x" * living.MOST)
+        (photos / ".git").mkdir()
+        (photos / ".git" / "config").write_text("Ingrid Solheim", encoding="utf-8")
+        if os.name == "posix":
+            (photos / "link.txt").symlink_to(self.box / "site" / "index.html")
+        code, out, _ = self.run_cmd("scan", photos)
+        self.assertEqual(code, 1, "the name of a file can name a person too")
+        self.assertRegex(out, r"ingrid-solheim-2019\.jpg \(the name of the file\)\s+I\.\.\. S\.\.\.")
+        self.assertIn("1 place(s) in 1 file(s)", out)
+        self.assertIn("0 file(s) read", out)
+        self.assertIn("2 file(s) not text", out)
+        self.assertIn("1 file(s) more than 4 MB", out)
+        self.assertRegex(out, r"Look at these yourself: .*big\.txt")
+        self.assertNotIn(".git", out)
+        found = json.loads(self.run_cmd("scan", photos, "--json")[1])
+        self.assertIn({"file": str(photos / "scan.bin"), "why": "not text"}, found["skipped"])
+        if os.name == "posix":
+            self.assertIn({"file": str(photos / "link.txt"), "why": "a link"}, found["skipped"])
+
+    def test_an_initial_only_on_request(self):
+        (self.box / "site" / "list.txt").write_text("I. Solheim, Bergen\n", encoding="utf-8")
+        self.assertEqual(self.run_cmd("scan", self.box / "site" / "list.txt")[0], 0)
+        code, out, _ = self.run_cmd("scan", self.box / "site" / "list.txt", "--initials")
+        self.assertEqual(code, 1)
+        self.assertIn("(only an initial)", out)
+
+    def test_no_list_and_no_path(self):
+        code, _, err = self.run_cmd("scan", self.box / "nothing")
+        self.assertEqual(code, 2)
+        self.assertIn("There is no", err)
+        (self.shared / living.LIST).unlink()
+        code, out, err = self.run_cmd("scan", self.box / "site")
+        self.assertEqual((code, out), (2, ""), "no list is no clean result")
+        self.assertIn('living.py add "Given Surname"', err)
+
+
+class CanaryTests(Case):
+    def test_it_passes_and_touches_nothing(self):
+        self.run_cmd("add", "Ingrid Solheim")
+        before = (self.shared / living.LIST).read_bytes()
+        (self.box / "page.md").write_text("Ingrid Solheim\n", encoding="utf-8")
+        self.assertIn("Nobody has tested the scan here", self.run_cmd("scan", self.box)[1])
+        with mock.patch.object(living, "names", wraps=living.names) as asked:
+            code, out, _ = self.run_cmd("canary")
+            self.assertNotIn(self.shared, [call.args[0] for call in asked.call_args_list], "it does not read the real list")
+        self.assertEqual(code, 0)
+        self.assertIn("all three forms", out)
+        self.assertEqual((self.shared / living.LIST).read_bytes(), before)
+        self.assertEqual(sorted(p.name for p in self.box.iterdir()), ["page.md"])
+        self.assertIn("The scan passed its test on 20", self.run_cmd("scan", self.box)[1])
+        self.assertTrue(json.loads(self.run_cmd("scan", self.box, "--json")[1])["tested"])
+
+    def test_a_scan_that_finds_nothing_fails(self):
+        with mock.patch.object(living, "find", return_value=[]):
+            code, out, _ = self.run_cmd("canary")
+        self.assertEqual(code, 1)
+        for form in ("the plain name (plain.txt)", "Surname, Given (index.csv)", "the name inside HTML (page.html)"):
+            self.assertIn(f"The scan did not find {form}.", out)
+        self.assertIn("FAILED", out)
+        self.run_cmd("add", "Ingrid Solheim")
+        self.assertIn("The last test of the scan failed", self.run_cmd("scan", self.box)[1])
+
+    def test_a_scan_that_finds_everything_fails(self):
+        with mock.patch.object(living, "find", return_value=[(1, 0, "name")]):
+            problems = living.canary()
+        self.assertEqual(problems, ["The scan found a name in the clean file."])
+
+    def test_a_scan_without_the_step_for_web_pages_fails(self):
+        with mock.patch.object(living, "TAG", living.re.compile(r"(?!)")):
+            self.assertEqual(living.canary(), ["The scan did not find the name inside HTML (page.html)."])
+
+    def test_a_test_of_another_version_does_not_count(self):
+        self.assertEqual(self.run_cmd("canary")[0], 0)
+        self.assertTrue(living.tested(self.shared)[0])
+        with mock.patch.object(living, "tool", return_value="another"):
+            ok, said = living.tested(self.shared)
+        self.assertEqual((ok, "since the tool changed" in said), (False, True))
+        self.assertFalse(living.tested(self.box)[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

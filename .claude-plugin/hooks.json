@@ -1,9 +1,9 @@
 {
-  "description": "The guard of the Ethical Genealogy Agent Kit: it stops web requests to archives that are for people only. It works only in a folder where the kit is in use. Switch it off with `python3 tools/setup.py guard off`.",
+  "description": "The guard of the Ethical Genealogy Agent Kit: it stops web requests to archives that are for people only, and a web search that holds the name of a living person from your private list. It works only in a folder where the kit is in use. Switch it off with `python3 tools/setup.py guard off`.",
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "WebFetch|Bash|mcp__.*",
+        "matcher": "WebFetch|WebSearch|Bash|mcp__.*",
         "hooks": [
           {
             "type": "command",

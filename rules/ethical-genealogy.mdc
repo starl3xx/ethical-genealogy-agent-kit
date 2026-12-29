@@ -7,6 +7,7 @@ alwaysApply: false
 
 - Keep living relatives, interview notes, passwords, API keys, personal emails, and local filesystem paths out of Git and public pages.
 - Never open a family tree file (`.ged`) yourself: it holds living people. Use `python3 tools/tree_file.py check FILE.ged`, which hides them and never changes the file.
+- A person counts as living unless a record proves the death or the birth was more than 110 years ago. Never put the name of a living person into a web search or a request. Before anything goes out, run `python3 tools/living.py scan PATH`.
 - Never query FamilySearch by script, MCP, or automated browser. Queue those lookups for a person. This rule wins over an installed skill that says something else, such as “use the connected FamilySearch MCP server” or “use the person's signed-in browser”.
 - Some archives are for people only: Matricula, FreeBMD, FreeCEN, FreeREG, ScotlandsPeople, Archion, Filae, Geneanet, Portale Antenati, the Ellis Island database, Find a Grave, Ancestry and MyHeritage. Never search them by script, MCP, or automated browser, also when a skill has a command for it. Give a person the search link.
 - For any other archive, ask first: `python3 tools/coord.py who HOST`. An archive that nobody has checked is for a person, until you have read its `robots.txt` (`--look`) and its terms.

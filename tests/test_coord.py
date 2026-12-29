@@ -246,6 +246,54 @@ class CoordTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("agreed", out)
 
+    def test_check_finds_the_name_of_a_living_person_in_a_tracked_file(self):
+        shared, box = Path(self.tmp.name), Path(self.tmp.name) / "family"
+        (box / "site").mkdir(parents=True)
+        (box / "site" / "index.html").write_text("<p>Anders Solheim came in 1880.</p>\n<p>His great-granddaughter <b>Ingrid</b> Solheim lives in Bergen.</p>\n", encoding="utf-8")
+        (box / "private").mkdir()
+        (box / "private" / "notes.md").write_text("Solheim, Ingrid\n", encoding="utf-8")
+        (box / "draft.md").write_text("Ingrid Solheim\n", encoding="utf-8")
+        git = lambda *argv: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *argv], cwd=box, check=True, capture_output=True)  # noqa: E731
+        git("init", "-q")
+        git("add", "site", "private")
+
+        rc, out, _ = self.run_cmd(["check", "--root", str(box)])
+        self.assertEqual(rc, 0, "no list: the check stays green")
+        self.assertEqual(out.count("No list of living people yet"), 1)
+        self.assertIn('python3 tools/living.py add "Given Surname"', out)
+
+        import living
+        living.add(shared, [{"given": "Ingrid", "surname": "Solheim"}])
+        rc, out, _ = self.run_cmd(["check", "--root", str(box)])
+        self.assertEqual(rc, 1)
+        self.assertIn("ERROR: LIVING PERSON (I... S...): site/index.html:2", out)
+        self.assertIn("ERROR: LIVING PERSON (I... S...): private/notes.md:1", out)
+        self.assertNotRegex(out, "Ingrid|Solheim", "the name is hidden, because the result of a check gets shared")
+        self.assertNotIn("draft.md", out, "only the files that Git tracks")
+        self.assertIn("Nobody has tested the scan here", out)
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(living.main(["private", "private"]), 0)
+        self.assertEqual(living.canary(shared), [])
+        rc, out, _ = self.run_cmd(["check", "--root", str(box)])
+        self.assertEqual((rc, out.count("LIVING PERSON")), (1, 1))
+        self.assertIn("1 file(s) not checked: a person said that these paths may name living people (private).", out)
+        self.assertNotIn("Nobody has tested the scan", out)
+
+        (box / "site" / "index.html").write_text("<p>Anders Solheim came in 1880.</p>\n", encoding="utf-8")
+        self.assertEqual(self.run_cmd(["check", "--root", str(box)])[0], 0)
+
+        (box / "living-people.json").write_text("{}", encoding="utf-8")
+        git("add", "living-people.json")
+        rc, out, _ = self.run_cmd(["check", "--root", str(box)])
+        self.assertEqual(rc, 1)
+        self.assertIn("THE LIST OF LIVING PEOPLE IS IN GIT: living-people.json", out)
+
+        (shared / "living-people.json").write_text("{", encoding="utf-8")
+        rc, out, _ = self.run_cmd(["check", "--root", str(box)])
+        self.assertEqual(rc, 1, "a list that cannot be read is an error, not a green check")
+        self.assertIn("ERROR: LIVING PEOPLE: The list of living people", out)
+
     def test_check_detects_spoofed_images_and_path_leaks_and_snapshot_works(self):
         sandbox = Path(self.tmp.name) / "sandbox"
         (sandbox / "media").mkdir(parents=True)

@@ -39,7 +39,7 @@ LOCAL = ".kit.local"  # settings that travel with this copy of the kit, for a cl
 TOOLS = {
     "coord": "coord.py", "desk": "desk.py", "setup": "setup.py", "tree": "tree_file.py", "apis": "archive_apis.py",
     "loc": "loc_bridge.py", "skills": "bootstrap_skills.py", "handwriting": "handwriting_queue.py", "disk": "disk_hygiene.py",
-    "check-skill": "skill_check.py",
+    "check-skill": "skill_check.py", "living": "living.py",
 }
 OUTPUTS = {"--out", "--output", "--key", "--cache-dir", "--env-file", "--target", "--backup-dir"}
 PAGES = {("desk", "open"), ("desk", "demo"), ("setup", "open")}
