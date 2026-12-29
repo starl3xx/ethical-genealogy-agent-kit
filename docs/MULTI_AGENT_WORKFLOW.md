@@ -86,6 +86,7 @@ python3 tools/desk.py take S001 --who claude-worker
 python3 tools/desk.py close S001 "Added as source IA15. His mother was a Miller." --who claude-worker
 ```
 - `desk.py sites` lists the archives, and how each one reads `?`, `*`, spellings, dates and places. `desk.py build` takes the same facts and shows the search without putting it on the list.
+- Some archives also permit programs. For those, `ask` wants the reason why a person should do it: `--human-because "the scan is too faint for me"`.
 - The same search cannot go on the list twice. `coord.py log seen` also looks through the desk.
 - “Not there” needs a control from the person too: one name that the same search does find.
 - Hard-to-read words from `coord.py uncertain add` are on the same page. The person sees the word, the whole line and every reading with equal weight. The verdict goes back into the queue.

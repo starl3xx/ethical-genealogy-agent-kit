@@ -10,8 +10,10 @@ Nothing here opens a website. `python3 tools/desk.py sites` prints the table.
 
 Rules for a change:
   - Take a rule for signs (`?`, `*`, NEAR/3) from a page you read, and give that page as the source.
-  - `link` says how sure the link form is: "published" (someone showed a working example),
-    "in use" (we use it, but found no public guide), or "none" (the archive has no such link).
+  - `link` says how sure the link form is: "tested" (we opened it, and the results had the right words and
+    dates), "published" (someone showed a working example), "in use" (public code or a person uses it, but the
+    site keeps programs out, so we could not test it), or "none" (the archive has no such link).
+  - Test the dates too. One site said "between 1865 and 1865" and showed results of every year.
   - Never put a real person, a newspaper number or a town archive here. A task holds those.
 """
 from __future__ import annotations
@@ -92,12 +94,34 @@ COUNTRIES = {
     "england", "wales", "scotland", "ireland", "northern ireland", "channel islands", "isle of man", "united states", "canada",
     "germany", "austria", "switzerland", "poland", "serbia", "slovenia", "luxembourg", "france", "belgium", "netherlands",
     "italy", "norway", "sweden", "denmark", "finland", "spain", "portugal", "hungary", "ukraine", "russia", "lithuania",
+    "estonia", "belarus",
     "australia", "new zealand", "mexico",
 }
 SAME_COUNTRY = {"usa": "united states", "u.s.a.": "united states", "us": "united states", "united states of america": "united states",
                 "the netherlands": "netherlands", "holland": "netherlands", "deutschland": "germany", "italia": "italy",
-                "österreich": "austria", "norge": "norway", "sverige": "sweden", "danmark": "denmark"}
+                "österreich": "austria", "polska": "poland", "españa": "spain", "belgië": "belgium", "belgique": "belgium", "suomi": "finland", "schweiz": "switzerland", "eesti": "estonia", "norge": "norway", "sverige": "sweden", "danmark": "denmark"}
 BRITISH = ("england", "wales", "scotland")
+
+AUSTRALIAN_STATES = ("New South Wales", "Victoria", "Queensland", "South Australia", "Western Australia", "Tasmania",
+                     "Northern Territory", "Australian Capital Territory")
+
+IRISH_COUNTIES = ("Antrim", "Armagh", "Carlow", "Cavan", "Clare", "Cork", "Donegal", "Down", "Dublin", "Fermanagh", "Galway",
+                  "Kerry", "Kildare", "Kilkenny", "King's Co.", "Leitrim", "Limerick", "Londonderry", "Longford", "Louth", "Mayo", "Meath", "Monaghan",
+                  "Queen's Co.", "Roscommon", "Sligo", "Tipperary", "Tyrone", "Waterford", "Westmeath", "Wexford", "Wicklow")
+
+IRISH_COUNTIES_NOW = {"offaly": "King's Co.", "laois": "Queen's Co.", "leix": "Queen's Co.", "derry": "Londonderry"}  # the census has the names of 1901
+
+# The regions of Geneteka: its code, and the names that people write. Codes from the MIT code of tajchert/genealogy-research.
+GENETEKA_REGIONS = {
+    "01ds": ("dolnośląskie", "lower silesia"), "02kp": ("kujawsko-pomorskie", "kuyavia"), "03lb": ("lubelskie", "lublin"),
+    "04ls": ("lubuskie", "lubusz"), "05ld": ("łódzkie", "łódź"), "06mp": ("małopolskie", "lesser poland", "kraków"),
+    "07mz": ("mazowieckie", "masovia"), "71wa": ("warszawa", "warsaw"), "08op": ("opolskie", "opole"),
+    "09pk": ("podkarpackie", "subcarpathia", "rzeszów"), "10pl": ("podlaskie", "podlasie", "białystok"),
+    "11pm": ("pomorskie", "pomerania", "gdańsk"), "12sl": ("śląskie", "silesia", "katowice"),
+    "13sk": ("świętokrzyskie", "kielce"), "14wm": ("warmińsko-mazurskie", "warmia", "olsztyn"),
+    "15wp": ("wielkopolskie", "greater poland", "poznań"), "16zp": ("zachodniopomorskie", "west pomerania", "szczecin"),
+    "21uk": ("ukraine",), "22br": ("belarus",), "23lt": ("lithuania",),
+}
 
 # An agent can do these itself, so they do not belong on a person's list without a reason.
 AGENTS_CAN = {
@@ -524,23 +548,209 @@ def _newspaperarchive(s: dict[str, Any]) -> Built:
             "used": {"given", "surname", "words", "from", "to", "paper_id"} | ({"place"} if state else set()) | ({"location_id"} if city else set())}
 
 
-def _veridian(home: str) -> Callable[[dict[str, Any]], Built]:
-    """The program behind many state collections of newspapers. The words go into `txq`, the years into `dafyq` and `datyq`."""
+def _press(make: Callable[..., str], dates: str = "days") -> Callable[[dict[str, Any]], Built]:
+    """A site of old newspapers. `make(words, first day, last day)` gives the link, and a phrase in the words has quotation
+    marks. `dates` says what the link can hold: "days", "years" or nothing."""
 
     def build(s: dict[str, Any]) -> Built:
-        span, name = years(s), full_name(s)
+        span, name = days(s) or (None, None), full_name(s)
 
         def one(who: str) -> dict[str, str]:
             words = " ".join(x for x in (who, s.get("words")) if x)
-            return {"url": link(home, a="q", hs=1, r=1, results=1, txq=words, dafyq=span and span[0], datyq=span and span[1]), "line": words}
+            return {"url": make(words, *(span if dates else (None, None))), "line": words}
 
         if not (name or s.get("words")):
             return {"missing": "Give a name or other words to search for."}
         side_by_side: list[Any] = [{"label": "Only with the names side by side", **one(quoted(name))}] if " " in name else []
-        return {**one(name), "used": {"given", "surname", "words", "from", "to"}, "more": side_by_side + _in_print(s, words=False),
-                "partly": _years_only(s, "The link holds only the years. Look for the day in the list.")}
+        return {**one(name), "used": {"given", "surname", "words"} | ({"from", "to"} if dates else set()),
+                "more": side_by_side + _in_print(s, words=False),
+                "partly": _years_only(s, "The link holds only the years. Look for the day in the list.") if dates == "years" else {}}
 
     return build
+
+
+def _iso(day: date | None) -> str:
+    return day.isoformat() if day else ""
+
+
+def _written(day: date | None, form: str) -> str:
+    """The day as the site wants it. (strftime loses the zeros of years before 1000, and we need none of those.)"""
+    return day.strftime(form) if day else ""
+
+
+def _phrases(words: str) -> tuple[list[str], str]:
+    """The phrases between quotation marks, and the other words without any mark."""
+    return re.findall(r'"([^"]+)"', words), " ".join(re.sub(r'"[^"]+"', " ", words).replace('"', " ").split())
+
+
+def _one_phrase(words: str) -> tuple[str, str]:
+    """For a site with one box for a phrase: the first phrase, and all the other words."""
+    phrases, others = _phrases(words)
+    return (phrases or [""])[0], " ".join([*phrases[1:], others]).strip()
+
+
+def _veridian(home: str) -> Callable[[dict[str, Any]], Built]:
+    """The program behind many state and country collections. The words go into `txq`, the years into `dafyq` and `datyq`."""
+    return _press(lambda words, first, last: link(home, a="q", hs=1, r=1, results=1, txq=words, dafyq=first and first.year, datyq=last and last.year), "years")
+
+
+def _open_oni(home: str, form: str = "%Y-%m-%d") -> Callable[[dict[str, Any]], Built]:
+    """The program behind the newspapers of several states. With a year alone, or with the days in another form, it shows
+    results of every year and does not say so."""
+
+    def make(words: str, first: date | None, last: date | None) -> str:
+        phrase, others = _one_phrase(words)
+        return link(home + "search/pages/results/", andtext=others, phrasetext=phrase, date1=_written(first, form), date2=_written(last, form),
+                    dateFilterType="range" if first else "")
+
+    return _press(make)
+
+
+def _trove(s: dict[str, Any]) -> Built:
+    state = next((a for a in AUSTRALIAN_STATES if a.lower() in [p.strip().lower() for p in s.get("place", "").split(",")]), "")
+    made = _press(lambda words, first, last: link("https://trove.nla.gov.au/search/advanced/category/newspapers", keyword=words, **{
+        "l-advArtType": "newspapers", "l-advstate": state, "date.from": _iso(first), "date.to": _iso(last)}))(s)
+    if state and "missing" not in made:
+        made["used"].add("place")
+        if town_of(s).lower() != state.lower():
+            made["partly"] = {"place": (state, f"The link holds only {state}. Papers of the town have its name in their title.")}
+    return made
+
+
+def _gallica(words: str, first: date | None, last: date | None) -> str:
+    phrases, others = _phrases(words)
+    asked = [f'(gallica adj "{p}")' for p in phrases] + [f'(gallica all "{others}")'] * bool(others) + ['(dc.type all "fascicule")']
+    if first and last:
+        asked.append(f'(gallicapublication_date>="{first:%Y/%m/%d}" and gallicapublication_date<="{last:%Y/%m/%d}")')
+    return link("https://gallica.bnf.fr/services/engine/search/sru", operation="searchRetrieve", version="1.2", query=" and ".join(asked))
+
+
+def _canadiana(words: str, first: date | None, last: date | None) -> str:
+    phrases, others = _phrases(words)
+    rows = [f'"{p}"' for p in phrases] + others.split()  # each word in a row of its own: all of them must be there
+    return link("https://www.canadiana.ca/search/browsable", **{f"q{n}__0": word for n, word in enumerate(rows)}, df=first and first.year, dt=last and last.year)
+
+
+def _spanish(words: str, first: date | None, last: date | None) -> str:
+    between = [("g", "p"), ("g", "o"), ("d", "date"), ("d", _iso(first)), ("d", _iso(last))] if first else []
+    return "https://hemerotecadigital.bne.es/hd/es/results?" + urlencode([("o", ""), ("w", words), ("f", "text"), *between, ("l", "10"), ("t", "date-asc")], quote_via=quote)
+
+
+def _belgian(words: str, first: date | None, last: date | None) -> str:
+    phrase, others = _one_phrase(words)
+    return "https://www.belgicapress.be/pressshow.php?" + urlencode({  # it wants every box of its form, also the empty ones
+        "adv": 1, "all_q": others, "any_q": "", "exact_q": phrase, "none_q": "", "from_d": _iso(first), "to_d": _iso(last),
+        "per_lang": "", "per": "", "lang": "EN", "per_type": 1}, quote_via=quote)
+
+
+def _british(words: str, first: date | None, last: date | None) -> str:
+    between = f"/{_iso(first)}/{_iso(last)}" if first else ""
+    return link("https://www.britishnewspaperarchive.co.uk/search/results" + between, basicsearch=words, exactsearch="false", retrievecountrycounts="false")
+
+
+def _danish(words: str, first: date | None, last: date | None) -> str:
+    between = f"/date/{_iso(first)},{_iso(last)}" if first else ""
+    return "https://www2.statsbiblioteket.dk/mediestream/avis/search/" + quote(words, safe="") + between
+
+
+def _german(words: str, first: date | None, last: date | None) -> str:
+    return link("https://www.deutsche-digitale-bibliothek.de/search/newspaper", query=words, **({} if not (first and last) else {
+        "fromDay": first.day, "fromMonth": first.month, "fromYear": first.year, "toDay": last.day, "toMonth": last.month, "toYear": last.year}))
+
+
+def _dutch_records(s: dict[str, Any]) -> Built:
+    """Two people of one record stand with & between them, and the years after the names."""
+    name, span = full_name(s), years(s)
+    if not name:
+        return {"missing": "Give a name. This index has no other words."}
+    partner = " ".join(x for x in (s.get("spouse_given"), s.get("spouse_surname")) if x)
+    both = f"{name} & {partner}" if partner else name
+    line = " ".join(x for x in (both, span and (str(span[0]) if span[0] == span[1] else f"{span[0]}-{span[1]}")) if x)
+    town = town_of(s) if "," in s.get("place", "") else ""
+    town = "" if country_of({"place": town}) else town
+    more: list[Any] = [("Without the husband or wife", with_name(s, spouse_given="", spouse_surname=""))] if partner else []
+    if town:
+        more.append(("In every town", with_name(s, place="")))
+    return {"url": link("https://www.openarchieven.nl/search.php", lang="en", name=line, eventplace=town), "line": line, "more": more,
+            "used": {"given", "surname", "from", "to"} | ({"spouse_given", "spouse_surname"} if partner else set()) | ({"place"} if town else set()),
+            "partly": {**_years_only(s, "The link holds only the years. Look for the day in the list."),
+                       **({"place": (town, "The link holds only the town.")} if town else {})}}
+
+
+def _norwegian_people(s: dict[str, Any]) -> Built:
+    if not full_name(s):
+        return {"missing": "Give a name."}
+    span, kind = years(s) or ("", ""), "birth" if s.get("event") == "birth" else "event"
+    return {"url": link("https://www.digitalarkivet.no/en/search/persons/advanced", firstname=s.get("given"), lastname=s.get("surname"),
+                        **{f"{kind}_year_from": span[0], f"{kind}_year_to": span[1]}),
+            "line": full_name(s), "used": {"given", "surname", "from", "to"}, "more": _married(s),
+            "partly": _years_only(s, "The link holds only the years. Look for the day in the list.")}
+
+
+def _swedish_census(s: dict[str, Any]) -> Built:
+    if not full_name(s):
+        return {"missing": "Give a name."}
+    span = years(s)
+    born = span[0] if span and span[0] == span[1] and s.get("event") == "birth" else ""
+    return {"url": link("https://sok.riksarkivet.se/folkrakningar", Fornamn=s.get("given"), Efternamn=s.get("surname"), Fodelsear=born),
+            "line": full_name(s), "used": {"given", "surname"} | ({"from", "to"} if born else set()), "more": _married(s),
+            "partly": _years_only(s, "The link holds only the year of birth.") if born else {}}
+
+
+def _irish_census(s: dict[str, Any]) -> Built:
+    if not full_name(s):
+        return {"missing": "Give a name."}
+    span = years(s)
+    year = next((y for y in (1901, 1911) if span == (y, y)), "")
+    def bare(text: str) -> str:
+        return re.sub(r"^(county|co\.?)\s+|\s+(county|co\.?)$", "", text.strip().replace("’", "'"), flags=re.I).lower()
+
+    counties = {**{bare(c): c for c in IRISH_COUNTIES}, **IRISH_COUNTIES_NOW}
+    county = next((counties[p] for p in map(bare, reversed(s.get("place", "").split(","))) if p in counties), "")
+    asked = [("census_year", year), ("surname__icontains", s.get("surname")), ("firstname__icontains", s.get("given")), ("county", county), ("limit", 30)]
+    more: list[Any] = [("In every county", with_name(s, place=""))] if county else []
+    return {"url": "https://nationalarchives.ie/collections/search-the-census/search-results/#" + urlencode([(k, v) for k, v in asked if v], quote_via=quote),
+            "line": full_name(s), "used": {"given", "surname"} | ({"from", "to"} if year else set()) | ({"place"} if county else set()), "more": more + _married(s),
+            "partly": {**(_years_only(s, "The census was on one night. The link holds the year.") if year else {}),
+                       **({"place": (county, f"The link holds only {county}. Choose the townland or street beside the results.")} if county and counties.get(bare(town_of(s))) != county else {})}}
+
+
+def _german_losses(s: dict[str, Any]) -> Built:
+    if not s.get("surname"):
+        return {"missing": "Give a surname."}
+    town = town_of(s)
+    town = "" if country_of({"place": town}) else town
+    base = "https://des.genealogy.net/eingabe-verlustlisten/search/index"
+    given, surname = plain_letters(s.get("given", "")).title(), plain_letters(s["surname"]).title()
+    return {"url": link(base, lastname=surname, firstname=given, value01=plain_letters(town).title()), "line": f"{surname}, {given}".strip(", "),
+            "used": {"given", "surname"} | ({"place"} if town else set()), "held": {"given": given, "surname": surname, **({"place": plain_letters(town).title()} if town else {})},
+            "partly": {"place": (town, "The link holds only the town.")} if town and "," in s["place"] else {},
+            "more": [("From every town", with_name(s, place=""))] if town else []}
+
+
+def _geneteka(s: dict[str, Any]) -> Built:
+    """One region and one kind of record at a time. The second person is the husband or wife, or the mother."""
+    if not s.get("surname"):
+        return {"missing": "Give a surname."}
+    parts = [plain_letters(p.strip()) for p in s.get("place", "").split(",")]
+    region, name = next(((code, names[0]) for part in parts for code, names in GENETEKA_REGIONS.items() if part in map(plain_letters, names)), ("", ""))
+    if not region:
+        return {"missing": "Geneteka searches one region at a time. Write the region in the place, as in “Małopolskie, Poland”."}
+    span, kinds = years(s) or ("", ""), {"birth": "B", "marriage": "S", "death": "D"}
+    second = ("spouse_given", "spouse_surname") if s.get("spouse_surname") else ("mother_given", "mother_surname") if s.get("mother_surname") else ()
+
+    def one(kind: str) -> str:
+        given, surname = (s.get(k, "") for k in second) if second and (second[0] == "mother_given" or kind != "B") else ("", "")
+        return link("https://geneteka.genealodzy.pl/index.php", op="gt", lang="eng", bdm=kind, w=region, rid=kind, search_lastname=s["surname"],
+                    search_name=s.get("given"), search_lastname2=surname, search_name2=given, from_date=span[0], to_date=span[1])
+
+    main = s.get("event", "marriage" if second and second[0] == "spouse_given" else "birth")
+    held = {k for k in second if s.get(k)} if "search_lastname2" in one(kinds[main]) else set()
+    return {"url": one(kinds[main]), "line": full_name(s), "used": {"given", "surname", "from", "to", "event", "place"} | held,
+            "held": {"event": main + "s", "place": name}, "note": f"This link searches the {main}s." if "event" not in s else "",
+            "more": [{"label": f"The {kind}s", "url": one(sign)} for kind, sign in kinds.items() if kind != main],
+            "partly": {**_years_only(s, "The link holds only the years. Look for the day in the list."),
+                       **({"place": (name, "The link holds only the region. Choose the parish on the page.")} if parts[0] not in map(plain_letters, (*GENETEKA_REGIONS[region], "poland")) else {})}}
 
 
 def _chronam(s: dict[str, Any]) -> Built:
@@ -677,6 +887,27 @@ def _other(s: dict[str, Any]) -> Built:
 # span    the years that it holds, as (first, last); None where there is no sharp end
 # holds   the kinds of event that it holds, if not all. An empty tuple means that it is not about events.
 # tell    what to do with a fact that the archive cannot take
+# agents  how an agent can do it, if the site permits programs. Then an agent must say why a person should do it.
+RULES = "The rules of the site keep programs out of its search."
+NO_AI = "The rules of the site keep AI agents out."
+GATE = "The site stops programs at the door."
+OPEN = "An agent can search this one too. Use it when you want to look yourself."
+EZPAARSE = "https://github.com/ezpaarse-project/ezpaarse-platforms/blob/master/hsc/parser.js"
+GALLICAGRAM = "https://github.com/regicid/docker_gallicagram/blob/master/gallicagram/server.R"
+TAJCHERT = "https://github.com/tajchert/genealogy-research/tree/main/skills/newspaper-archive-search/scripts/portals"
+KINLOOM = "https://github.com/Tiberriver256/kinloom/tree/main/packages/cli/src/commands/records/clients"
+
+
+def _papers(name: str, area: str | tuple[str, ...], host: str, builder: Callable[[dict[str, Any]], Built], why: str, source: str,
+            *facts: str, link: str = "in use", cost: str = "Free", dates: bool = True, place: str = "Choose the place or the paper beside the results.", **more: Any) -> dict[str, Any]:
+    """The table entry of a site of newspapers. They are alike, so each one says only what is its own."""
+    return {"area": (area,) if isinstance(area, str) else area, "name": name, "host": host, "kind": "Newspapers", "cost": cost, "why": why,
+            "open": "link", "link": link, "build": builder, "signs": None, "save": "Save the page image. Write down the paper, the date and the page.",
+            "facts": list(facts) or ["The first search wants all the words on one page. The second one wants the names side by side."],
+            "tell": {"place": place, "paper": "Choose the newspaper beside the results.", **({} if dates else {"from": "Choose the years beside the results."})},
+            "source": source, **more}
+
+
 SITES: dict[str, dict[str, Any]] = {
     "familysearch": {
         "name": "FamilySearch records", "host": "familysearch.org", "kind": "Records", "cost": "Free account",
@@ -825,26 +1056,167 @@ SITES: dict[str, dict[str, Any]] = {
         "tell": {"place": "Choose the state or the town beside the results.", "paper": "Choose the newspaper beside the results."},
         "source": "https://history.iowa.gov/research/collections/newspapers",
     },
-    "california-papers": {
-        "area": ("california",),
-        "name": "California Digital Newspaper Collection", "host": "cdnc.ucr.edu", "kind": "Newspapers", "cost": "Free",
-        "why": "The site asks visitors to prove that they are human.",
-        "open": "link", "link": "in use", "build": _veridian("https://cdnc.ucr.edu/"), "signs": {"one": "?", "many": "*"},
-        "save": "Save the page image. Write down the paper, the date and the page.",
-        "facts": ["Quotation marks keep words together.", "The link holds the years. The lists beside the results have the counties and the papers."],
-        "tell": {"place": "Choose the county or the paper beside the results.", "paper": "Choose the newspaper beside the results."},
-        "source": "https://cdnc.ucr.edu/?a=p&p=help",
+    # The newspapers of single states
+    "california-papers": _papers(
+        "California Digital Newspaper Collection", "california", "cdnc.ucr.edu", _veridian("https://cdnc.ucr.edu/"), "The site asks visitors to prove that they are human.",
+        "https://cdnc.ucr.edu/?a=p&p=help", "Quotation marks keep words together.", "The link holds the years. The lists beside the results have the counties and the papers.", signs={"one": "?", "many": "*"}),
+    "colorado-papers": _papers(
+        "Colorado Historic Newspapers", "colorado", "coloradohistoricnewspapers.org", _veridian("https://www.coloradohistoricnewspapers.org/"), RULES, EZPAARSE, signs={"one": "?", "many": "*"}),
+    "georgia-papers": _papers(
+        "Georgia Historic Newspapers", "georgia", "gahistoricnewspapers.galileo.usg.edu", _open_oni("https://gahistoricnewspapers.galileo.usg.edu/"), OPEN,
+        "https://gahistoricnewspapers.galileo.usg.edu/about/api", link="tested", agents="its search pages, one request at a time"),
+    "illinois-papers": _papers(
+        "Illinois Digital Newspaper Collections", "illinois", "idnc.library.illinois.edu", _veridian("https://idnc.library.illinois.edu/"), "The site asks visitors to prove that they are human.",
+        "https://idnc.library.illinois.edu/?a=p&p=help", "Quotation marks keep words together. With \"Mary Todd\"~3 up to three words can stand between the two.",
+        "The link holds the years. The lists beside the results have the counties and the papers.", signs={"one": "?", "many": "*"}),
+    "indiana-papers": _papers(
+        "Hoosier State Chronicles", "indiana", "newspapers.library.in.gov", _veridian("https://newspapers.library.in.gov/"), GATE, EZPAARSE, signs={"one": "?", "many": "*"}),
+    "michigan-papers": _papers(
+        "Digital Michigan Newspapers", "michigan", "digmichnews.cmich.edu", _veridian("https://digmichnews.cmich.edu/"), RULES, KINLOOM, signs={"one": "?", "many": "*"}),
+    "nebraska-papers": _papers(
+        "Nebraska Newspapers", "nebraska", "nebnewspapers.unl.edu", _open_oni("https://nebnewspapers.unl.edu/"), GATE, TAJCHERT),
+    "north-carolina-papers": _papers(
+        "North Carolina Newspapers (DigitalNC)", "north carolina", "newspapers.digitalnc.org", _open_oni("https://newspapers.digitalnc.org/"), OPEN,
+        "https://newspapers.digitalnc.org/", link="tested", agents="its search pages, one request at a time"),
+    "ohio-papers": _papers(
+        "Ohio Memory", "ohio", "ohiomemory.org", _press(lambda words, first, last: "https://ohiomemory.org/digital/search/searchterm/" + quote(words, safe=""), ""), RULES, TAJCHERT,
+        "It has newspapers, and also photos, letters and books.", dates=False),
+    "oklahoma-papers": _papers(
+        "Gateway to Oklahoma History", "oklahoma", "gateway.okhistory.org",
+        _press(lambda words, first, last: link("https://gateway.okhistory.org/search/", q=words, t="fulltext"), ""), NO_AI, TAJCHERT, "It has newspapers, and also photos and maps.", dates=False),
+    "oregon-papers": _papers(
+        "Historic Oregon Newspapers", "oregon", "oregonnews.uoregon.edu", _open_oni("https://oregonnews.uoregon.edu/"), GATE, "https://github.com/uoregon-libraries/oni-wrapper"),
+    "south-carolina-papers": _papers(
+        "Historical Newspapers of South Carolina", "south carolina", "historicnewspapers.sc.edu", _open_oni("https://historicnewspapers.sc.edu/", "%m/%d/%Y"), RULES, TAJCHERT),
+    "texas-papers": _papers(
+        "Portal to Texas History", "texas", "texashistory.unt.edu",
+        _press(lambda words, first, last: link("https://texashistory.unt.edu/search/", q=words, t="fulltext", fq="dc_type:text_newspaper"), ""), NO_AI, TAJCHERT,
+        "The link asks for newspapers only. The Portal also has photos, maps and yearbooks.", dates=False),
+    "utah-papers": _papers(
+        "Utah Digital Newspapers", "utah", "newspapers.lib.utah.edu",
+        _press(lambda words, first, last: link("https://newspapers.lib.utah.edu/search", q=words, year_start=first and first.year, year_end=last and last.year), "years"),
+        "The site checks each browser before it opens.", "https://newspapers.lib.utah.edu/search/advanced", link="tested"),
+    "virginia-papers": _papers(
+        "Virginia Chronicle", "virginia", "virginiachronicle.com", _veridian("https://virginiachronicle.com/"), RULES, EZPAARSE, signs={"one": "?", "many": "*"}),
+    "washington-papers": _papers(
+        "Washington Digital Newspapers", "washington", "washingtondigitalnewspapers.org", _veridian("https://washingtondigitalnewspapers.org/"), GATE, EZPAARSE, signs={"one": "?", "many": "*"}),
+    # The newspapers of other countries
+    "australian-papers": _papers(
+        "Trove newspapers", "australia", "trove.nla.gov.au", _trove, NO_AI, "https://github.com/wragge/trove_query_parser",
+        "The link holds the words, the state and the days.", "Trove also has the government gazettes, with wills and land.", place="Choose the state or the paper beside the results."),
+    "austrian-papers": _papers(
+        "ANNO, newspapers of the Austrian National Library", "austria", "anno.onb.ac.at",
+        _press(lambda words, first, last: link("https://anno.onb.ac.at/anno-suche/complex", text=words, dateMode="date" if first else "", dateFrom=_iso(first), dateTo=_iso(last), **{"from": 1})),
+        OPEN, "https://anno.onb.ac.at/anno-suche/", "It also has German papers from Bohemia, Hungary and Slovenia. A death notice is a “Todesanzeige”.",
+        link="tested", agents="its search page, one request at a time"),
+    "belgian-papers": _papers(
+        "BelgicaPress", "belgium", "belgicapress.be", _press(_belgian), GATE, GALLICAGRAM, "The papers are in French, Dutch and German. Newer papers open only in the library in Brussels."),
+    "british-papers": _papers(
+        "British Newspaper Archive", ("england", "wales", "scotland", "ireland", "northern ireland"), "britishnewspaperarchive.co.uk", _press(_british), GATE, GALLICAGRAM,
+        "A search is free, and you see a line of each result. You pay to open the page.", cost="Paid, the search is free"),
+    "canadian-papers": _papers(
+        "Canadiana", "canada", "canadiana.ca", _press(_canadiana, "years"), RULES, TAJCHERT, "It has early newspapers, books and directories. Each result is a whole issue or book: search again inside it."),
+    "danish-papers": _papers(
+        "Mediestream", "denmark", "statsbiblioteket.dk", _press(_danish), RULES, KINLOOM, "Papers older than 100 years open at home. A death notice is a “dødsannonce”."),
+    "dutch-papers": _papers(
+        "Delpher newspapers", "netherlands", "delpher.nl", _press(lambda words, first, last: link("https://www.delpher.nl/nl/kranten/results", query=words, coll="ddd"), ""),
+        "The rules of the site keep programs off its pages. Agents use the open data service of the library.", "https://kbnlwikimedia.github.io/WikimediaKBURLReplacement/stories/Making%20references%20to%20Dutch%20newspapers%20in%20Wikipedia%20more%20sustainable.html",
+        "A death notice is an “overlijdensbericht”. The family often signs it: search for “weduwe” with the surname.", dates=False, agents="the dutch-flemish-benelux-genealogy skill"),
+    "estonian-papers": _papers(
+        "DIGAR, Estonian newspapers", "estonia", "dea.digar.ee", _veridian("https://dea.digar.ee/"), GATE, TAJCHERT, "It also has papers in German and Russian.", signs={"one": "?", "many": "*"}),
+    "finnish-papers": _papers(
+        "Digi, newspapers of the National Library of Finland", "finland", "digi.kansalliskirjasto.fi",
+        _press(lambda words, first, last: link("https://digi.kansalliskirjasto.fi/search", query=words, formats="NEWSPAPER", startDate=_iso(first), endDate=_iso(last))), RULES, KINLOOM,
+        "The papers are in Finnish and Swedish. A death notice is a “kuolinilmoitus” or a “dödsannons”."),
+    "french-papers": _papers(
+        "Gallica newspapers", "france", "gallica.bnf.fr", _press(_gallica), GATE, GALLICAGRAM, "The link asks for newspapers and magazines only. A death notice is an “avis de décès”."),
+    "german-papers": _papers(
+        "German Newspaper Portal", "germany", "deutsche-digitale-bibliothek.de", _press(_german), RULES, GALLICAGRAM, "A death notice is a “Todesanzeige”. Old print can turn s into f."),
+    "luxembourg-papers": _papers(
+        "eluxemburgensia", "luxembourg", "eluxemburgensia.lu",
+        _press(lambda words, first, last: link("https://eluxemburgensia.lu/search", query=words, documentType="newspaper,serial", startDate=_iso(first), endDate=_iso(last), rows=20, start=0)),
+        OPEN, "https://eluxemburgensia.lu/", "The papers are in German and French.", link="tested", agents="its search page, one request at a time"),
+    "new-zealand-papers": _papers(
+        "Papers Past", "new zealand", "paperspast.natlib.govt.nz",
+        _press(lambda words, first, last: link("https://paperspast.natlib.govt.nz/newspapers", query=words, start_date=_written(first, "%d-%m-%Y"), end_date=_written(last, "%d-%m-%Y"))),
+        GATE, "https://github.com/GLAM-Workbench/digitalnz"),
+    "norwegian-papers": _papers(
+        "Norwegian newspapers (National Library)", "norway", "nb.no",
+        _press(lambda words, first, last: link("https://www.nb.no/search", q=words, mediatype="aviser", fromDate=_written(first, "%Y%m%d"), toDate=_written(last, "%Y%m%d"))),
+        OPEN, "https://www.nb.no/search?mediatype=aviser", "Some papers open only in a Norwegian library. A death notice is a “dødsannonse”.", link="tested", agents="its search page, one request at a time"),
+    "spanish-papers": _papers(
+        "Hemeroteca Digital", "spain", "hemerotecadigital.bne.es", _press(_spanish), RULES, GALLICAGRAM, "A death notice is an “esquela”."),
+    "swedish-papers": _papers(
+        "Swedish newspapers (National Library)", "sweden", "tidningar.kb.se",
+        _press(lambda words, first, last: link("https://tidningar.kb.se/search", q=words, **{"from": _iso(first), "to": _iso(last)})),
+        OPEN, "https://tidningar.kb.se/", "Newer papers open only in a library. A death notice is a “dödsannons”.", link="tested", agents="its search page, one request at a time"),
+    "swiss-papers": _papers(
+        "e-newspaperarchives.ch", "switzerland", "e-newspaperarchives.ch", _veridian("https://www.e-newspaperarchives.ch/"), GATE, GALLICAGRAM,
+        "The papers are in German, French, Italian and Romansh.", signs={"one": "?", "many": "*"}),
+    "welsh-papers": _papers(
+        "Welsh Newspapers Online", "wales", "newspapers.library.wales",
+        _press(lambda words, first, last: link("https://newspapers.library.wales/search", query=words, **{"range[min]": first and first.year, "range[max]": last and last.year}), "years"),
+        GATE, "https://newspapers.library.wales/", "It ends in 1919. Many papers are in Welsh.", span=(1804, 1919)),
+    # People of other countries
+    "dutch-records": {
+        "area": ("netherlands", "belgium"),
+        "name": "Open Archives", "host": "openarchieven.nl", "kind": "Records", "cost": "Free", "agents": "the open-archives-and-books skill",
+        "why": "The rules of the site keep AI agents off its pages. Agents use its open data service.",
+        "open": "link", "link": "in use", "build": _dutch_records, "signs": None,
+        "save": "Open the scan at the archive itself, and save it. Copy the archive, the register and the number of the record.",
+        "facts": ["It holds the records of many Dutch and some Belgian archives: births, marriages, deaths and church books.",
+                  "With a husband or wife in the search, both names must be in one record."],
+        "tell": {"also": "Search each spelling by itself.", "place": "Choose the town beside the results.", "event": "Choose the kind of record beside the results.",
+                 "words": "This index has names only. For other words, try the Delpher newspapers."},
+        "source": KINLOOM,
     },
-    "illinois-papers": {
-        "area": ("illinois",),
-        "name": "Illinois Digital Newspaper Collections", "host": "idnc.library.illinois.edu", "kind": "Newspapers", "cost": "Free",
-        "why": "The site asks visitors to prove that they are human.",
-        "open": "link", "link": "in use", "build": _veridian("https://idnc.library.illinois.edu/"), "signs": {"one": "?", "many": "*"},
-        "save": "Save the page image. Write down the paper, the date and the page.",
-        "facts": ["Quotation marks keep words together. With \"Mary Todd\"~3 up to three words can stand between the two.",
-                  "The link holds the years. The lists beside the results have the counties and the papers."],
-        "tell": {"place": "Choose the county or the paper beside the results.", "paper": "Choose the newspaper beside the results."},
-        "source": "https://idnc.library.illinois.edu/?a=p&p=help",
+    "geneteka": {
+        "area": ("poland", "ukraine", "belarus", "lithuania"),
+        "name": "Geneteka", "host": "geneteka.genealodzy.pl", "kind": "Records", "cost": "Free", "why": "The site gives false rows to programs. Only a person gets the true ones.",
+        "open": "link", "link": "in use", "build": _geneteka, "signs": None,
+        "save": "Copy the whole row: year, number of the entry, names, parents and parish. Open the scan if the row has a link.",
+        "facts": ["It searches one region of today and one kind of record at a time. The other two kinds are below.",
+                  "If the table stays empty, press the search button on the page once.",
+                  "Volunteers fill it. Look at the list of parishes and years before you write “not found”."],
+        "tell": {"also": "The site also finds names that are like it. Then search each spelling by itself.", "father_surname": "Look for it in the list."},
+        "source": "https://github.com/tajchert/genealogy-research/blob/main/skills/genealogy-research/scripts/geneteka_url.py",
+    },
+    "german-losses": {
+        "area": ("germany", "poland"), "span": (1914, 1919), "holds": ("death",),
+        "name": "German casualty lists of 1914 to 1919", "host": "des.genealogy.net", "kind": "Records", "cost": "Free", "why": OPEN, "agents": "its search page, one request at a time",
+        "open": "link", "link": "in use", "build": _german_losses, "signs": None,
+        "save": "Copy the row, and open the page of the list. It says if the man was dead, wounded or missing.",
+        "facts": ["The lists write ü as u and ß as ss, so the link does it too.", "The town is mostly the place of birth. Its name is the German name of that time.",
+                  "The lists use German first names: Johann, and not Jan."],
+        "tell": {"also": "Search each spelling by itself.", "from": "The list has no box for dates. Look at the date in the row."},
+        "source": "https://des.genealogy.net/eingabe-verlustlisten/search/index",
+    },
+    "irish-census": {
+        "area": ("ireland", "northern ireland"), "span": (1901, 1911), "holds": (),
+        "name": "Irish census of 1901 and 1911", "host": "nationalarchives.ie", "kind": "Records", "cost": "Free", "why": OPEN, "agents": "its open data service, api-census.nationalarchives.ie",
+        "open": "link", "link": "tested", "build": _irish_census, "signs": None,
+        "save": "Save the picture of the household form (Form A). Copy the townland or street and the number of the house.",
+        "facts": ["Search 1901 and 1911 both: ages often differ by more than ten years.", "The census of 1926 has a page of its own on the same site."],
+        "tell": {"also": "Search each spelling by itself.", "from": "Choose 1901 or 1911 on the page.", "place": "Choose the county on the page."},
+        "source": "https://nationalarchives.ie/collections/search-the-census/",
+    },
+    "norwegian-records": {
+        "area": ("norway",),
+        "name": "Digitalarkivet", "host": "digitalarkivet.no", "kind": "Records", "cost": "Free", "why": NO_AI,
+        "open": "link", "link": "in use", "build": _norwegian_people, "signs": None,
+        "save": "Open the scan from the row, and save it. Copy the source, the page and the number.",
+        "facts": ["It holds church books, and the censuses from 1801 to 1920.", "People used the name of their father (Olsen, Olsdatter) and of their farm. Search for both."],
+        "tell": {"also": "Search each spelling by itself.", "place": "Choose the county and the place on the page.", "father_given": "In Norway the surname can come from it: Ole gives Olsen and Olsdatter."},
+        "source": KINLOOM,
+    },
+    "swedish-census": {
+        "area": ("sweden",),
+        "name": "Swedish censuses (Riksarkivet)", "host": "sok.riksarkivet.se", "kind": "Records", "cost": "Free", "why": GATE,
+        "open": "link", "link": "in use", "build": _swedish_census, "signs": None,
+        "save": "Copy the household: names, years of birth, parish of birth and the parish.",
+        "facts": ["It holds the censuses from 1860 to 1930, but not every place in every year.", "The link can hold the year of birth: choose “Birth” and give one year."],
+        "tell": {"also": "Search each spelling by itself.", "from": "Choose the year of the census on the page.", "place": "Choose the county or the parish on the page."},
+        "source": KINLOOM,
     },
     "illinois-marriages": {
         "area": ("illinois",), "span": (1763, 1900), "holds": ("marriage",),
@@ -1037,7 +1409,7 @@ def sign_problems(key: str, s: dict[str, Any]) -> list[str]:
         if not used:
             continue
         if signs is None:
-            out.append(f"{name} has no signs for unsure letters, so {word!r} finds nothing. Write each spelling instead.")
+            out.append(f"We know no signs for unsure letters in {name}, so {word!r} can find nothing. Write each spelling instead.")
             continue
         for sign in used:
             if sign not in (signs.get("one"), signs.get("many")):
@@ -1100,7 +1472,7 @@ def build(key: str, raw: dict[str, Any]) -> Built:
     s, site = clean(raw), SITES[key]
     made = site["build"](s)
     if "missing" in made:
-        return {**EMPTY, "site": key, "problems": [made["missing"]]}
+        return {**EMPTY, "site": key, "problems": [made["missing"]], "doubts": doubts(key, s)}
     out = {**EMPTY, "site": key, "url": made.get("url", ""), "line": made.get("line", ""), "fields": made.get("fields", []),
            "filled": _filled(s, made), "left_out": _left_out(key, s, made), "more": [], "note": made.get("note", ""),
            "doubts": doubts(key, s), "problems": sign_problems(key, s)}
@@ -1132,5 +1504,5 @@ def describe(key: str) -> dict[str, Any]:
         "signs": "" if signs == {} else "None. Write each spelling." if signs is None else " ".join(
             x for x in (f"{signs['one']} is one letter." if "one" in signs else "",
                         f"{signs['many']} is several letters." if "many" in signs else "") if x),
-        "source": site["source"], "checked": CHECKED,
+        "source": site["source"], "checked": CHECKED, "agents": site.get("agents", ""), "local": bool(site.get("area")) and "united states" not in site["area"],
     }

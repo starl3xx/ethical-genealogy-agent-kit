@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.22 — 2026-12-28
+
+- The human desk now knows 62 archives (24 before). For 49 of them, the link opens the finished search.
+- Newspapers of 14 more states: Colorado, Georgia, Indiana, Michigan, Nebraska, North Carolina, Ohio, Oklahoma, Oregon, South Carolina, Texas, Utah, Virginia and Washington.
+- Newspapers of 18 countries: Australia, Austria, Belgium, Canada, Denmark, Estonia, Finland, France, Germany, Ireland, Luxembourg, the Netherlands, New Zealand, Norway, Spain, Sweden, Switzerland and the United Kingdom, with a collection of its own for Wales.
+- People and records: Geneteka for Poland and its neighbors, Open Archives for the Netherlands, Digitalarkivet for Norway, the Swedish censuses, the Irish census of 1901 and 1911, and the German casualty lists of 1914 to 1919.
+- *Build a search* puts the archives of the state or country first.
+- New mark `tested`: we opened the link, and the results had the right words and dates. Eight of the new links have it. The other sites keep programs out, so their link forms come from public code, which each entry names.
+- Dates are the trap. Some state sites say “between 1865 and 1865” and show every year, if the date has the wrong form. The desk gives each site the form that it obeys.
+- If an archive also permits programs, an agent must say why a person should do the search (`--human-because`).
+
 ## 1.0.21 — 2026-12-28
 
 - The desk and the setup page have a button for light and dark, and a menu with nine color themes: Archive, Catppuccin, Dracula, Gruvbox, Nord, Plum, Rosé Pine, Solarized and Tokyo Night. Until you choose, they follow your computer. The browser remembers your choice. A copy for a phone has the same menu.

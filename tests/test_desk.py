@@ -187,6 +187,73 @@ class SiteTests(unittest.TestCase):
         self.assertEqual({name for name, _, _ in got["left_out"]}, {"dates", "place"})
         self.assertEqual(asked(self.built("illinois-papers", surname="Lincoln")["url"]), {"a": "q", "hs": "1", "r": "1", "results": "1", "txq": "Lincoln"})
 
+    def test_newspapers_of_states_and_countries(self):
+        facts = {"given": "Mary", "surname": "Lincoln", "words": "hotel", "from": "1865-04-02", "to": "1867-12-31"}
+        want = {  # what each site reads: the words, then the dates in its own form
+            "georgia-papers": {"andtext": "Mary Lincoln hotel", "date1": "1865-04-02", "date2": "1867-12-31", "dateFilterType": "range"},
+            "south-carolina-papers": {"date1": "04/02/1865", "date2": "12/31/1867", "dateFilterType": "range"},
+            "colorado-papers": {"a": "q", "txq": "Mary Lincoln hotel", "dafyq": "1865", "datyq": "1867"},
+            "utah-papers": {"q": "Mary Lincoln hotel", "year_start": "1865", "year_end": "1867"},
+            "texas-papers": {"q": "Mary Lincoln hotel", "t": "fulltext", "fq": "dc_type:text_newspaper"},
+            "austrian-papers": {"text": "Mary Lincoln hotel", "dateMode": "date", "dateFrom": "1865-04-02", "dateTo": "1867-12-31"},
+            "norwegian-papers": {"q": "Mary Lincoln hotel", "mediatype": "aviser", "fromDate": "18650402", "toDate": "18671231"},
+            "swedish-papers": {"q": "Mary Lincoln hotel", "from": "1865-04-02", "to": "1867-12-31"},
+            "new-zealand-papers": {"query": "Mary Lincoln hotel", "start_date": "02-04-1865", "end_date": "31-12-1867"},
+            "german-papers": {"query": "Mary Lincoln hotel", "fromDay": "2", "fromMonth": "4", "fromYear": "1865", "toDay": "31", "toYear": "1867"},
+            "canadian-papers": {"q0.0": "Mary", "q1.0": "Lincoln", "q2.0": "hotel", "df": "1865", "dt": "1867"},
+            "welsh-papers": {"query": "Mary Lincoln hotel", "range[min]": "1865", "range[max]": "1867"},
+            "belgian-papers": {"all_q": "Mary Lincoln hotel", "from_d": "1865-04-02", "to_d": "1867-12-31"},
+            "french-papers": {"query": '(gallica all "Mary Lincoln hotel") and (dc.type all "fascicule") and (gallicapublication_date>="1865/04/02" and gallicapublication_date<="1867/12/31")'},
+        }
+        for key, parts in want.items():
+            with self.subTest(key=key):
+                got = self.built(key, **facts)
+                self.assertLessEqual(parts.items(), asked(got["url"]).items())
+                self.assertEqual(got["more"][0]["line"], '"Mary Lincoln" hotel')
+                self.assertFalse(asked(self.built(key, surname="Lincoln")["url"]).keys() & {"date1", "dateFrom", "dateMode", "fromDate", "to", "start_date", "fromDay", "df", "range[min]"}, "no dates, no box")
+        self.assertEqual({k: v for k, v in asked(self.built("georgia-papers", **facts)["more"][0]["url"]).items() if "text" in k}, {"andtext": "hotel", "phrasetext": "Mary Lincoln"})
+        two = {key: asked(self.built(key, given="Mary", surname="Lincoln", words='"Grand Hotel" fire')["more"][0]["url"]) for key in ("french-papers", "canadian-papers", "georgia-papers", "belgian-papers")}
+        self.assertTrue(two["french-papers"]["query"].startswith('(gallica adj "Mary Lincoln") and (gallica adj "Grand Hotel") and (gallica all "fire") and '))
+        self.assertEqual([two["canadian-papers"][f"q{n}.0"] for n in range(3)], ['"Mary Lincoln"', '"Grand Hotel"', "fire"])
+        self.assertEqual((two["georgia-papers"]["phrasetext"], two["georgia-papers"]["andtext"]), ("Mary Lincoln", "Grand Hotel fire"))
+        self.assertEqual((two["belgian-papers"]["exact_q"], two["belgian-papers"]["all_q"]), ("Mary Lincoln", "Grand Hotel fire"))
+        self.assertTrue(self.built("danish-papers", **facts)["url"].endswith("/avis/search/Mary%20Lincoln%20hotel/date/1865-04-02,1867-12-31"))
+        self.assertIn("/search/results/1865-04-02/1867-12-31?basicsearch=Mary%20Lincoln%20hotel&", self.built("british-papers", **facts)["url"])
+        self.assertIn("&d=date&d=1865-04-02&d=1867-12-31&", self.built("spanish-papers", **facts)["url"])
+        trove = self.built("australian-papers", place="Ballarat, Victoria, Australia", **facts)
+        self.assertEqual((asked(trove["url"])["l-advstate"], asked(trove["url"])["date.from"]), ("Victoria", "1865-04-02"))
+        self.assertIn(["place", "Ballarat, Victoria, Australia", "The link holds only Victoria. Papers of the town have its name in their title."], trove["left_out"])
+        self.assertEqual(self.built("australian-papers", surname="Lincoln", place="Victoria, Australia")["left_out"], [])
+
+    def test_people_of_other_countries(self):
+        dutch = self.built("dutch-records", given="Jan", surname="de Vries", spouse_given="Saskia", spouse_surname="Bakker", place="Leiden, Netherlands", **{"from": "1850", "to": "1860"})
+        self.assertEqual({k: v for k, v in asked(dutch["url"]).items() if k != "lang"}, {"name": "Jan de Vries & Saskia Bakker 1850-1860", "eventplace": "Leiden"})
+        self.assertNotIn("eventplace", asked(self.built("dutch-records", surname="de Vries", place="Netherlands")["url"]))
+        polish = self.built("geneteka", given="Jan", surname="Nowak", spouse_surname="Zielińska", place="Tarnów, Małopolskie, Poland", **{"from": "1880", "to": "1890"})
+        self.assertEqual({k: v for k, v in asked(polish["url"]).items() if k in ("bdm", "w", "search_lastname2", "from_date")}, {"bdm": "S", "w": "06mp", "search_lastname2": "Zielińska", "from_date": "1880"})
+        self.assertEqual([m["label"] for m in polish["more"]], ["The births", "The deaths"])
+        self.assertEqual(polish["note"], "This link searches the marriages.")
+        self.assertNotIn("search_lastname2", asked(polish["more"][0]["url"]), "a husband or wife is not in a birth record")
+        self.assertIn(["place", "Tarnów, Małopolskie, Poland", "The link holds only the region. Choose the parish on the page."], polish["left_out"])
+        self.assertIn("one region at a time", self.built("geneteka", surname="Nowak", place="Poland")["problems"][0])
+        self.assertEqual(asked(self.built("geneteka", surname="Nowak", place="Lviv, Ukraine")["url"])["w"], "21uk")
+        irish = self.built("irish-census", given="Bridget", surname="Murphy", place="Kinsale, Co. Cork, Ireland", **{"from": "1901", "to": "1901"})
+        self.assertTrue(irish["url"].endswith("/search-results/#census_year=1901&surname__icontains=Murphy&firstname__icontains=Bridget&county=Cork&limit=30"), irish["url"])
+        self.assertIn("The link holds only Cork.", str(irish["left_out"]))
+        for place, county in (("Birr, Co. Offaly, Ireland", "King's Co."), ("King’s County, Ireland", "King's Co."), ("Derry, Ireland", "Londonderry"), ("Laois, Ireland", "Queen's Co."), ("Dublin, Ireland", "Dublin")):
+            got = self.built("irish-census", surname="Murphy", place=place)
+            self.assertIn("&county=" + quote(county, safe="") + "&", got["url"])
+            self.assertEqual("The link holds only" in str(got["left_out"]), place.startswith("Birr"))
+        norse = self.built("norwegian-records", given="Ole", surname="Olsen", event="birth", **{"from": "1850", "to": "1855"})
+        self.assertEqual(asked(norse["url"]), {"firstname": "Ole", "lastname": "Olsen", "birth_year_from": "1850", "birth_year_to": "1855"})
+        self.assertEqual(asked(self.built("swedish-census", given="Anna", surname="Berg", event="birth", **{"from": "1850"})["url"]), {"Fornamn": "Anna", "Efternamn": "Berg", "Fodelsear": "1850"})
+        self.assertEqual(asked(self.built("german-losses", given="Jürgen", surname="Groß", place="Köln, Germany")["url"]), {"lastname": "Gross", "firstname": "Jurgen", "value01": "Koln"})
+
+    def test_an_agent_does_not_hand_over_what_it_can_do(self):
+        able = {key for key, site in sites.SITES.items() if site.get("agents")}
+        self.assertLessEqual({"dutch-records", "georgia-papers", "irish-census"}, able)
+        self.assertFalse(able & {key for key, site in sites.SITES.items() if site["host"] in coord.PEOPLE_ONLY or site["host"] == "familysearch.org"})
+
     def test_forms_give_the_values(self):
         got = self.built("illinois-marriages", **{**MARY, "event": "marriage", "from": "1842", "to": "1842"})
         self.assertEqual(got["fields"], [["Groom", "Lincoln, Abraham"], ["Bride", "Todd, Mary"], ["County", "Sangamon"]])
@@ -210,7 +277,10 @@ class SiteTests(unittest.TestCase):
     def test_an_archive_that_cannot_hold_the_record(self):
         fits = lambda **facts: {k for k in sites.SITES if not sites.doubts(k, sites.clean(facts))}  # noqa: E731
         norway = fits(surname="Solheim", place="Voss, Norway")
-        self.assertIn("familysearch", norway)
+        self.assertLessEqual({"familysearch", "norwegian-papers", "norwegian-records"}, norway)
+        self.assertTrue(self.built("geneteka", surname="Solheim", place="Voss, Norway")["doubts"], "also when the search needs more facts")
+        self.assertFalse(norway & {"swedish-papers", "georgia-papers", "geneteka", "irish-census", "british-papers"})
+        self.assertIn("georgia-papers", fits(surname="Todd", place="Atlanta, Georgia"))
         self.assertFalse(norway & {"freebmd", "antenati", "illinois-marriages", "genealogybank", "filae", "newspaperarchive", "california-papers", "illinois-papers"})
         self.assertFalse(fits(surname="Todd", place="Springfield, Ohio") & {"california-papers", "illinois-papers"})
         self.assertLessEqual({"newspaperarchive", "illinois-papers"}, fits(surname="Todd", place="Springfield, Illinois"))
@@ -237,7 +307,7 @@ class SiteTests(unittest.TestCase):
             with self.subTest(key=key):
                 about = sites.describe(key)
                 self.assertIn(site["open"], ("link", "line", "form"))
-                self.assertIn(site["link"], ("published", "in use", "none"))
+                self.assertIn(site["link"], ("tested", "published", "in use", "none"))
                 self.assertLessEqual(set(site["tell"]), set(sites.FIELDS))
                 self.assertTrue(about["save"])
                 if key not in ("other", "town-papers"):
@@ -265,7 +335,8 @@ class SiteTests(unittest.TestCase):
                     with self.subTest(key=key):
                         host = urlsplit(url).hostname
                         self.assertTrue(host == site["host"] or host.endswith("." + site["host"]) or site["host"].endswith(host), url)
-                        self.assertEqual(urlsplit(url).fragment, "")
+                        self.assertEqual("" if key == "irish-census" else urlsplit(url).fragment, "")  # that site keeps its search there
+                        self.assertNotRegex(url, r"[\s\"<>]")
 
 
 class BoardCase(unittest.TestCase):
@@ -339,6 +410,11 @@ class BoardTests(BoardCase):
             desk.ask("other", {"url": "https://www.openarchieven.nl/search.php?name=x"})
         self.assertEqual(desk.ask("other", {"url": "https://example.org/a"}, because="It needs a library card.")["id"], "S001")
         self.assertEqual(self.item("S001")["reason"], "It needs a library card.")
+        with self.assertRaisesRegex(desk.DeskError, "An agent may search gahistoricnewspapers.galileo.usg.edu itself"):
+            desk.ask("georgia-papers", {"surname": "Todd"})
+        self.assertEqual(desk.ask("georgia-papers", {"surname": "Todd"}, because="The scan is too faint for me.")["id"], "S002")
+        self.assertEqual(desk.ask("georgia-papers", {"surname": "Todde"}, role="person", who="You")["id"], "S003", "a person may look at anything")
+        self.assertEqual(desk.ask("colorado-papers", {"surname": "Todd"})["id"], "S004", "its rules keep programs out")
 
     def test_a_reading_goes_into_the_handwriting_queue(self):
         uid = self.add_word()

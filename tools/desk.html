@@ -1036,9 +1036,14 @@ function drawBuilt() {
   const box = $("built"); if (!box || !built.length) return;
   const kinds = [...new Set(data.sites.map((s) => s.kind))].filter((k) => k !== "Other");
   const list = built.filter((b) => (!S.kind || SITE[b.site].kind === S.kind) && !["familysearch-film", "town-papers"].includes(b.site));
+  // With a place, its own archives come first. Without one, they wait behind a fold: there are too many to read.
+  const placed = (S.facts.place || "").trim(), local = (b) => SITE[b.site].local;
+  if (placed) list.sort((a, b) => local(b) - local(a));
+  const good = list.filter((b) => !b.doubts.length), later = placed ? [] : good.filter(local), rest = list.filter((b) => b.doubts.length);
+  const fold = (key, title, some) => some.length ? h("details", { open: S[key], ontoggle: (e) => { S[key] = e.target.open; } }, h("summary", {}, `${title} (${some.length})`), h("div.sites", { style: "margin-top:8px" }, some.map(card))) : null;
   box.replaceChildren(h("div.lanes", { role: "group", "aria-label": "Kind of archive", style: "margin-bottom:12px" }, ["", ...kinds].map((k) => h("button", { type: "button", "aria-pressed": String(S.kind === k), onclick: () => { S.kind = k; drawBuilt(); } }, k || "All"))),
-    h("div.sites", {}, list.filter((b) => !b.doubts.length).map(card),
-      list.some((b) => b.doubts.length) ? h("details", { open: S.rest, ontoggle: (e) => { S.rest = e.target.open; } }, h("summary", {}, `Probably not these (${list.filter((b) => b.doubts.length).length})`), h("div.sites", { style: "margin-top:8px" }, list.filter((b) => b.doubts.length).map(card))) : null));
+    h("div.sites", {}, good.filter((b) => !later.includes(b)).map(card),
+      fold("regions", "Write a place to see its own archives first. All archives of one state or country", later), fold("rest", "Probably not these", rest)));
   function card(b) {
     const site = SITE[b.site], fake = { id: "build", site: b.site };
     const todo = b.left_out.filter((x) => x[2]);
