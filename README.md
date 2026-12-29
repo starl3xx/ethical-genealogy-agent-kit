@@ -382,7 +382,7 @@ ERROR: A parent was too old (1)
 - **It never changes your file.** An agent gives you a list of changes, and you make them in your own program.
 - **It has no network and gets none of your tokens.** The kit takes both away before it starts the program.
 
-The work is done by **[open-genealogy-kit](https://github.com/ParaProServices/open-genealogy-kit)** (ParaProServices, MIT). The kit takes one fixed version, whose code we read, and compares every file with its Git hash. It needs Python 3.11. The project also has an MCP server, for example for Claude Desktop, and tools for DNA matches and citations.
+The work is done by **[open-genealogy-kit](https://github.com/ParaProServices/open-genealogy-kit)** (ParaProServices, MIT). The kit takes one fixed version. We read the code that these commands run, test it with made-up living people, and compare every file with its Git hash. It needs Python 3.11. The project also has an MCP server, for example for Claude Desktop, and tools for DNA matches and citations.
 
 ---
 

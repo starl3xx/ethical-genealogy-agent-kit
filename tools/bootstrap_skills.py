@@ -116,7 +116,7 @@ UPSTREAM_SOURCES: dict[str, dict[str, Any]] = {
 UPSTREAM_SOURCES["open-genealogy"] = {
     "repo": "ParaProServices/open-genealogy-kit",
     "branch": "main",
-    "commit": "261627ed7d12e507c0fa710c0bba231869538ac4",
+    "commit": "2332af613c5d42ed54a4a040f19c84c22c2e95ef",
     "license": "MIT",
     "layout": "subpath",
     "subpath": "packages/open-genealogy-kit/src",
