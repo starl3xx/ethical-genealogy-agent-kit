@@ -85,7 +85,7 @@ function placesStep() {
 function skillsStep() {
   const now = U.now, all = data.setup.facts.skills, left = now.skills.filter(([, there]) => !there), job = now.job;
   const row = ([name, there]) => { const s = all[name], why = s.always ? "for every family" : "for " + s.for.filter((a) => now.areas.includes(a)).map((a) => AREA[a].label).join(", ");
-    return h("li", {}, h("i" + (there ? ".ok" : ""), { title: there ? "In place" : "Not in place yet", role: "img", "aria-label": there ? "In place" : "Not in place yet" }, there ? "✓" : ""), h("div", {}, h("b", {}, s.title), " ", h("span.soft", {}, s.text), h("small", {}, why, " · ", web(s.link, "Read it")), s.note ? h("small.warn", {}, "Your agents may not use its Matricula command. The kit tells them so.") : null)); };
+    return h("li", {}, h("i" + (there ? ".ok" : ""), { title: there ? "In place" : "Not in place yet", role: "img", "aria-label": there ? "In place" : "Not in place yet" }, there ? "✓" : ""), h("div", {}, h("b", {}, s.title), " ", h("span.soft", {}, s.text), h("small", {}, why, " · ", web(s.link, "Read it")), s.note ? h("small.warn", {}, "The kit adds a rule for your agents: what they may not do with it.") : null)); };
   const lead = "A skill is a guide that your agents read: which archives a country has, and how to use them.";
   if (!now.areas.length) return step("skills", 2, "Skills for those places", lead, h("p", {}, "Choose a place first."));
   return step("skills", 2, "Skills for those places", lead,

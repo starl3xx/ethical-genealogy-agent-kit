@@ -155,6 +155,53 @@ class BootstrapSkillsTests(unittest.TestCase):
             self.assertEqual(bs.main(["sync", "--source", "genealogy-research", "--target", tmp, "--dry-run"]), 0)
         self.assertIn("LEFT OUT: genealogy-research.skill", out.getvalue())
 
+    def test_the_rules_of_the_kit_stand_at_the_top_of_a_skill(self):
+        files = {"demo/SKILL.md": b"---\nname: demo\n---\n# Demo\n", "demo/a.md": b"a\n"}
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / ".agents" / "skills" / "demo" / "SKILL.md"
+            self.sync(Path(tmp), files)
+            self.assertEqual(page.read_bytes(), files["demo/SKILL.md"], "an older kit did not add them")
+            rules = bs.rules_for("demo")
+            nothing = mock.Mock(side_effect=AssertionError("no download is needed"))
+            self.assertEqual(self.sync(Path(tmp), files, rules=rules, fetcher=nothing), (True, ["SKILL.md (the rules of the kit)"]))
+            text = page.read_bytes()
+            self.assertTrue(text.startswith(b"---\nname: demo\n---\n<!-- Added by the Ethical Genealogy Agent Kit."))
+            self.assertEqual(bs.without_rules(text), files["demo/SKILL.md"], "the text of the author stays")
+            self.assertEqual(self.sync(Path(tmp), files, rules=rules, fetcher=nothing), (False, []))
+            self.assertTrue(self.sync(Path(tmp), files, rules=bs.rules_for("ulster-scots-genealogy"), fetcher=nothing)[0], "other rules")
+            self.assertEqual(page.read_bytes().count(b"Added by the Ethical"), 1)
+            page.write_bytes(text.replace(b"# Demo", b"# Changed"))
+            self.assertIn("SKILL.md", self.sync(Path(tmp), files, rules=rules)[1], "a change by somebody else is repaired")
+            self.assertEqual(page.read_bytes(), text)
+        for name in bs.SKILL_NOTES:
+            self.assertIn(bs.SKILL_NOTES[name], bs.rules_for(name))
+        self.assertTrue(bs.with_rules(b"# No head\n", rules).endswith(b"\n\n# No head\n"))
+
+    def test_a_line_that_nobody_has_read_stops_the_installation(self):
+        files = {"demo/SKILL.md": b"# Demo\nUse the FamilySearch MCP server.\n"}
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(bs.Refused, "(?s)1 line.*Use the FamilySearch MCP server.*--i-read-them"):
+                self.sync(Path(tmp), files, accept=False)
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+            self.assertTrue(self.sync(Path(tmp), files, accept=True)[0])
+
+    def test_a_list_of_skills_from_one_project(self):
+        info = {**bs.UPSTREAM_SOURCES["ashkenazi-method"], "skills": {"one": "pack/one", "two": "pack/two"}, "leave_out": ("pack/one/tests/",)}
+        files = {"LICENSE": b"MIT", "pack/one/SKILL.md": b"# One\n", "pack/one/tests/x.md": b"x\n", "pack/two/SKILL.md": b"# Two\n"}
+        tree = {"blobs": {k: bs.git_blob_sha(v) for k, v in files.items()}, "links": []}
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()), mock.patch.dict(bs.UPSTREAM_SOURCES, {"ashkenazi-method": info}), \
+                mock.patch.object(bs, "list_upstream_tree", return_value=tree), \
+                mock.patch.dict(bs.sync_files_into_skill.__kwdefaults__, fetcher=lambda repo, ref, rel: files[rel]):
+            self.assertEqual(bs.main(["sync", "--source", "ashkenazi-method", "--target", tmp]), 0)
+            home = Path(tmp) / ".agents" / "skills"
+            self.assertEqual(sorted(bs.installed_files(home / "one")), ["LICENSE", "SKILL.md"])
+            self.assertTrue((home / "two" / "SKILL.md").is_file())
+            record = json.loads((home / ".upstream-manifest.json").read_text(encoding="utf-8"))["skills"]["one"]
+            self.assertEqual(record["rules"], bs.rules_mark("one"))
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(bs.main(["sync", "--source", "ashkenazi-method", "--skill", "tree", "--target", tmp]), 1)
+            self.assertIn("has no skill 'tree'. It has: one, two", err.getvalue())
+
     def test_a_changed_download_is_refused_before_any_write(self):
         good = {"demo/SKILL.md": b"# Demo\n", "demo/z.py": b"ok = True\n"}
         blobs = {k: bs.git_blob_sha(v) for k, v in good.items()}
