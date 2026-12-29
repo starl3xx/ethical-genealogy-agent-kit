@@ -73,16 +73,15 @@ def read(path: Path) -> dict[str, Any]:
 
 def closed(host: str, folder: Path) -> str:
     """Why no program may open this host now, or nothing. A site that nobody has checked is not stopped here."""
-    entry = archives.who(host, read(folder / "archives.json"))
-    state = read(folder / "research-log" / "turns" / f"{archives.lock_name(host)}.json")
-    if state.get("opened_by_person"):
+    entry, state = archives.who(host, archives.own(folder)), archives.turn_state(folder, host)
+    if state["opened_by_person"]:
         return ""
     if entry["who"] in ("person", "letter"):
         return f"{entry['name']} ({host}) is for a person. {archives.reason(entry)} {archives.next_step(entry, host)}"
     if entry.get("through"):
         return f"{entry['name']} ({host}): use only {entry['tool']}. {archives.reason(entry)}"
-    if int(state.get("refusals", 0) or 0) > 1 or float(state.get("until", 0) or 0) > time.time():
-        return f"{host} refused us ({state.get('why') or 'no reason given'}), so all agents leave it alone for now. See python3 tools/coord.py turn list."
+    if state["refusals"] > 1 or state["until"] > time.time():
+        return f"{host} refused us ({state['why'] or 'no reason given'}), so all agents leave it alone for now. See python3 tools/coord.py turn list."
     return ""
 
 

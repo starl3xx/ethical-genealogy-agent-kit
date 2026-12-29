@@ -482,7 +482,7 @@ const KIND = { searches: "search", handwriting: "hand" };
 const PAGE = { search: "searches", hand: "handwriting" };
 function route() {
   const [page = "searches", id = ""] = location.hash.replace(/^#\/?/, "").split("/");
-  return { page: ["searches", "handwriting", "build", "activity", "setup"].includes(page) && (LIVE || !["build", "setup"].includes(page)) ? page : "searches", id };
+  return { page: ["searches", "handwriting", "build", "activity", "setup"].includes(page) && (LIVE || page !== "build") && (data.setup || page !== "setup") ? page : "searches", id };
 }
 const agentTalk = (i) => (i.thread || []).filter((m) => m.role === "agent" && (m.kind === "said" || m.kind === "closed") && !m.quiet).length;
 const isNew = (i) => agentTalk(i) > (S.seen[i.id] ?? 0);
@@ -591,7 +591,7 @@ function drawTop(page) {
   const links = [["searches", "Searches", open("search")], ["handwriting", "Handwriting", open("hand")]];
   if (LIVE) links.push(["build", ["Build", h("span.long", {}, " a search")], 0]);
   links.push(["activity", "Activity", S.items.filter((i) => i.kind === "note" && isNew(i)).length]);
-  if (LIVE) links.push(["setup", "Setup", 0]);
+  if (data.setup) links.push(["setup", "Setup", 0]);
   const nav = $("nav");
   if (!nav.firstChild) nav.append(h("i"), ...links.map(([key]) => h("a", { href: "#/" + key, "data-page": key })));
   for (const [key, label, count] of links) {
@@ -1008,7 +1008,7 @@ function empty(kind) {
     h("button.ghost", { type: "button", onclick: () => { S.lane[kind] = "open"; draw(); } }, `Back to open jobs (${S.items.filter((i) => i.kind === kind && i.status === "open").length})`));
   const ask = kind === "hand" ? "When you cannot read a word in a scan, do not guess. Put it on my human desk." : "Put every search that I must run myself on my human desk.";
   return h("div.empty", {}, h("h2", {}, "Nothing needs you"), h("p", {}, "Your agents put work here when only a person may do it. Tell them:"), h("p", {}, h("b", {}, `“${ask}”`)), copyButton(ask, "Copy this sentence", "ghost"),
-    LIVE && !S.items.length ? h("p", {}, "New here? ", h("a", { href: "#/setup" }, "Set up the kit"), " for the places where your family lived.") : null);
+    data.setup && !S.items.length ? h("p", {}, "New here? ", h("a", { href: "#/setup" }, "Set up the kit"), " for the places where your family lived.") : null);
 }
 function drawList(kind, id) {
   const items = chosen(kind), wide = matchMedia("(min-width: 861px)").matches;

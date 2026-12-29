@@ -856,6 +856,12 @@ class InstallTests(BoardCase):
             shutil.copy(TOOLS / name, bare / name)
         self.assertIn("[S001]", self.desk_in(bare, family / "scans", "list"))
         self.desk_in(bare, family, "export", "--out", "copy.html")
+        for name in ("setup.py", "setup.js", "tree_file.py", "skill_check.py", "skill_reviewed.json", "bootstrap_skills.py"):  # a project with its own setup
+            (bare / name).unlink()
+        self.assertIn("[S001]", self.desk_in(bare, family, "list"))
+        look = ("import sys; sys.path.insert(0, 'tools'); import desk; page = desk.render(desk.page_data(live=True), 'n'); "
+                "print(desk.setup, desk.tools(), '\"setup\": null' in page, '__SETUP__' in page, 'function drawSetup' in page, desk.folder_mark() == '')")
+        self.assertEqual(subprocess.run([sys.executable, "-c", look], cwd=family, capture_output=True, text=True, check=True).stdout, "None python3 tools/ True False False True\n")
         self.assertIn("Todd", (family / "copy.html").read_text(encoding="utf-8"))
 
     def test_open_in_the_background_and_stop(self):

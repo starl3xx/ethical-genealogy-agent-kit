@@ -3,7 +3,7 @@
 
 `archives.json` beside this file holds the answers: one entry for each archive, with the reason, the terms,
 the day on which somebody read them, and who that was. coord.py, desk.py and guard.py all ask here, so a
-rule stands in one place.
+rule stands in one place. Another coordinator can use this file too: it calls `command` and `stopped`.
 
   python3 tools/coord.py who findagrave.com                 what the register says
   python3 tools/coord.py who example.org --look             read its robots.txt once, and keep the answer
@@ -17,14 +17,24 @@ Three rules:
 """
 from __future__ import annotations
 
+import argparse
+import contextlib
 import functools
 import json
 import re
+import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None  # type: ignore[assignment]
 
 REGISTER = Path(__file__).resolve().with_name("archives.json")
 STRICT = {"program": 0, "letter": 1, "person": 2}
@@ -205,3 +215,130 @@ def look(host: str, get: Callable[[str], tuple[int, str, str]] | None = None) ->
             return {"who": "person", "why": "The site asks programs to prove that they are human."}
         return {"who": "program", "why": "It has no robots.txt, so it sets no rule there for programs."}
     return read_robots(text)
+
+
+# ---------------------------------------------------------------------------
+# This project: its own entries, what each site answered before, and the command. `folder` is the shared coordinator folder.
+# ---------------------------------------------------------------------------
+def _read(path: Path) -> dict[str, Any]:
+    try:
+        found = json.loads(path.read_text(encoding="utf-8"))
+        return found if isinstance(found, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def own(folder: Path) -> dict[str, Entry]:
+    """What this project found out about archives that the kit does not know. All worktrees share it."""
+    return _read(folder / "archives.json")
+
+
+def turn_state(folder: Path, host: str) -> dict[str, Any]:
+    """What happened at this site before. A coordinator keeps one record for the archive, or one for each host."""
+    records = [_read(folder / "research-log" / "turns" / f"{name}.json") for name in dict.fromkeys((lock_name(host), host))]
+    out: dict[str, Any] = {}
+    for record in records:
+        for key in ("refusals", "until", "last"):
+            out[key] = max(float(record.get(key, 0) or 0), out.get(key, 0))
+        out["why"] = out.get("why") or record.get("why") or ""
+        out["opened_by_person"] = out.get("opened_by_person") or record.get("opened_by_person") or ""
+    return out
+
+
+def stopped(host: str, cmd: list[str], folder: Path) -> tuple[str, str]:
+    """(why this command may not run on this site, or nothing; a note for the agent, or nothing)."""
+    entry, state = who(host, own(folder)), turn_state(folder, host)
+    if state["opened_by_person"]:
+        return "", ""
+    if entry["who"] == "unknown" and state["last"]:  # in use before the register came
+        return "", f"nobody has read the rules of {host} yet. {next_step(entry, host)}"
+    if entry["who"] != "program":
+        return f"{entry['name']} is for a person. {reason(entry)} {next_step(entry, host)}", ""
+    if entry.get("through") and not any(entry["through"] in word for word in cmd):
+        return f"{entry['name']}: use only {entry['tool']}. {reason(entry)}", ""
+    shut = [u for word in cmd for u in re.findall(r"https?://[^\s'\"<>\\)]+", word) if nearest(host_of(u), {host: entry}) and closed_path(u, entry)]
+    return (f"The robots.txt of {host} closes this address to programs: {shut[0]}. Give it to a person: python3 tools/desk.py ask.", "") if shut else ("", "")
+
+
+@contextlib.contextmanager
+def _one_at_a_time(path: Path) -> Iterator[None]:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+", encoding="utf-8") as fh:
+        if fcntl:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+        yield  # the lock ends when the file closes
+
+
+def _keep(folder: Path, host: str, new: Entry, by: str, looked: bool) -> Entry:
+    path = folder / "archives.json"
+    with _one_at_a_time(path.with_suffix(".lock")):
+        mine = own(folder)
+        old = mine.get(host, {})
+        if looked and STRICT[new["who"]] < STRICT.get(old.get("who", ""), 0):
+            new = old  # robots.txt says nothing about the terms that somebody read
+        if not looked:  # and the terms say nothing about the paths that robots.txt closes
+            new = {**new, **{k: old[k] for k in ("closed", "open", "gap") if k in old}}
+        mine[host] = {"hosts": [host], "name": host, "read": datetime.now(timezone.utc).date().isoformat(), "by": by or "this project", **new}
+        new_file = path.with_suffix(".tmp")
+        new_file.write_text(json.dumps(mine, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        new_file.replace(path)
+        return mine[host]
+
+
+def parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="coord.py who", description="Who may search this archive: a program, or only a person?")
+    p.add_argument("archive", nargs="?", default="", help="its address or its name; nothing: the whole list")
+    p.add_argument("--look", action="store_true", help="read its robots.txt once, and keep the answer for this project")
+    p.add_argument("--says", choices=["person", "program", "letter"], help="what its terms say, after you read them")
+    p.add_argument("--why", default="", help="the sentence that says so")
+    p.add_argument("--terms", default="", help="the page where it stands")
+    p.add_argument("--by", default="", help="who read it")
+    p.add_argument("--list", action="store_true")
+    return p
+
+
+def command(argv: list[str], folder: Path) -> int:
+    """`coord.py who`. 0: a program may search it. 2: only a person, or a letter. 3: nobody has checked it."""
+    args = parser().parse_args(argv)
+    if args.list or not args.archive:
+        rows = {e["hosts"][0]: e for e in register().values()} | own(folder)
+        for host in sorted(rows):
+            print(f"{rows[host]['who']:<8} {host:<38} {rows[host]['name']}")
+        return 0
+    if "." not in args.archive:  # a name, not a host
+        found = [e for e in {id(e): e for e in register().values()}.values() if args.archive.lower() in e["name"].lower()]
+        for e in found:
+            print("\n".join(in_words(e, e["hosts"][0])))
+        if not found:
+            print(f"No archive with the name {args.archive!r}. Give its address, such as www.example.org.", file=sys.stderr)
+        return 0 if found else 3
+    host = host_of(args.archive)
+    if not host:
+        print(f"Invalid site name: {args.archive!r}", file=sys.stderr)
+        return 2
+    entry, kept = who(host, own(folder)), None
+    if args.says:
+        if not (args.why.strip() and args.terms.startswith("https://")):
+            print("Say what the rules say, and where you read it: --why \"...\" --terms https://...", file=sys.stderr)
+            return 2
+        kept = _keep(folder, host, {"who": args.says, "why": " ".join(args.why.split()), "terms": args.terms}, args.by, False)
+    elif args.look and entry["who"] in ("unknown", "program"):
+        state = turn_state(folder, host)
+        if state["refusals"] > 1 or state["until"] > time.time():
+            print(f"{host} refused requests not long ago ({state['why']}). Leave it alone for now.", file=sys.stderr)
+            return 2
+        looked = look(host)
+        if looked is None:
+            print(f"{host} gave no clear answer, so nobody knows its rules yet. Try again later, or let a person look.", file=sys.stderr)
+            return 3
+        kept = _keep(folder, host, {**looked, "terms": f"https://{host}/robots.txt"}, args.by, True)
+    if kept:
+        entry = who(host, own(folder))
+        if STRICT[entry["who"]] > STRICT[kept["who"]]:
+            print("The kit has a stricter entry, and that one counts:")
+    print("\n".join(in_words(entry, host)))
+    if entry["who"] != "program":
+        print("  " + next_step(entry, host))
+    elif kept and "robots.txt" in entry.get("why", ""):
+        print("  robots.txt is only half of the rules. Read the terms of the site too. If they keep programs out, say so with --says person.")
+    return {"program": 0, "unknown": 3}.get(entry["who"], 2)
