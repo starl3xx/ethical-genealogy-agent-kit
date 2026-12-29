@@ -35,6 +35,8 @@ An open-source, zero-dependency starter kit, multi-agent coordination harness, e
 
 Built from real-world multi-agent genealogical research and standing on the shoulders of the open-source AI genealogy community (see [`CITATIONS.md`](CITATIONS.md)). Overview page under Lab at [starl3xx.fun/genealogy](https://starl3xx.fun/genealogy).
 
+**Kinmark**, a genealogy app for Mac and iPhone built on this kit, is coming soon. [Join the list](https://starl3xx.fun/kinmark?s=github) to hear first and test early builds.
+
 ---
 
 ## Start here
