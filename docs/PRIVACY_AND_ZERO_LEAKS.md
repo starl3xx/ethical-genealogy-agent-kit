@@ -58,7 +58,9 @@ Run `python3 tools/coord.py check` before every commit or merge. It scans tracke
 - Only a child is known: the birth year of the child minus 12 is the latest possible birth year of the parent.
 - A death that somebody only claims, with no record, does not count.
 
-In a tree file, a death counts as proved when it has an exact date that is not in the future. "About 1990", "before 1990" and a death with no date are claims.
+In a tree file, a death counts as proved when it has an exact date that is not in the future. "About 1990", "before 1990" and a death with no date are claims. A burial or a cremation counts like a death. Nobody is born after their own baptism or death: for a person with no birth year, "baptised in 1720" or "died about 1750" is enough.
+
+**To give your tree to somebody else**, make a copy with `python3 tools/tree_file.py copy family.ged --output cousin.ged`. It hides each person who counts as living by this rule, or by the rule of the program that writes the copy. Then read the notes in it, and send the copy and never your own file.
 
 ### The four commands
 
