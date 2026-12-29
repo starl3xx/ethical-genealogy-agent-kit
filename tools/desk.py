@@ -52,6 +52,7 @@ import threading
 import time
 import urllib.request
 import webbrowser
+from datetime import datetime, timedelta, timezone
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -283,16 +284,17 @@ def answer(item_id: str, verdict: str, note: str = "", control: str = "", where:
     note, control, where = tidy(note), tidy(control, 400), tidy(where, 1000)
     if verdict not in SEARCH_VERDICTS:
         raise DeskError(f"The answer must be one of: {', '.join(SEARCH_VERDICTS)}")
-    if verdict == "found" and not (note or where):
-        raise DeskError("Write what the page says, or where it is.")
-    if verdict == "blocked" and not note:
-        raise DeskError("Write what stopped you.")
     with board(write=True) as data:
         item = find(data, item_id)
         if item.get("kind") != "search":
             raise DeskError(f"{item_id} is not a search.")
         if item["status"] == "closed":
             raise DeskError(f"{item_id} is closed. Send a message to open it again.")
+        shown = any(not f.get("cleaned") for f in item.get("files") or [])  # a picture of the page says it too
+        if verdict == "found" and not (note or where or shown):
+            raise DeskError("Write what the page says, or where it is, or add a file.")
+        if verdict == "blocked" and not (note or shown):
+            raise DeskError("Write what stopped you, or add a file.")
         if verdict == "not-found" and item.get("task") == "letter":
             if not note:  # an office has no control search: its own words are the evidence
                 raise DeskError("Write what the office said.")
@@ -303,7 +305,7 @@ def answer(item_id: str, verdict: str, note: str = "", control: str = "", where:
         item["status"] = "answered"
         item.pop("taken", None)
         item.pop("parked", None)
-        add_line(item, by, "person", " ".join(x for x in (note, f"Control: {control}." if control else "", where) if x), verdict)
+        add_line(item, by, "person", " ".join(x for x in (note, f"Control: {control}." if control else "", where) if x) or "See the file.", verdict)
 
 
 def parse_option(text: str) -> dict[str, str]:
@@ -527,10 +529,112 @@ def take(item_id: str, who: str) -> None:
         add_line(item, who, "agent", "Is working with this answer.", "taken")
 
 
-def close(item_id: str, note: str, who: str) -> None:
+def _fmt_bytes(size: int) -> str:
+    if size < 1000:
+        return f"{size} B"
+    if size < 1_000_000:
+        return f"{max(1, round(size / 1000))} KB"
+    return f"{size / 1_000_000:.1f} MB"
+
+
+def _is_closed(item: dict[str, Any]) -> bool:
+    return item.get("status") == "closed" or bool(item.get("closed"))
+
+
+KEEP_DAYS = 30  # so long a file stays after its job was closed, if nobody has a copy of it
+
+
+def _records(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """Everything on the board that can hold files: jobs, words of handwriting, and blind reviews."""
+    return [*data["items"], *data["hand"].values(), *(data.get("blind") or {}).values()]
+
+
+def _top() -> Path:
+    here = Path.cwd().resolve()
+    return next((p for p in (here, *here.parents) if (p / ".git").exists()), here)
+
+
+def _is_safe(rel: str, sha256: str) -> bool:
+    """These bytes lie in the project now. In a Git repository they must be in Git itself (`git add` is enough): a file that Git
+    does not know, or an old picture that somebody wrote over, can go away with its worktree."""
+    top = _top()
+    if not (top / ".git").exists():
+        with contextlib.suppress(OSError):
+            return hashlib.sha256((top / rel).read_bytes()).hexdigest() == sha256
+        return False
+    done = subprocess.run(["git", "show", f":{rel}"], cwd=top, capture_output=True, check=False)
+    return done.returncode == 0 and hashlib.sha256(done.stdout).hexdigest() == sha256
+
+
+def _copies(entries: list[dict[str, Any]]) -> dict[str, str]:
+    """{sha256: where} for the files that lie in this project already, byte for byte the same."""
+    wanted: dict[int, set[str]] = {}
+    for e in entries:
+        wanted.setdefault(int(e.get("size") or 0), set()).add(str(e.get("sha256")))
+    if not wanted:
+        return {}
+    top, own, found = _top(), coord_dir().resolve(), {}
+    for folder, inside, names in os.walk(top):
+        here = Path(folder)
+        inside[:] = [d for d in inside if d not in (".git", "node_modules", ".cache", "__pycache__") and (here / d).resolve() != own]
+        for name in names:
+            path = here / name
+            with contextlib.suppress(OSError):
+                if not path.is_symlink() and (size := path.stat().st_size) in wanted:
+                    mark, rel = hashlib.sha256(path.read_bytes()).hexdigest(), path.relative_to(top).as_posix()
+                    if mark in wanted[size] and mark not in found and _is_safe(rel, mark):
+                        found[mark] = rel
+    return found
+
+
+def _let_go(entry: dict[str, Any], saved: str = "") -> int:
+    """Delete one file of the desk. Its name, its size and its SHA-256 stay on the board."""
+    size, path = 0, files_dir() / entry["name"]
+    if FILE_RE.fullmatch(entry["name"]) and path.is_file():
+        size = path.stat().st_size
+        path.unlink(missing_ok=True)
+    entry.pop("until", None)
+    entry.update(cleaned=now_iso(), **({"saved": saved} if saved else {}))
+    return size
+
+
+def staged_stats() -> dict[str, int]:
+    """Count and byte size of staged attachments currently on disk in desk-files/."""
+    folder = coord_dir() / "desk-files"
+    if not folder.is_dir():
+        return {"files": 0, "bytes": 0}
+    files = [p for p in folder.iterdir() if p.is_file() and FILE_RE.fullmatch(p.name)]
+    return {"files": len(files), "bytes": sum(p.stat().st_size for p in files)}
+
+
+def attach_file_paths(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return copies of items with local staging paths on active files (for local CLI/MCP agents only, never HTML)."""
+    folder = files_dir()
+    out: list[dict[str, Any]] = []
+    for item in items:
+        files = item.get("files") or []
+        if not files:
+            out.append(item)
+            continue
+        enriched = []
+        for f in files:
+            if f.get("cleaned"):
+                enriched.append({**f, "staged": False})
+            else:
+                enriched.append({**f, "staged": True, "path": str(folder / f["name"])})
+        out.append({**item, "files": enriched})
+    return out
+
+
+def close(item_id: str, note: str, who: str, *, keep_files: bool = False) -> dict[str, list[str]]:
+    """Close a job. A file that lies in the project already leaves the desk at once. Any other file stays for 30 days, because
+    it can be the only copy of what the person found. {saved: names, kept: names}"""
     note = tidy(note)
     if not note:
         raise DeskError("Say what you did with the answer, so that the person sees the result.")
+    with board() as data:
+        copies = {} if keep_files else _copies([f for f in find(data, item_id).get("files") or [] if not f.get("cleaned")])
+    said: dict[str, list[str]] = {"saved": [], "kept": []}
     with board(write=True) as data:
         item = find(data, item_id)
         if item["id"].startswith("U"):
@@ -543,7 +647,35 @@ def close(item_id: str, note: str, who: str) -> None:
             item["status"] = "closed"
         item.pop("parked", None)
         item["question"] = False
+        for entry in item.get("files") or []:
+            if entry.get("cleaned"):
+                continue
+            if keep_files:
+                entry["keep"] = True
+            elif entry["sha256"] in copies and _is_safe(copies[entry["sha256"]], entry["sha256"]):  # again: the walk took a moment
+                _let_go(entry, copies[entry["sha256"]])
+                said["saved"].append(entry["name"])
+            else:
+                entry["until"] = _in_days(KEEP_DAYS)
+                said["kept"].append(entry["name"])
         add_line(item, who, "agent", note, "closed")
+    with contextlib.suppress(DeskError, OSError):
+        clean_files()
+    return said
+
+
+def _in_days(days: int) -> str:
+    return (datetime.now(timezone.utc) + timedelta(days=days)).date().isoformat()
+
+
+def about_files(said: dict[str, list[str]]) -> str:
+    """For the agent that closed the job."""
+    out = []
+    if said["saved"]:
+        out.append(f"{len(said['saved'])} file(s) lie in this project already, so the desk let them go.")
+    if said["kept"]:
+        out.append(f"No copy in this project: {', '.join(said['kept'])}. If a file proves something, save it in the project now. The desk deletes it on {_in_days(KEEP_DAYS)}.")
+    return " ".join(out)
 
 
 def add_file(item_id: str, name: str, raw: bytes) -> dict[str, Any]:
@@ -562,12 +694,69 @@ def add_file(item_id: str, name: str, raw: bytes) -> dict[str, Any]:
         digest = hashlib.sha256(raw).hexdigest()
         for old in kept:
             if old["sha256"] == digest:
+                if old.get("cleaned") or not (files_dir() / old["name"]).is_file():
+                    (files_dir() / old["name"]).write_bytes(raw)
+                    for word in ("cleaned", "saved"):
+                        old.pop(word, None)
+                old.pop("until", None)
                 return old
-        entry = {"name": f"{item['id']}-{len(kept) + 1}-{stem}{ending}", "size": len(raw), "sha256": digest, "at": now_iso()}
+        seq = max((int(m.group(1)) for f in kept if (m := re.match(rf"^{re.escape(item['id'])}-(\d+)-", f["name"]))), default=0) + 1
+        entry = {"name": f"{item['id']}-{seq}-{stem}{ending}", "size": len(raw), "sha256": digest, "at": now_iso()}
         (files_dir() / entry["name"]).write_bytes(raw)
         kept.append(entry)
         add_line(item, "You", "person", f"Added {entry['name']}.", "file")
     return entry
+
+
+def remove_file(item_id: str, name: str) -> bool:
+    """Remove a staged attachment before an agent takes or closes the item, and free it from disk immediately."""
+    name = tidy(name, 160)
+    if not FILE_RE.fullmatch(name):
+        raise DeskError("That file name is not valid.")
+    with board(write=True) as data:
+        item = find(data, item_id)
+        if _is_closed(item) or item.get("taken"):
+            raise DeskError("An agent already has or closed this item.")
+        kept = item.get("files") or []
+        match = next((f for f in kept if f["name"] == name), None)
+        if not match:
+            return False
+        item["files"] = [f for f in kept if f["name"] != name]
+        _let_go(match)
+        add_line(item, "You", "person", f"Removed {name}.", "unfile")
+    return True
+
+
+def clean_files(dry_run: bool = False) -> dict[str, int]:
+    """Delete the files whose 30 days are over. A file of an open job, of a word of handwriting that still waits, or of a job
+    with a new question stays, whatever its date. A closed job from before this rule gets its 30 days now."""
+    gone = size = 0
+    today, old = _in_days(0), time.time() - KEEP_DAYS * 86400
+    with board(write=not dry_run) as data:
+        known: set[str] = set()
+        for item in _records(data):
+            over = _is_closed(item) and not item.get("question")
+            for entry in item.get("files") or []:
+                known.add(entry["name"])
+                if entry.get("cleaned") or entry.get("keep"):
+                    continue
+                if not over:
+                    entry.pop("until", None)
+                elif not entry.get("until"):
+                    entry["until"] = _in_days(KEEP_DAYS)
+                elif entry["until"] <= today:
+                    gone += 1
+                    size += int(entry.get("size") or 0)
+                    if not dry_run:
+                        _let_go(entry)
+        for path in files_dir().iterdir():  # a file that no job names any more
+            if path.is_file() and FILE_RE.fullmatch(path.name) and path.name not in known and path.stat().st_mtime < old:
+                gone += 1
+                size += path.stat().st_size
+                if not dry_run:
+                    path.unlink(missing_ok=True)
+    stats = staged_stats()
+    return {"cleaned_files": gone, "cleaned_bytes": size, "remaining_files": stats["files"], "remaining_bytes": stats["bytes"]}
 
 
 # ---------------------------------------------------------------------------
@@ -893,7 +1082,12 @@ def text_of(item: dict[str, Any]) -> str:
             lines.append(f"  Decision: {said['choice']!r}" + (f" - {said['note']}" if said.get("note") else ""))
     if item.get("parked"):
         lines.append(f"  Parked  : {item['parked'].get('reason', 'Later')}")
-    lines += [f"  File    : {files_dir() / f['name']}" for f in item.get("files") or []]
+    for f in item.get("files") or []:
+        sz = f" ({_fmt_bytes(int(f['size']))})" if f.get("size") else ""
+        if f.get("cleaned"):
+            lines.append(f"  File    : {f['name']}{sz}, " + (f"now in {f['saved']}" if f.get("saved") else "no longer on the desk"))
+        else:
+            lines.append(f"  File    : {files_dir() / f['name']}{sz}. Save it in the project if it proves something: the desk keeps it only {KEEP_DAYS} days after the job is closed")
     talk = [m for m in item.get("thread") or [] if m.get("kind") == "said"]
     lines += [f"  {m['who']}: {m['text']}" for m in talk[-4:]]
     return "\n".join(lines)
@@ -1252,6 +1446,8 @@ class Desk(BaseHTTPRequestHandler):
         elif path == "/lead":
             created = lead(text("text"), text("title"), text("branch"))
             return {**view(), "created_id": created["id"]}
+        elif path == "/unfile":
+            remove_file(text("id"), text("name"))
         elif path == "/undo":
             undo(text("id"))
         elif path == "/say":
@@ -1339,6 +1535,8 @@ def start(port: int = 0) -> ThreadingHTTPServer:
         except OSError:
             continue
         note.write_text(json.dumps({"port": server.server_address[1]}) + "\n", encoding="utf-8")
+        with contextlib.suppress(DeskError, OSError):
+            clean_files()  # files whose 30 days are over
         return server
     raise DeskError(f"Port {port} is not free. Leave out --port to let the desk choose one.")
 
@@ -1457,7 +1655,7 @@ def cmd_inbox(args: argparse.Namespace) -> int:
     mine = [i for i in items if i["who"].lower() == args.who.lower()] if args.who else []
     items = mine + [i for i in items if i not in mine]
     if args.json:
-        print(json.dumps(items, indent=2, ensure_ascii=False))
+        print(json.dumps(attach_file_paths(items), indent=2, ensure_ascii=False))
         return 0
     if not items:
         print("Nothing new from the person.")
@@ -1701,7 +1899,12 @@ def build_parser() -> argparse.ArgumentParser:
     a = command("close", "say what you did with an answer")
     a.add_argument("item_id")
     a.add_argument("text")
+    a.add_argument("--keep-files", action="store_true", help="keep the files of this job on the desk for good")
     a.add_argument("--who", default=who)
+
+    a = command("clean", f"delete the files of jobs that were closed more than {KEEP_DAYS} days ago (the desk does it by itself)")
+    a.add_argument("--dry-run", action="store_true", help="only say what would go")
+    a.add_argument("--json", action="store_true")
 
     a = command("sent", "the letter went out, and now we wait for the reply")
     a.add_argument("item_id")
@@ -1758,7 +1961,9 @@ def main(argv: list[str] | None = None) -> int:
             elif args.cmd == "reply":
                 reply(args.item_id, args.text, args.who, args.ask)
             elif args.cmd == "close":
-                close(args.item_id, args.text, args.who)
+                files = about_files(close(args.item_id, args.text, args.who, keep_files=args.keep_files))
+                print(f"[{args.item_id.upper()}] close: done" + (f"\n{files}" if files else ""))
+                return 0
             elif args.cmd == "brief":
                 brief(args.item_id, args.text, args.more)
             elif args.cmd == "park":
@@ -1777,6 +1982,15 @@ def main(argv: list[str] | None = None) -> int:
             return serve(args.port, not args.no_browser, args.background)
         if args.cmd == "stop":
             print("The desk is closed." if stop() else "The desk was not open.")
+            return 0
+        if args.cmd == "clean":
+            res = clean_files(dry_run=args.dry_run)
+            if args.json:
+                print(json.dumps(res, indent=2))
+            elif res["cleaned_files"]:
+                print(f"{'Would delete' if args.dry_run else 'Deleted'} {res['cleaned_files']} file(s), {_fmt_bytes(res['cleaned_bytes'])}. {res['remaining_files']} file(s) stay ({_fmt_bytes(res['remaining_bytes'])}).")
+            else:
+                print(f"No file is old enough. {res['remaining_files']} file(s) stay ({_fmt_bytes(res['remaining_bytes'])}).")
             return 0
         return {"ask": cmd_ask, "decide": cmd_decide, "sites": cmd_sites, "inbox": cmd_inbox, "list": cmd_list,
                 "wait": cmd_wait, "watch": cmd_watch, "handoff": cmd_handoff,
