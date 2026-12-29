@@ -530,7 +530,7 @@ def _newspaperarchive(s: dict[str, Any]) -> Built:
     host, more = "newspaperarchive.com", list(_in_print(s))
     if state == "iowa":
         host = "access.newspaperarchive.com"
-        more.insert(0, {"label": "First time, or it asks for money: go in through the link on this page of the State Historical Society of Iowa",
+        more.insert(0, {"label": "Paywall? Open this State Historical Society of Iowa page and click its “Newspaper Archive” link once for free access",
                         "url": "https://history.iowa.gov/research/collections/newspapers"})
     # The site drops the last sign of the address. Without the slash it loses a digit of the year, and the results never come.
     return {"url": link(f"https://{host}/tags/", **params) + "/", "line": words, "more": more, "partly": partly,
@@ -1038,7 +1038,7 @@ SITES: dict[str, dict[str, Any]] = {
         "open": "link", "link": "in use", "build": _newspaperarchive, "signs": None,
         "save": "Save the page image. Write down the paper, the date and the page.",
         "facts": ["The link holds the words, the state and the days.",
-                  "For Iowa papers it goes to the door of the State Historical Society. Go in once through the link on the Society's own page, and the browser remembers it.",
+                  "Iowa papers are free through the State Historical Society of Iowa. If it asks you to pay, open their Newspapers page, click its “Newspaper Archive” link once (allow referrer/cookies), then retry the search link.",
                   "A town has a number on the site. An agent can give it as --location-id: it is in the page of the town under newspaperarchive.com/search/location."],
         "tell": {"place": "Choose the state or the town beside the results.", "paper": "Choose the newspaper beside the results."},
         "source": "https://history.iowa.gov/research/collections/newspapers",
