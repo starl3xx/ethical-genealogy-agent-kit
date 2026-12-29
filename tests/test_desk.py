@@ -449,6 +449,19 @@ class BoardTests(BoardCase):
         desk.close(uid, "Left as [illegible].", "Claude")
         self.assertEqual((self.item(uid)["status"], self.item(uid)["answer"]["verdict"]), ("closed", "still-illegible"))
 
+    def test_a_reading_on_the_desk_is_bound_to_the_image(self):
+        scan = self.folder / "parish.png"
+        scan.write_bytes(b"\x89PNG first")
+        with contextlib.redirect_stdout(io.StringIO()):
+            handwriting.main(["add", "VR10", str(scan), "--line", "born at [Miller|Muller]", "--note", "Faint ink."])
+        self.assertEqual(self.item("U001")["why"], "Faint ink.")
+        scan.write_bytes(b"\x89PNG another file")
+        self.assertEqual(self.item("U001")["why"], "Faint ink.\nThe scan changed after the word was queued. The small pictures can show the old file.")
+        desk.read_word("U001", "Muller")
+        word = handwriting.list_items("all")[0]
+        self.assertEqual(word["resolved_image_sha256"], handwriting.sha256_of(scan), "the person saw the file as it is now")
+        self.assertNotEqual(word["resolved_image_sha256"], word["image_sha256"])
+
     def test_readings_from_before_the_desk_are_no_news(self):
         uid = self.add_word()
         with handwriting.queue_lock(write=True) as items:
@@ -738,6 +751,7 @@ class ServerTests(BoardCase):
             self.assertAlmostEqual(page.convert("L").getpixel((150, 30)), 127, delta=3, msg="a middle tone must stay in the middle")
         shown = self.item("U009")
         self.assertEqual((shown["page"], shown["page_box"]), ("/crop/U009-page.jpg", [0.1, 0.1, 0.2, 0.2]), "also for a word without a box of its own")
+        self.assertEqual(handwriting.list_items("all")[-1]["page_sha256"], handwriting.sha256_of(handwriting.crops_dir() / "U009-page.jpg"))
         (handwriting.crops_dir() / "U009-page.jpg").unlink()
         self.assertEqual((self.item("U009")["page"], self.item("U009")["page_box"]), ("", None))
 

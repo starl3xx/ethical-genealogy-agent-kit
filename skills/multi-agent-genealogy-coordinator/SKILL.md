@@ -58,13 +58,14 @@ If `genealogy-kit` is on the PATH, run `genealogy-kit coord ...` and `genealogy-
      ```bash
      python3 tools/coord.py tactic "<topic>" "<actionable tip>"
      ```
-6. **Queue hard-to-read scans for cross-provider blind verification:**
-   Before confirming a load-bearing link resting on one faint or cursive scan, strip filenames and image metadata for an independent model from a *different* AI provider:
+6. **Queue hard-to-read scans for a blind second reading by another provider:**
+   Before you upgrade a load-bearing link resting on one faint or cursive scan, strip filenames and image metadata for a model from a *different* AI provider:
    ```bash
    python3 tools/coord.py blind-request <SOURCE_ID> <repo-relative-image> --question "<specific reading question>"
    python3 tools/coord.py blind-prep B001 /tmp/blind-B001 --key /tmp/blind-B001-key.json
    python3 tools/coord.py blind-resolve B001 --reviewer <other-provider> --verdict agreed|disagreed|inconclusive --notes "<transcription>"
    ```
+   Two readers that agree lower the risk. They give "probable" at most, because two models can share one error. Only a person or a second record settles the word.
    Put a word that you cannot read on the human desk with `python3 tools/coord.py uncertain add ...`. Never guess it.
 7. **Run pre-merge checks and release your claim:**
    ```bash

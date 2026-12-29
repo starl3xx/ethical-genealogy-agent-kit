@@ -2,6 +2,7 @@
 """Offline unit tests for tools/handwriting_queue.py (zero network, zero PII)."""
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import io
 import json
@@ -12,6 +13,7 @@ import unittest
 import zlib
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 import sys
 
 _HERE = Path(__file__).resolve().parent
@@ -143,6 +145,123 @@ class HandwritingQueueTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "is damaged"):
                 self._run(add)
             self.assertEqual(queue.read_text(encoding="utf-8"), broken)
+
+    # --- a decision is bound to the image ---------------------------------------------------------------
+
+    def _queued(self, *more: str) -> Path:
+        scan = self.root / "register-page.png"
+        make_tiny_png(scan, 100, 50)
+        rc, _, err = self._run(["add", "VR10", str(scan), "--line", "geboren te [Kampen|Kemp]", *more])
+        self.assertEqual(rc, 0, err)
+        return scan
+
+    def _item(self) -> dict:
+        return json.loads(self._run(["list", "--status", "all", "--json"])[1])[0]
+
+    def test_a_decision_keeps_the_hash_of_the_image(self):
+        scan = self._queued()
+        first = hashlib.sha256(scan.read_bytes()).hexdigest()
+        self.assertEqual((self._item()["image_sha256"], self._item()["image_changed"]), (first, ""))
+        self.assertEqual(self._run(["resolve", "U001", "--reading", "Kampen"])[0], 0)
+        self.assertEqual(self._item()["resolved_image_sha256"], first)
+        self.assertNotIn("changed", self._run(["list", "--status", "resolved"])[1])
+        make_tiny_png(scan, 120, 60)  # the file is another one after the decision
+        self.assertIn("the scan changed after this decision", self._run(["list", "--status", "resolved"])[1])
+
+    def test_a_changed_image_stops_the_decision_until_a_person_says_so(self):
+        scan = self._queued()
+        make_tiny_png(scan, 120, 60)
+        self.assertIn("[the scan changed after the word was queued: look again]", self._run(["list"])[1])
+        sheet = self.root / "review.html"
+        self._run(["sheet", "--out", str(sheet)])
+        self.assertIn("The scan changed after the word was queued. The pictures here can show the old file.", sheet.read_text(encoding="utf-8"))
+        rc, out, err = self._run(["resolve", "U001", "--reading", "Kampen"])
+        self.assertEqual((rc, out), (2, ""))
+        self.assertIn("--image-changed-ok", err)
+        self.assertEqual((self._item()["status"], self._item()["verified_reading"]), ("open", ""), "nothing was decided")
+        self.assertEqual(self._run(["resolve", "U001", "--reading", "Kampen", "--image-changed-ok"])[0], 0)
+        item = self._item()
+        self.assertEqual(item["resolved_image_sha256"], hashlib.sha256(scan.read_bytes()).hexdigest())
+        self.assertNotEqual(item["resolved_image_sha256"], item["image_sha256"])
+        self.assertEqual(item["image_changed"], "", "the decision is bound to the file that the person saw")
+
+    def test_an_item_from_before_the_hash_works_as_before(self):
+        scan = self._queued()
+        with hq.queue_lock(write=True) as items:
+            for key in ("image_sha256", "image_file", "iiif"):
+                del items[0][key]
+        make_tiny_png(scan, 120, 60)
+        self.assertNotIn("changed", self._run(["list"])[1])
+        self.assertEqual(self._run(["resolve", "U001", "--reading", "Kampen"])[0], 0)
+        self.assertEqual(self._run(["list", "--status", "resolved"])[0], 0)
+        self._run(["add", "ZQ11", "scans/not-here.png", "--line", "te [?Kampen]"])
+        self.assertEqual(json.loads(self._run(["list", "--json"])[1])[0]["image_sha256"], "", "a scan that is not here has no hash")
+        self.assertEqual(self._run(["resolve", "U002", "--reading", "Kampen"])[0], 0)
+
+    def test_the_better_copy_of_the_page_is_bound_too(self):
+        self._queued()
+        page = hq.crops_dir() / "U001-page.jpg"
+        page.write_bytes(b"\xff\xd8\xff first copy")
+        with hq.queue_lock(write=True) as items:
+            items[0].update(page_crop=page.name, page_box=[0.1, 0.1, 0.2, 0.1], page_sha256=hq.sha256_of(page))
+        self.assertEqual(self._item()["image_changed"], "")
+        page.write_bytes(b"\xff\xd8\xff another copy")
+        self.assertEqual(self._item()["image_changed"], "the page copy changed after the word was queued")
+        self.assertEqual(self._run(["resolve", "U001", "--reading", "Kemp"])[0], 2)
+
+    # --- a word on a IIIF scan can be cited -------------------------------------------------------------
+
+    def test_cite_builds_a_link_and_an_annotation_and_opens_nothing(self):
+        self._queued("--box", "0.2,0.3,0.3,0.2", "--iiif", "https://iiif.example.org/iiif/3/register-7/info.json")
+        self.assertEqual(self._item()["iiif"], "https://iiif.example.org/iiif/3/register-7")
+        with mock.patch("socket.socket", side_effect=AssertionError("cite must not open anything")):
+            rc, out, _ = self._run(["cite", "U001", "--json"])
+            self.assertEqual(rc, 0)
+            found = json.loads(out)
+            self.assertEqual(found["region"], "https://iiif.example.org/iiif/3/register-7/pct:20,30,30,20/max/0/default.jpg")
+            note = found["annotation"]
+            self.assertEqual((note["@context"], note["type"]), ("http://www.w3.org/ns/anno.jsonld", "Annotation"))
+            self.assertEqual(note["target"], {
+                "type": "SpecificResource", "source": "https://iiif.example.org/iiif/3/register-7/full/max/0/default.jpg",
+                "selector": {"type": "FragmentSelector", "conformsTo": "http://www.w3.org/TR/media-frags/", "value": "xywh=percent:20,30,30,20"}})
+            self.assertEqual([b["value"] for b in note["body"][0]["items"]], ["Kampen", "Kemp"], "an open word has no reading yet")
+            self.assertIn("Not settled", note["body"][1]["value"])
+            self.assertNotIn("creator", note)
+
+            self._run(["resolve", "U001", "--reading", "Kampen", "--by", "owner"])
+            rc, out, _ = self._run(["cite", "U001"])
+            self.assertIn("https://iiif.example.org/iiif/3/register-7/pct:20,30,30,20/max/0/default.jpg\n", out)
+            self.assertIn("nothing was opened", out)
+            settled = json.loads(out[out.index("{"):])
+            self.assertEqual(settled["body"][0], {"type": "TextualBody", "purpose": "describing", "format": "text/plain", "value": "Kampen"})
+            self.assertEqual(settled["body"][1]["value"], "Verdict: confirmed, by owner.")
+            self.assertEqual(settled["creator"], {"type": "Person", "name": "owner"})
+            self.assertRegex(settled["id"], r"^urn:uuid:[0-9a-f-]{36}$")
+            self.assertNotEqual(settled["id"], note["id"])
+
+    def test_cite_keeps_a_small_word_small(self):
+        item = {"status": "open", "readings": ["Kampen"]}
+        found = hq.citation(item, "https://iiif.example.org/p1", (0.31256, 0.4, 0.0812, 0.9))
+        self.assertTrue(found["region"].endswith("/pct:31.26,40,8.12,60/max/0/default.jpg"), "two decimals, and never past the edge of the page")
+
+    def test_what_cite_and_iiif_refuse(self):
+        for address in ("http://iiif.example.org/iiif/3/p1", "iiif.example.org/p1", "https://iiif.example.org/p1?token=1", "https://iiif.example.org/p1#x", "https://iiif.example.org"):
+            with self.subTest(address=address):
+                rc, _, err = self._run(["add", "VR1", "scan.png", "--line", "te [?Kampen]", "--iiif", address])
+                self.assertEqual(rc, 2)
+                self.assertIn("https://", err)
+        self.assertEqual(self._run(["list", "--json"])[1].strip(), "[]", "a refused word is not in the queue")
+        self._run(["add", "VR1", "scan.png", "--line", "te [?Kampen]", "--box", "120,80,200,60"])
+        rc, _, err = self._run(["cite", "U001"])
+        self.assertEqual(rc, 2)
+        self.assertIn("has no IIIF address", err)
+        rc, _, err = self._run(["cite", "U001", "--iiif", "https://iiif.example.org/p1"])
+        self.assertEqual(rc, 2)
+        self.assertIn("as shares of the page", err)
+        self.assertEqual(self._run(["cite", "U001", "--iiif", "http://iiif.example.org/p1", "--box", "0.1,0.1,0.1,0.1"])[0], 2)
+        rc, out, _ = self._run(["cite", "U001", "--iiif", "https://iiif.example.org/p1", "--box", "0.1,0.2,0.05,0.02", "--json"])
+        self.assertEqual((rc, json.loads(out)["region"]), (0, "https://iiif.example.org/p1/pct:10,20,5,2/max/0/default.jpg"))
+        self.assertEqual(self._run(["cite", "U009"])[0], 2)
 
 
 if __name__ == "__main__":

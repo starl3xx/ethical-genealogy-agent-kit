@@ -332,8 +332,9 @@ def read_word(item_id: str, reading: str, note: str = "", by: str = "You") -> No
                 reading, verdict = "[illegible]", "still-illegible"
             else:
                 verdict = "confirmed" if reading in (item.get("readings") or []) else "alternate"
+            seen = {f"resolved_{key}": value for key, value in handwriting.images_now(item).items()}  # the decision is bound to these files
             item.update(status="resolved", verified_reading=reading, verdict=verdict, verified_by="owner",
-                        resolution_note=note, resolved_at=now_iso())
+                        resolution_note=note, resolved_at=now_iso(), **seen)
         record.pop("closed", None)
         record.pop("taken", None)
         add_line(record, by, "person", f"I read “{reading}”." + (f" {note}" if note else ""), verdict)
@@ -482,11 +483,13 @@ def _hand_view(word: dict[str, Any], record: dict[str, Any], since: str) -> dict
     # The page has a button of its own for “illegible” and for “other”.
     readings = sorted({r for r in word.get("readings") or [] if r.lower() not in ("illegible", "other")}, key=str.casefold)
     thread = record.get("thread") or []
+    changed = "" if resolved else handwriting.image_changed(word)
     asked = {"at": word.get("created_at", ""), "who": word.get("who", "agent"), "role": "agent", "kind": "asked", "text": "Could not read this word."}
     return {
         "id": word["id"], "kind": "hand", "title": f"One word in {word['source_id']}", "source": word["source_id"],
         "path": word.get("path", ""), "line": word.get("line", ""), "tokens": word.get("tokens", []), "readings": readings,
-        "why": word.get("note", ""), "word": word.get("word_crop", ""), "strip": word.get("line_crop", ""),
+        "why": "\n".join(x for x in (word.get("note", ""), changed and f"{changed[0].upper()}{changed[1:]}. The small pictures can show the old file.") if x),
+        "word": word.get("word_crop", ""), "strip": word.get("line_crop", ""),
         "box": word.get("box"), **_page_of(word),
         "branch": record.get("branch", ""), "priority": record.get("priority", 2), "who": word.get("who", "agent"),
         "created": word.get("created_at", ""), "status": status, "taken": record.get("taken"),

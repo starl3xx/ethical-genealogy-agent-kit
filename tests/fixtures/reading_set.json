@@ -1,0 +1,26 @@
+{
+  "made": "2026-12-28T00:00:00+00:00",
+  "note": "Made-up words for the kit's own tests and for a first try. No scan belongs to them, and no person settled them.",
+  "words": [
+    {"id": "W001", "truth": "Dinkel", "look_alikes": ["Dinkell"]},
+    {"id": "W002", "truth": "Solheim", "look_alikes": ["Solhjem", "Solheirn"]},
+    {"id": "W003", "truth": "Weber", "look_alikes": ["Weher", "Wober"]},
+    {"id": "W004", "truth": "MacRae", "look_alikes": ["McRae", "MacRea"]},
+    {"id": "W005", "truth": "Kampen", "look_alikes": ["Kemp"]},
+    {"id": "W006", "truth": "Miller", "look_alikes": ["Muller"]},
+    {"id": "W007", "truth": "Springfield", "look_alikes": ["Springfeld"]},
+    {"id": "W008", "truth": "1829", "look_alikes": ["1820", "1839"]},
+    {"id": "W009", "truth": "13 Sept", "look_alikes": ["18 Sept"]},
+    {"id": "W010", "truth": "Sangamon", "look_alikes": ["Sangamo"]},
+    {"id": "W011", "truth": "Müller", "look_alikes": ["Möller"]},
+    {"id": "W012", "truth": "Mary", "look_alikes": ["Marg"]},
+    {"id": "W013", "truth": "Robert", "look_alikes": ["Rohert", "Hubert"]},
+    {"id": "W014", "truth": "Phillip", "look_alikes": ["Philipp"]},
+    {"id": "W015", "truth": "lawyer", "look_alikes": ["sawyer"]},
+    {"id": "W016", "truth": "Illinois", "look_alikes": ["Illinoi"]},
+    {"id": "W017", "truth": "Kentucky", "look_alikes": ["Kentuckey"]},
+    {"id": "W018", "truth": "widow", "look_alikes": ["widdow"]},
+    {"id": "W019", "truth": "51", "look_alikes": ["57", "31"]},
+    {"id": "W020", "truth": "servant", "look_alikes": ["sergeant"]}
+  ]
+}

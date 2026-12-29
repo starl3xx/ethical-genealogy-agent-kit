@@ -1,0 +1,25 @@
+{
+  "reader": "made-up-reader",
+  "words": [
+    {"id": "W001", "reading": "Dinkel", "how_sure": "certain", "other_readings": []},
+    {"id": "W002", "reading": "Solheim", "how_sure": "certain", "other_readings": []},
+    {"id": "W003", "reading": "weber", "how_sure": "certain", "other_readings": []},
+    {"id": "W004", "reading": "McRae", "how_sure": "unsure", "other_readings": ["MacRae"]},
+    {"id": "W005", "reading": "Kampen", "how_sure": "unsure", "other_readings": ["Kemp"]},
+    {"id": "W006", "reading": "Muller", "how_sure": "certain", "other_readings": []},
+    {"id": "W007", "reading": "Springfield", "how_sure": "certain", "other_readings": []},
+    {"id": "W008", "reading": "1829", "how_sure": "certain", "other_readings": []},
+    {"id": "W009", "reading": "13  Sept", "how_sure": "certain", "other_readings": []},
+    {"id": "W010", "reading": "", "how_sure": "cannot read", "other_readings": []},
+    {"id": "W011", "reading": "Muller", "how_sure": "certain", "other_readings": []},
+    {"id": "W012", "reading": "Mary", "how_sure": "certain", "other_readings": []},
+    {"id": "W013", "reading": "Robert", "how_sure": "certain", "other_readings": []},
+    {"id": "W014", "reading": "Philipp", "how_sure": "unsure", "other_readings": ["Philip"]},
+    {"id": "W015", "reading": "lawyer", "how_sure": "unsure", "other_readings": ["sawyer"]},
+    {"id": "W016", "reading": "Illinois", "how_sure": "certain", "other_readings": []},
+    {"id": "W017", "reading": "Kentucky", "how_sure": "certain", "other_readings": []},
+    {"id": "W018", "reading": "widow", "how_sure": "certain", "other_readings": []},
+    {"id": "W019", "reading": "", "how_sure": "", "other_readings": []},
+    {"id": "W020", "reading": "servant", "how_sure": "certain", "other_readings": []}
+  ]
+}

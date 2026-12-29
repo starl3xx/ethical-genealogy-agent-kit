@@ -245,6 +245,11 @@ class CoordTests(unittest.TestCase):
         )
         self.assertEqual(rc, 0)
         self.assertIn("agreed", out)
+        self.assertIn("They do not settle the word", out)
+        self.assertIn('"probable" at most', out)
+        for verdict, say in (("disagreed", "Give it to a person"), ("inconclusive", "Nothing is settled")):
+            self.assertIn(say, self.run_cmd(["blind-resolve", "B001", "--reviewer", "provider-b", "--verdict", verdict])[1])
+        self.assertIn("still not settled", self.run_cmd(["blind-prep", "B001", str(blind_dir)])[1])
 
     def test_check_finds_the_name_of_a_living_person_in_a_tracked_file(self):
         shared, box = Path(self.tmp.name), Path(self.tmp.name) / "family"

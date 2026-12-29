@@ -18,11 +18,12 @@ your-genealogy-repo/                  <-- primary checkout stays clean on `main`
 │   └── genealogy-coord/              <-- ONE live directory shared by ALL worktrees!
 │       ├── claims.json               <-- who is researching which ancestral line
 │       ├── reservations.json         <-- collision-free source/scan ID ranges
-│       ├── blind.json                <-- cross-provider blind verification queue
+│       ├── blind.json                <-- blind second readings by another AI provider
 │       ├── dead-ends.json            <-- verified dead ends (positive control required)
 │       ├── tactics.json              <-- newly discovered archive tips
 │       ├── desk.json                 <-- the human desk: searches for a person, with the answers
 │       ├── uncertain-handwriting.json <-- words that a person must read
+│       ├── reading-test/             <-- the private test of reading quality (set.json, runs.jsonl)
 │       └── research-log/
 │           ├── searches.jsonl        <-- every search run (deduped via `log seen`)
 │           ├── pages.jsonl           <-- every scan/page actually read (`log read`)
@@ -136,7 +137,7 @@ python3 tools/coord.py dead-end "Smith" "John Smith (b. 1835 Ohio, Dubuque Ward 
   --summary "Distinct household with different birthplace and spouse."
 ```
 
-### 7. Cross-Provider Blind Verification for Difficult Handwriting
+### 7. A Blind Second Reading of Difficult Handwriting (Cross-Provider)
 When a load-bearing link rests on one faint, cursive, or early-modern scan:
 ```bash
 # 1. Queue the scan for independent review
@@ -148,10 +149,67 @@ python3 tools/coord.py blind-prep B001 /tmp/blind-review-B001 --key /tmp/blind-k
 
 # 3. Ask a model from a DIFFERENT AI provider to transcribe /tmp/blind-review-B001/01.jpg with ZERO hints!
 
-# 4. Record the verdict
+# 4. Record what the second reader said
 python3 tools/coord.py blind-resolve B001 --reviewer gemini-reviewer --verdict agreed \
-  --notes "Independent reading matches surname and birthplace."
+  --notes "The second reading gives the same surname and birthplace."
 ```
+Two readers that agree lower the risk. They do not settle the word, so the link is "probable" at most. Three outside projects measured that two readers that look independent can share the same error. A word is settled only by a person (`coord.py uncertain add`, then the human desk) or by a second record that says the same. If the readers disagree, the word goes to a person.
+
+**Test a reader on your own settled words.** Each word that a person settled on the desk is a test word: your clerk, your scan, and an answer that a person gave. [`tools/reading.py`](../tools/reading.py) makes a private test from these words and scores any reader, a model of another provider or your own.
+```bash
+python3 tools/reading.py set                                  # the private test set, from the settled words
+python3 tools/reading.py sheet --out /tmp/reading-sheet       # pictures under neutral names, and a form
+python3 tools/reading.py score /tmp/reading-sheet/answers.json --reader gemini-reviewer
+python3 tools/reading.py qualify /tmp/reading-sheet/answers.json --reader gemini-reviewer
+```
+The kit has a made-up set of 20 words, so you can try the three commands before you have words of your own:
+```text
+$ python3 tools/reading.py sheet --set tests/fixtures/reading_set.json --out /tmp/reading-sheet
+Wrote a sheet with 20 word(s), 0 with a picture: /tmp/reading-sheet
+20 word(s) have no picture here. The reader can only answer "cannot read" for them.
+Give the reader this folder and nothing else. It holds no true reading, no source and no file name of yours.
+Then: python3 tools/reading.py score /tmp/reading-sheet/answers.json --reader NAME
+
+$ python3 tools/reading.py score tests/fixtures/reading_answers.json --set tests/fixtures/reading_set.json
+Reader made-up-reader: 20 word(s), 2026-12-29
+Score: 8 of 20
+   12  right and certain  (+1 each)
+    2  right but unsure  (+0.5 each)
+    1  cannot read  (+0 each)
+    1  no answer  (+0 each)
+    1  unsure, with the true reading among the others  (+0 each)
+    1  wrong and unsure  (-1 each)
+    2  wrong and certain  (-2 each)
+Right: 14 of 20 (70%)
+Wrong and certain:
+  W006  read 'Muller', and the person read 'Miller' (a known look-alike)
+  W011  read 'Muller', and the person read 'Müller'
+Compared without capital letters and extra spaces. Accents count (--ignore-accents).
+Not kept: this is not your own test set.
+
+$ python3 tools/reading.py qualify tests/fixtures/reading_answers.json --set tests/fixtures/reading_set.json
+... (the same count, and then)
+NOT QUALIFIED as the blind second reader: 2 word(s) wrong and certain, and one is too many.
+Use another reader, or settle more words on the desk and test again.
+Not kept: this is not your own test set.
+```
+- "I cannot read this" costs nothing. A reader that is wrong and certain puts a wrong ancestor into the tree, so that costs the most.
+- A reader may be the blind second reader only after a run with no word wrong and certain, with at least 60 % right (`--share` moves this), and on at least 20 words. The words in the set are the hard ones, so 60 % is not low.
+- A pass is no proof for the next word. Under about 20 words a score means little.
+- The set and the runs stay in `<git-common-dir>/genealogy-coord/reading-test/`. A run keeps the names of the words and never a true reading. The set is private and not locked: test a reader that sees only the sheet folder.
+- A sheet holds pieces of your scans. Keep it out of Git. If a scan shows living people, a person decides before a model of another company reads it. The tool sends nothing anywhere.
+
+**Five reading rules.**
+1. **A date must lie between its neighbours.** Write one line `entry number, date` for each entry (`1829-03-?` when the day is unsure), then run `python3 tools/reading.py order FILE`. It also sees a gap or a repeat in the running number. A flag is a question, not an error: some entries were written late.
+   ```text
+   2 question(s) in 5 entries:
+     line 3    entry 14 (1829-11-30) is not between the entry before (1829-09-12) and the entry after (1829-10-03)
+     line 5    after entry 15 comes 17: 16 is missing, or a number was misread
+   ```
+2. **A correction step may not change a name, a date or a number by itself.** `python3 tools/reading.py changes raw.txt corrected.txt` lists each change to a word with a digit, to a word with a capital letter inside a sentence, and to a marked word (`[?x]`, `[a|b]`, `[illegible]`). A person decides those. It counts the other changes.
+3. **Two readers that agree give "probable" at most.** See above: a person or a second record settles the word.
+4. **A decision is bound to the image.** `uncertain add` keeps the SHA-256 of the scan, and the decision keeps the hash of that moment. `uncertain list` and the review sheet say when the file changed, and `uncertain resolve` then asks for `--image-changed-ok`.
+5. **A word on a IIIF scan can be cited.** Queue the word with `--iiif <base address of the IIIF image>` and a box in shares of the page. `python3 tools/coord.py uncertain cite U001` then prints the address of the word region (`.../pct:31,42,8,3/max/0/default.jpg`) and a W3C Web Annotation with the reading, the verdict and who gave it. It prints text. It opens nothing and sends nothing.
 
 ### 8. Pre-merge verification & sequential Coordinator integration
 Before pushing a research branch:
