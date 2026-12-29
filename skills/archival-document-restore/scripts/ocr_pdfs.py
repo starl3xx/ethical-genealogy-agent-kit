@@ -46,7 +46,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if not args.dry_run and shutil.which("ocrmypdf") is None:
-        print("ocrmypdf not found. Install locally (e.g., `brew install ocrmypdf tesseract`).", file=sys.stderr)
+        print("ocrmypdf not found. Install it with the guide at https://ocrmypdf.readthedocs.io/en/latest/installation.html", file=sys.stderr)
         return 1
 
     pdfs = collect_pdfs(args.paths)
