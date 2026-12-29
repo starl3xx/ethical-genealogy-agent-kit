@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A guard on the agent's own web tools, as a hook for Claude Code (stdlib Python 3.10+).
+"""A guard on the agent's own web tools, as a hook for Claude Code, Codex, Hermes and Gemini CLI (stdlib Python 3.10+).
 
 `coord.py turn run` stops a command that an agent sends through it. This hook also looks at the rest: a web
 fetch, a browser tool, or a command such as curl. If the request goes to an archive that is for people only,
@@ -7,8 +7,12 @@ or to one that refused us not long ago, the hook refuses it and says how to put 
 
   python3 tools/setup.py guard on       switch it on for this folder (the setup page has a button)
   python3 tools/setup.py guard off      switch it off
+  Codex:      the same hook as for Claude Code, in .codex/hooks.json
+  Hermes:     a pre_tool_call entry under hooks: in ~/.hermes/config.yaml
+  Gemini CLI: a BeforeTool entry under hooks in .gemini/settings.json
 
-Claude Code sends each tool call as JSON on stdin. No answer means yes. The guard reads two small files of the
+The agent's program sends each tool call as JSON on stdin. No answer means yes. An event that the guard does not know
+is judged all the same, and a no then comes as exit code 2 with the reason on stderr. The guard reads two small files of the
 kit, sends nothing anywhere and writes nothing. It works only in a folder where the kit is in use.
 
 It is a reminder and not a wall: a script that an agent wrote before can still open any site. The rules in
@@ -175,38 +179,153 @@ def values(data: Any) -> list[str]:
     return [data] if isinstance(data, str) else []
 
 
+SHELL_TOOLS = {"Bash", "terminal", "run_shell_command", "exec", "shell", "exec_command"}
+FETCH_TOOLS = {"WebFetch", "web_fetch", "web_extract"}
+
+
+ADDRESS = {"url", "urls", "uri", "href", "link", "address"}  # what stands there is an address, also without https://
+STRING = re.compile(r"""\'\'\'(.*?)\'\'\'|\"\"\"(.*?)\"\"\"|'((?:\\.|[^'\\\n])*)'|"((?:\\.|[^"\\\n])*)\"""", re.S)
+LIST = re.compile(r"\[[^\[\]]*\]")
+
+
+def links_in(data: Any) -> list[str]:
+    named = [v for k, x in data.items() if k.lower() in ADDRESS for v in values(x)] if isinstance(data, dict) else []
+    return [archives.host_of(u) for u in [*named, *(u for v in values(data) for u in URL.findall(v))]]
+
+
+def in_code(code: str) -> list[str]:
+    """The hosts that a piece of Python opens. A command that it gives to a tool of the kit counts like the same command in a shell."""
+    out: list[str] = []
+
+    def kit_call(found: re.Match[str]) -> str:
+        text = found[0]
+        if not any(tool in text for tool in KIT_TOOLS):
+            return text
+        strings = ["".join(x or "" for x in s.groups()) for s in STRING.finditer(text)]
+        if text[0] == "[":  # ["python3", "tools/desk.py", ...]
+            if "(" in STRING.sub("", text):
+                return text
+            out.extend(in_command(shlex.join(strings)))
+        else:
+            out.extend(in_command(strings[0]))
+        return "''"
+
+    rest = STRING.sub(kit_call, LIST.sub(kit_call, code))
+    return out + (hosts_in(rest) if CODE.search(rest) or re.search(r"\b(terminal|web_extract|browser_\w+)\(", rest) else [])
+
+
+def made_for(name: str) -> str:
+    """The closed archive that this MCP server was made for, or nothing."""
+    plain = re.sub(r"[^a-z]", "", name.lower())
+    return next((site for site in archives.people_only() if re.sub(r"[^a-z]", "", site.split(".")[0]) in plain), "")
+
+
 def judge(tool: str, data: dict[str, Any], folder: Path) -> str:
     """Why this tool call may not happen, or nothing."""
-    if tool == "Bash":
-        hosts = in_command(str(data.get("command", "")))
+    if tool in SHELL_TOOLS:
+        command = data.get("command") or data.get("cmd") or ""
+        hosts = in_command(shlex.join(map(str, command)) if isinstance(command, list) else str(command))
     elif tool == "WebFetch":
         hosts = [archives.host_of(str(data.get("url", "")))]
+    elif tool in FETCH_TOOLS or tool.startswith("browser"):
+        hosts = links_in(data)
+    elif tool == "execute_code":
+        hosts = in_code(str(data.get("code", "")))
+    elif tool.startswith("mcp_") and not tool.startswith("mcp__"):  # Hermes: mcp_SERVER_TOOL, and both can hold a "_"
+        site = made_for(tool.removeprefix("mcp_"))
+        return closed(site, folder) if site else judge("mcp__" + tool.removeprefix("mcp_").replace("_", "__", 1), data, folder)
     elif tool.startswith("mcp__"):
         server, _, action = tool.removeprefix("mcp__").partition("__")
-        plain = re.sub(r"[^a-z]", "", server.lower())
-        for site in archives.people_only():  # a server that was made for one closed archive
-            if re.sub(r"[^a-z]", "", site.split(".")[0]) in plain:
-                return closed(site, folder)
-        hosts = [archives.host_of(v) for v in values(data) if URL.match(v.strip())] if WEB_TOOL.search(f"{server} {action}") else []
+        site = made_for(server)
+        if site:
+            return closed(site, folder)
+        named = {k: v for k, v in data.items() if k.lower() in ADDRESS}
+        hosts = links_in(named) + [archives.host_of(v) for v in values(data) if URL.match(v.strip())] if WEB_TOOL.search(f"{server} {action}") else []
     else:
         return ""
     return next((why for host in hosts if host and (why := closed(host, folder))), "")
 
 
+AFTER = {"PostToolUse", "PostToolUseFailure", "post_tool_call", "on_tool_start", "AfterTool"}  # too late to stop the call
+
+
+def tool_call(call: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """The tool and its input, also from an event with other names for them."""
+    tool = call.get("tool_name") or call.get("toolName") or call.get("tool") or ""
+    data = next((call[k] for k in ("tool_input", "toolInput", "tool_args", "args", "input", "params") if call.get(k)), {})
+    if isinstance(data, str):
+        try:
+            data = json.loads(data)
+        except ValueError:
+            data = {"command": data, "text": data}
+    if not isinstance(data, dict):
+        data = {"values": data}
+    mcp = call.get("mcp_context")
+    if isinstance(mcp, dict) and mcp.get("server_name"):  # Gemini CLI names the server apart
+        tool = f"mcp__{mcp['server_name']}__{mcp.get('tool_name') or tool}"
+    return str(tool), data
+
+
+def hermes_folder(session: str) -> str:
+    """Hermes names the folder of its own program. The folder of the session stands in its state.db, and the guard reads only that."""
+    import sqlite3
+
+    db = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes").expanduser() / "state.db"
+    if not session or not db.is_file():
+        return ""
+    try:
+        with sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True, timeout=2) as con:
+            row = con.execute("SELECT cwd FROM sessions WHERE id = ?", (session,)).fetchone()
+        con.close()
+        return str(row[0] or "") if row else ""
+    except sqlite3.Error:
+        return ""
+
+
+def folder_of(call: dict[str, Any]) -> Path | None:
+    here = str(call.get("cwd") or os.getcwd())
+    if call.get("hook_event_name") == "pre_tool_call" or ("profile" in call and "extra" in call):
+        here = hermes_folder(str(call.get("session_id") or "")) or here
+        data = call.get("tool_input")
+        if isinstance(data, dict) and isinstance(data.get("workdir"), str) and data["workdir"]:
+            there = shared_folder(str(Path(here) / Path(data["workdir"]).expanduser()))
+            if there:
+                return there
+    return shared_folder(here)
+
+
 def main() -> int:
     try:
         call = json.load(sys.stdin)
-        folder = shared_folder(str(call.get("cwd") or os.getcwd()))
+        if not isinstance(call, dict):
+            raise ValueError("the event is not a JSON object")
+        folder = folder_of(call)
         if folder is None or read(folder / "guard.json").get("on") is False:
             return 0
-        why = judge(str(call.get("tool_name", "")), call.get("tool_input") or {}, folder)
+        event = call.get("hook_event_name")
+        event = event if isinstance(event, str) or event is None else str(event)
+        if event in AFTER:
+            return 0
+        tool, data = tool_call(call)
+        why = judge(tool, data, folder)
+        known = event in (None, "PreToolUse", "pre_tool_call", "BeforeTool")
+        if not why and not known and tool not in SHELL_TOOLS | FETCH_TOOLS:
+            # An unknown event with an unknown tool: a link in it may be a request.
+            why = next((w for h in links_in(data) if h and (w := closed(h, folder))), "")
     except Exception as err:  # a broken guard must not stop the work, and must not be silent
         print(f"The guard of the Ethical Genealogy Agent Kit did not work: {err!r}", file=sys.stderr)
         return 1
     if why:
-        print(json.dumps({"hookSpecificOutput": {
-            "hookEventName": "PreToolUse", "permissionDecision": "deny",
-            "permissionDecisionReason": f"The guard of the Ethical Genealogy Agent Kit stopped this request. {why} Do not try another tool, browser or address for it."}}))
+        said = f"The guard of the Ethical Genealogy Agent Kit stopped this request. {why} Do not try another tool, browser or address for it."
+        if event == "pre_tool_call":  # Hermes
+            print(json.dumps({"action": "block", "message": said}))
+        elif event == "BeforeTool":  # Gemini CLI
+            print(json.dumps({"decision": "deny", "reason": said}))
+        elif known:  # Claude Code and Codex
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": said}}))
+        else:
+            print(said, file=sys.stderr)
+            return 2
     return 0
 
 

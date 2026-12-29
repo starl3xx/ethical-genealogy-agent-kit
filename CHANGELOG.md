@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.32 — 2026-12-29
+
+- The guard now also understands Codex, Hermes and Gemini CLI, and answers each of them in its own form. `tests/live_guard.py` proves it inside the real programs: the same request goes through without the guard, and is refused with it. The switch for these three on the setup page follows. Until then, the top of `tools/guard.py` names the file where the hook goes.
+- An event that the guard does not know is judged too. A closed archive no longer gets through because a program changed a name.
+- On a cloud computer that adds your API keys itself, set `ARCHIVE_KEYS_BY_PROXY` to the names of those keys. The archive tool then sends the request without a key, and no key has to be on that computer.
+
 ## 1.0.31 — 2026-12-29
 
 - The human desk also works in a project that leaves the setup page out (`tools/setup.py`). It then shows no Setup link. A project with its own skills and rules can so use the same desk files.
