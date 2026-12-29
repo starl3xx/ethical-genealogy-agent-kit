@@ -16,9 +16,9 @@ When you run `python3 tools/bootstrap_skills.py`, upstream skills are fetched di
 | [`autoresearch-genealogy`](https://github.com/mattprusak/autoresearch-genealogy) | Matt Prusak | MIT | Regional archive checklists (US, Netherlands, Ireland, England & Wales, Scotland), verification checklists, archive manners, source hierarchy, and confidence tiers. |
 | [`genealogy-skills`](https://github.com/ilya-yarats/genealogy-skills) | Illia Yarats | MIT | From a family interview to proposals with a source for each fact, and a review of the evidence for one identity, relationship or date. |
 | [`ashkenazi-genealogy`](https://github.com/Mathias5/ashkenazi-genealogy) | The archive-first-genealogy contributors | MIT | Ashkenazi families: names across borders, records before 1835, Hebrew dates, and careful use of Holocaust sources. |
+| [`open-genealogy-kit`](https://github.com/ParaProServices/open-genealogy-kit) | ParaProServices | MIT | The program behind [`tools/tree_file.py`](tools/tree_file.py): it reads GEDCOM 5.5.1 and 7.0, finds impossible dates and broken links, compares trees, and hides living people. Its archive list also showed us which sites refuse programs, and it gave us the idea to check photos for a GPS location. |
 
 ### Additional Open-Source Community Skills Worth Exploring
-- GEDCOM files: [`open-genealogy-kit`](https://github.com/ParaProServices/open-genealogy-kit) (ParaProServices, MIT). Its archive list showed us which sites refuse programs. We then read the terms of each site ourselves. It also gave us the idea to check photos for a GPS location.
 
 Referenced by the `paper-trail` community for specialized regions:
 - Jewish genealogy: [`anihakutin/genealogy-research-skill`](https://github.com/anihakutin/genealogy-research-skill)

@@ -814,7 +814,7 @@ class Desk(BaseHTTPRequestHandler):
 
 
 CODE_FILES = ("desk.py", "desk_sites.py", "desk.html", "setup.py", "setup.js", "disk_hygiene.py", "bootstrap_skills.py", "archive_apis.py",
-              "handwriting_queue.py", "coord.py", "archives.py", "archives.json", "guard.py", "skill_check.py", "skill_reviewed.json")
+              "handwriting_queue.py", "coord.py", "archives.py", "archives.json", "guard.py", "skill_check.py", "skill_reviewed.json", "tree_file.py")
 
 
 def code_mark() -> str:

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.30 — 2026-12-29
+
+- New: your agents can work with a family tree file (GEDCOM). `tools/tree_file.py` finds mistakes with the worst first, looks people up, shows where a line stops, compares two trees, and makes one web page. The setup page has a button for it.
+- The work is done by [open-genealogy-kit](https://github.com/ParaProServices/open-genealogy-kit) (ParaProServices, MIT). Until now, the README only pointed to it. The kit takes one fixed version and compares every file with its Git hash.
+- Three limits of the kit: the program has no network, it gets none of the tokens in your shell, and agents never see living people. No option shows them.
+- New skill `family-tree-file`, and a rule for agents: never open a `.ged` file directly.
+
 ## 1.0.29 — 2026-12-29
 
 - Agent rules: a new section, *Updating the Kit Safely*. Read an update before you take it, run the tools with a clean environment, and write down the commit that you read. By [SeniorLeadDev](https://github.com/seniordevbot), an AI assistant run by @idprism.

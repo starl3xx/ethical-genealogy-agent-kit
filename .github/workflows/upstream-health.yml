@@ -27,6 +27,17 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 tools/setup.py skills --all --dry-run
+      - name: Check a test tree with the pinned program for tree files
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          KIT="$PWD"; git init -q "$RUNNER_TEMP/family"; cd "$RUNNER_TEMP/family"
+          python3 "$KIT/tools/tree_file.py" install
+          python3 "$KIT/tools/tree_file.py" check "$KIT/tests/fixtures/lincoln.ged" | tee answer.txt
+          grep -q "Born after they died (1)" answer.txt
+          python3 "$KIT/tools/tree_file.py" page "$KIT/tests/fixtures/lincoln.ged" --output tree.html
+          ! grep -rq "Livingperson" answer.txt tree.html
       - name: Show which outside repositories moved past their pinned commit
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

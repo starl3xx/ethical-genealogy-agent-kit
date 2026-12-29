@@ -1,0 +1,74 @@
+0 HEAD
+1 SOUR DEMO
+1 NOTE A made-up test. Robert Lincoln died in 1926. His death is wrong here on purpose, and one child is missing.
+2 CONT The person born in 1985 is invented: a tool must hide her.
+1 GEDC
+2 VERS 5.5.1
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Abraham /Lincoln/
+1 SEX M
+1 BIRT
+2 DATE 12 FEB 1809
+2 PLAC Hodgenville, Hardin, Kentucky, USA
+2 SOUR @S1@
+1 DEAT
+2 DATE 15 APR 1865
+2 PLAC Washington, District of Columbia, USA
+1 FAMC @F1@
+1 FAMS @F2@
+0 @I2@ INDI
+1 NAME Thomas /Lincoln/
+1 SEX M
+1 BIRT
+2 DATE 6 JAN 1778
+1 DEAT
+2 DATE 17 JAN 1851
+1 FAMS @F1@
+0 @I3@ INDI
+1 NAME Nancy /Hanks/
+1 SEX F
+1 BIRT
+2 DATE 5 FEB 1784
+1 DEAT
+2 DATE 5 OCT 1818
+1 FAMS @F1@
+0 @I4@ INDI
+1 NAME Mary /Todd/
+1 SEX F
+1 BIRT
+2 DATE 13 DEC 1818
+1 DEAT
+2 DATE 16 JUL 1882
+1 FAMS @F2@
+0 @I5@ INDI
+1 NAME Robert Todd /Lincoln/
+1 SEX M
+1 BIRT
+2 DATE 1 AUG 1843
+1 DEAT
+2 DATE 26 JUL 1826
+1 FAMC @F2@
+0 @I6@ INDI
+1 NAME Sample /Livingperson/
+1 SEX F
+1 BIRT
+2 DATE 3 MAR 1985
+2 PLAC Springfield, Illinois, USA
+1 FAMC @F3@
+0 @F1@ FAM
+1 HUSB @I2@
+1 WIFE @I3@
+1 CHIL @I1@
+0 @F2@ FAM
+1 HUSB @I1@
+1 WIFE @I4@
+1 CHIL @I5@
+0 @F3@ FAM
+1 HUSB @I5@
+1 CHIL @I6@
+1 CHIL @I99@
+0 @S1@ SOUR
+1 TITL Family record
+0 TRLR
