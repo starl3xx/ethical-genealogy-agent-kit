@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "ethical-genealogy-agent-kit",
-  "version": "1.0.34",
+  "version": "1.0.35",
   "description": "Coordinate multi-agent family-history research with ethical archive access, handwriting review, and living-person privacy guards.",
   "author": {
     "name": "starl3xx",
