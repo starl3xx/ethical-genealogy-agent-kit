@@ -202,9 +202,9 @@ def ask(site: str, facts: dict[str, Any], *, title: str = "", why: str = "", sav
     built = built_for(given)
     if built["problems"]:
         raise DeskError(" ".join(built["problems"]))
-    if site == "other" and role == "agent" and not because.strip():
+    if role == "agent" and not because.strip() and (site == "other" or desk_sites.SITES[site].get("agents")):
         host = (urlsplit(built["url"]).hostname or "").removeprefix("www.")
-        tool = next((t for h, t in desk_sites.AGENTS_CAN.items() if host == h or host.endswith("." + h)), "")
+        tool = desk_sites.SITES[site].get("agents") or next((t for h, t in desk_sites.AGENTS_CAN.items() if host == h or host.endswith("." + h)), "")
         raise DeskError("Say why a person must do this (--human-because)."
                         + (f" An agent may search {host} itself: use {tool}." if tool else ""))
     if priority not in (1, 2, 3):
