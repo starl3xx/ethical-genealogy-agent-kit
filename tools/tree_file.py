@@ -12,29 +12,35 @@ no network, none of the tokens in your shell, and living people stay hidden.
   python3 tools/tree_file.py gaps family.ged @I1@         where the line stops, the closest generation first
   python3 tools/tree_file.py compare mine.ged theirs.ged  the same people, new people, and dates that differ
   python3 tools/tree_file.py page family.ged --output tree.html   one web page to look at or to share
+  python3 tools/tree_file.py copy family.ged --output cousin.ged  a tree file to share, without living people
   python3 tools/tree_file.py scan FOLDER                  addresses, numbers and keys in files that you want to share
 
 It never changes your tree file. A person counts as living for 110 years, unless the file says that they died.
 There is no option that shows living people. To see them, open the file in your own genealogy program.
 One limit: the number of a record is shown as it is. In a file that you wrote by hand, do not use a name as a number (@Anna_Berg@).
+The copy is stricter, because it leaves your computer. A death counts there only with an exact date, also by the rule of living.py.
+Each living person is an empty place with the name "Living" or "Private", so that the lines stay connected. All records get new numbers.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bootstrap_skills as bootstrap  # noqa: E402
+import living  # noqa: E402
 
 NAME = "open-genealogy"
 NEEDS = bootstrap.UPSTREAM_SOURCES[NAME]["python"]
 VERSION = ".".join(map(str, NEEDS))
-COMMANDS = {"check": "validate", "find": "search", "line": "trace", "gaps": "ahnentafel", "compare": "diff", "page": "export-atlas", "scan": "pii-scan"}
+COMMANDS = {"check": "validate", "find": "search", "line": "trace", "gaps": "ahnentafel", "compare": "diff", "page": "export-atlas", "copy": "export-gedcom", "scan": "pii-scan"}
 TREES = {"compare": 2, "scan": 0}  # how many tree files a command reads; the others read one
 ASKS = {"find": 'what to look for: find family.ged "Lincoln"', "line": "the number of the person: line family.ged @I1@", "gaps": "the number of the person: gaps family.ged @I1@"}
 # What each command takes. A fixed list, because the program also understands a part of the name of an option, and it has
@@ -42,7 +48,8 @@ ASKS = {"find": 'what to look for: find family.ged "Lincoln"', "line": "the numb
 OPTIONS = {
     "check": {"--json", "--most", "--reference-year"}, "find": {"--limit", "--reference-year"},
     "line": {"--direction", "--max-generations", "--reference-year"}, "gaps": {"--max-generations", "--reference-year", "--format"},
-    "compare": {"--reference-year"}, "page": {"--output", "-o", "--root", "--title", "--max-generations", "--reference-year"}, "scan": {"--denylist"},
+    "compare": {"--reference-year"}, "page": {"--output", "-o", "--root", "--title", "--max-generations", "--reference-year"},
+    "copy": {"--output", "-o", "--root", "--direction", "--max-generations", "--gedcom-version"}, "scan": {"--denylist"},
 }
 KEEP = ("HOME", "USERPROFILE", "TMPDIR", "TEMP", "TMP", "SYSTEMROOT", "LANG", "LC_ALL")
 
@@ -179,6 +186,99 @@ def all_issues(program: Path, args: list[str], said: str) -> dict[str, Any]:
     return found
 
 
+# The first line of a person, in any file that keeps ASCII signs as one byte.
+PERSON = re.compile(rb"(?:(?<=[\r\n])|\A)[^\S\r\n]*0[^\S\r\n]+(@[^@\r\n]+@)[^\S\r\n]*INDI\b[^\r\n]*(\r\n|\n\r|\r|\n)", re.I)
+FILE_LINE = re.compile(r"^(\d+) FILE (.*(?:\n\d+ CONC .*)*)$", re.M)  # the place of a photo, also when it goes on in the next line
+LONG_LINE = re.compile(r"^.*(?:\n\d+ CONC .*)+$", re.M)  # one text that is cut into more lines, also in the middle of a name
+FOLDER = re.compile(r"(?<![\w.])(?:/Users/|/home/|[A-Za-z]:\\|file:/)\S", re.I)  # a folder of somebody's computer, often with their name
+
+
+def marked(data: bytes, keys: set[str]) -> bytes:
+    """The tree file, where each of these people is marked as confidential. The program then hides the person, and the name in every note."""
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        data = data.decode("utf-16").encode("utf-8")
+
+    def mark(found: re.Match[bytes]) -> bytes:
+        return found[0] + (b"1 RESN confidential" + found[2] if found[1].decode("utf-8", "replace") in keys else b"")
+
+    return PERSON.sub(mark, data)
+
+
+def only_the_name(found: re.Match[str]) -> str:
+    """A photo is not in the copy. Its line keeps the name of the file, and not the folder on your computer."""
+    place = re.sub(r"\n\d+ CONC ", "", found[2])
+    return found[0] if re.match(r"https?://", place, re.I) else f"{found[1]} FILE " + re.split(r"[/\\]", place)[-1]
+
+
+def read(program: Path, args: list[str]) -> dict[str, Any]:
+    """The answer of the program, or its own words about what is wrong."""
+    done = run(program, args)
+    if done.returncode:
+        raise TreeError(complaint(done))
+    return json.loads(done.stdout)
+
+
+def complaint(done: subprocess.CompletedProcess[str]) -> str:
+    said = done.stderr.strip() or done.stdout.strip()
+    try:
+        said = json.loads(said)["error"]
+    except (ValueError, KeyError, TypeError):
+        pass
+    return said or "The program stopped without a word."
+
+
+def to_look_for(people: dict[str, dict[str, Any]], hidden: set[str]) -> tuple[list[living.Entry], int]:
+    """The names of the hidden people and of the private list, and how many of them a dead person of the tree has too."""
+    dead: dict[str, set[str]] = {}
+    for key, person in people.items():
+        for entry in filter(None, map(living.split_name, person["names"] if key not in hidden else [])):
+            surname, given, _ = living.parts(entry)  # type: ignore[misc]
+            dead.setdefault(surname, set()).update(given)
+    names = {living.same(e): e for key in hidden for e in map(living.split_name, people[key]["names"]) if e}
+    names.update((living.same(e), e) for e in living.names(living.home()) if living.parts(e))
+    clear = [e for e in names.values() if not living.parts(e)[1] & dead.get(living.parts(e)[0], set())]  # type: ignore[index]
+    return clear, len(names) - len(clear)
+
+
+def copy(program: Path, tree: Path, output: Path, args: list[str], part: bool) -> str:
+    """Write a copy without living people. Two rules decide who is hidden, and the copy is read again before it goes to its place."""
+    data = tree.read_bytes()
+    people = living.read_tree(living.text_of(tree))
+    if not people:
+        raise TreeError(f"{tree.name} holds no people that this tool can read, so it cannot say who is living. No copy was made.")
+    by_rule = set(living.living_in(people))
+    with tempfile.TemporaryDirectory() as box:  # only you can open this folder, and it goes away at the end
+        source, made = Path(box) / "tree.ged", Path(box) / "copy.ged"
+        source.write_bytes(marked(data, by_rule))
+        seen = read(program, ["parse", str(source)])["individuals"]
+        if seen.keys() != people.keys():
+            raise TreeError(f"{count_of(len(seen.keys() ^ people.keys()), 'person has', 'people have')} a record number that this tool cannot read, so it cannot say who is living. No copy was made. "
+                            "Export the tree again from your genealogy program: it writes new numbers.")
+        hidden = {key for key, p in seen.items() if p["redacted"]}
+        said = read(program, [COMMANDS["copy"], str(source), *args, "--output", str(made)])
+        text = made.read_bytes().decode("utf-8")
+    text = FILE_LINE.sub(only_the_name, text)
+    empty = sum({"Living", "Private"} >= set(p["names"]) for p in living.read_tree(text).values())
+    if said["redact_living"] is not True or by_rule - hidden or empty < said["redacted_individuals"] or not part and said["redacted_individuals"] != len(hidden):
+        raise TreeError("The copy did not pass the check for living people, so nothing was written. Tell the makers of the kit, and do not send them the file.")
+    names, shared = to_look_for(people, hidden)
+    whole = LONG_LINE.sub(lambda cut: re.sub(r"\n\d+ CONC ", "", cut[0]) + "\n" * cut[0].count("\n"), text)  # each line keeps its number
+    lines = {line for line, _, _ in living.find(whole, names)} | {n for n, line in enumerate(whole.split("\n"), 1) if FOLDER.search(line)}
+    with open(os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8", newline="") as out:
+        out.write(text)
+    count, undated = said["counts"], sum(not any(people[k]["born"] + people[k]["baptised"] + people[k]["died"]) for k in hidden)
+    answer = [f"{output.name}: {count_of(count['individuals'], 'person', 'people')}, {count_of(count['families'], 'family', 'families')}, {count_of(count['sources'], 'source', 'sources')}. Your own file is as it was.",
+              f"{count_of(said['redacted_individuals'], 'person is', 'people are')} hidden, because they may be living or your file marks them as private. The copy has no name, date, place or note of them. It shows only their place in the family, and man or woman. A note that names one of them became “[Living]”."]
+    if undated and not part:
+        answer.append(f"For {undated:,} of them your file has no date of birth or death. If they died long ago, add a date in your genealogy program, and make the copy again.")
+    if lines:
+        answer.append(f"READ THESE LINES FIRST. They may name a living person or a folder of your computer: {', '.join(map(str, sorted(lines)[:20]))}{' ...' if len(lines) > 20 else ''}.")
+    if shared:
+        answer.append(f"{count_of(shared, 'name of a living person is', 'names of living people are')} also the name of somebody who died, so the check could not look for {'it' if shared == 1 else 'them'} in the notes.")
+    answer.append("Before you send it: open the copy in your genealogy program and read the notes. A note about the dead can tell about a living person in words that no program knows. Photos are not in the copy.")
+    return "\n".join(answer)
+
+
 def work(command: str, rest: list[str], root: Path) -> int:
     for given in rest:
         if given.startswith("-") and given.partition("=")[0] not in OPTIONS[command]:
@@ -188,6 +288,8 @@ def work(command: str, rest: list[str], root: Path) -> int:
         raise TreeError(f"The program for tree files needs Python {VERSION} or newer. This is Python {sys.version_info[0]}.{sys.version_info[1]}.")
     if where == "none":
         raise TreeError("The program for tree files is not here yet. Get it once: python3 tools/tree_file.py install (or the button on the setup page).")
+    if where == "old" and command == "copy":
+        raise TreeError("The copy needs the version of the program that the kit has now. Get it with: python3 tools/tree_file.py install")
     if where == "old":
         print("NOTE: the kit has another version of the program now. Get it with: python3 tools/tree_file.py install", file=sys.stderr)
     words = plain(rest)
@@ -200,23 +302,26 @@ def work(command: str, rest: list[str], root: Path) -> int:
     p.add_argument("--json", action="store_true")
     p.add_argument("--most", type=int, default=10)
     p.add_argument("--output", "-o")
-    ours, args = p.parse_known_args(rest) if command in ("check", "page") else (argparse.Namespace(json=True, output=None), rest)
-    if command == "page":
-        if not ours.output or not ours.output.lower().endswith((".html", ".htm")):
-            raise TreeError("Say where the page goes: --output tree.html")
-        if Path(ours.output).exists():
+    ours, args = p.parse_known_args(rest) if command in ("check", "page", "copy") else (argparse.Namespace(json=True, output=None), rest)
+    if command in ("page", "copy"):
+        ends = (".html", ".htm") if command == "page" else (".ged",)
+        if not ours.output or not ours.output.lower().endswith(ends):
+            raise TreeError(f"Say where the {command} goes: --output {'tree.html' if command == 'page' else 'cousin.ged'}")
+        if os.path.lexists(ours.output):
             raise TreeError(f"{ours.output} is there already. Choose another name, so that nothing gets lost.")
+    if command == "copy":
+        args.remove(trees[0])
+        if not any(a.startswith("--gedcom-version") for a in args):
+            args += ["--gedcom-version", "5.5.1"]  # the version that the most programs and sites can read
+        print(copy(home(root), Path(trees[0]), Path(ours.output), args, any(a.startswith("--root") for a in args)))
+        return 0
+    if command == "page":
         args += ["--output", ours.output]
     if command == "gaps" and not any(a.startswith("--format") for a in args):
         args += ["--format", "markdown"]
     done = run(home(root), [COMMANDS[command], *args])
     if done.returncode:
-        said = done.stderr.strip() or done.stdout.strip()
-        try:
-            said = json.loads(said)["error"]
-        except (ValueError, KeyError, TypeError):
-            pass
-        raise TreeError(said or "The program stopped without a word.")
+        raise TreeError(complaint(done))
     if command == "check" and ours.json:
         print(json.dumps(all_issues(home(root), [COMMANDS[command], *args], done.stdout), indent=2, ensure_ascii=False))
     elif command == "check":

@@ -117,7 +117,7 @@ Much works without a key: Sanborn maps, the text of old American newspapers, the
 | **Multi-Agent Coordinator CLI** | [`tools/coord.py`](tools/coord.py) & [`tools/handwriting_queue.py`](tools/handwriting_queue.py) | Zero-dependency Python 3.10+ coordinator shared across all Git worktrees via `<git-common-dir>/genealogy-coord/`: line claims, atomic source/scan ID reservations, per-site turn-taking & circuit breakers (with `familysearch.org` human-only lock out of the box), positive-control search/page logs, verified dead ends, cross-provider blind review (`blind-prep` strips PNG/JPEG metadata), **word-level uncertain-handwriting human verification queue** (`coord.py uncertain add\|list\|sheet\|resolve` with cropped word + line HTML review sheets), pre-merge magic-byte & secret/PII leak checks, and a read-only [disk and worktree audit](docs/MULTI_AGENT_WORKFLOW.md#9-keep-the-disk-clean) (`coord.py disk`). |
 | **Human desk & local MCP** | [`tools/desk.py`](tools/desk.py), [`tools/desk_sites.py`](tools/desk_sites.py) & [`tools/desk_mcp.py`](tools/desk_mcp.py) | One quiet local studio for the work only a person may do: web searches on 63 archives, promoted **Outreach** (letters & visits) and **Decisions** (agent forks & blind-review tie-breakers), a multi-word handwriting studio (deskew, split wipe, loupe), Companion sidecar mode, live Agent Pulse, SSE instant sync, `desk.py watch`, and a zero-dependency local MCP server (`tools/desk_mcp.py`). See [The Human Desk](#the-human-desk). |
 | **Who may search here?** | [`tools/archives.json`](tools/archives.json), [`tools/archives.py`](tools/archives.py) & [`tools/guard.py`](tools/guard.py) | One register of more than 200 archives: may a program search it, or only a person? Each entry has the reason, and who read it and when. An archive that nobody has checked is for a person, until your agent reads its `robots.txt` (`coord.py who HOST --look`). The guard is an optional hook for Claude Code, Codex, Hermes and Gemini CLI. It stops a web request to an archive that is for people only. See [the workflow](docs/MULTI_AGENT_WORKFLOW.md#4-take-turns-on-archive-websites-shared-circuit-breaker). |
-| **Family tree file** | [`tools/tree_file.py`](tools/tree_file.py) | Reads, checks and compares a GEDCOM file with [open-genealogy-kit](https://github.com/ParaProServices/open-genealogy-kit), without network and with living people hidden. See [Your Family Tree File](#your-family-tree-file-gedcom). |
+| **Family tree file** | [`tools/tree_file.py`](tools/tree_file.py) | Reads, checks and compares a GEDCOM file with [open-genealogy-kit](https://github.com/ParaProServices/open-genealogy-kit), without network and with living people hidden. It also makes a copy without living people that you can share. See [Your Family Tree File](#your-family-tree-file-gedcom). |
 | **Living people** | [`tools/living.py`](tools/living.py) | One rule for who counts as living (110 years, and an unknown birth year means living), a private list of their names outside Git, a scan of what goes out, and a test that proves the scan works. `coord.py check` uses it, and the guard keeps these names out of a web search. See [privacy](docs/PRIVACY_AND_ZERO_LEAKS.md#5-who-counts-as-living-and-a-check-that-you-can-test). |
 | **Setup page** | [`tools/setup.py`](tools/setup.py) | One local page to begin with: choose from 37 places and 14 subjects, add the matching skills, get the free archive keys, and add the rules for your agents. Agents can do the same with `choose`, `skills`, `rules` and `status`, but only a person can enter a key. See [Start here](#start-here). |
 | **Official Archive APIs CLI** | [`tools/archive_apis.py`](tools/archive_apis.py) | Unified zero-dependency CLI & `.env` key auditor (`doctor`) for official free archive API keys that avoid anonymous throttling: **National Archives Catalog API v2** (`NARA_API_KEY`, 10k req/mo), **GovInfo / `api.data.gov`** (`GOVINFO_API_KEY` for Private Relief Laws `PLAW` & Congressional Serial Set `SERIALSET`), **NYPL Digital Collections** (`NYPL_API_TOKEN`), and **Europeana** (`EUROPEANA_API_KEY`). It counts its own requests for each key and month, warns at 80 %, and stops before the limit of the National Archives key (10,000 a month). |
@@ -361,7 +361,7 @@ New versions are in the [changelog](CHANGELOG.md). What you do depends on how yo
 
 ## Your Family Tree File (GEDCOM)
 
-Ancestry, MyHeritage, and most genealogy programs can export your tree as one `.ged` file. Your agents can check it for mistakes, look people up, see where a line stops, compare it with the tree of a cousin, and make one web page of it.
+Ancestry, MyHeritage, and most genealogy programs can export your tree as one `.ged` file. Your agents can check it for mistakes, look people up, see where a line stops, compare it with the tree of a cousin, make one web page of it, and make a copy without living people that you can send to a cousin.
 
 ```bash
 python3 tools/tree_file.py install             # once, or the button on the setup page
@@ -381,6 +381,24 @@ ERROR: A parent was too old (1)
 - **Living people stay hidden from your agents.** A person counts as living for 110 years, unless the file says that they died. No option shows them.
 - **It never changes your file.** An agent gives you a list of changes, and you make them in your own program.
 - **It has no network and gets none of your tokens.** The kit takes both away before it starts the program.
+
+**A copy to share:**
+
+```bash
+python3 tools/tree_file.py copy family.ged --output cousin.ged
+python3 tools/tree_file.py copy family.ged --output cousin.ged --root @P9@ --direction ancestors   # one branch only
+```
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/tree-copy-dark.webp">
+    <img alt="Two small family trees of a made-up family, side by side. In “Your own file” all four people have names and dates. In “The copy to share” the grandparents are the same, the granddaughter is an empty place with the word Living, and her father, who died about 1995, is an empty place with the word Private. Below is what the command said." src="docs/assets/tree-copy-light.webp" width="820">
+  </picture>
+</p>
+
+Each person who may be living becomes an empty place, “Living” or “Private”, so that the lines stay connected. The copy has no name, date, place or note of them, and a note about somebody else that names them is taken out too. Your own name and address as the maker of the tree are out, and a line about a photo keeps only the name of its file. Every record gets a new number.
+
+Two rules decide who may be living, and one of them is enough to hide a person. A death counts here only with an exact date. The kit reads the finished copy again before it saves it, and tells you which lines you should read first. **Read the notes before you send it.** “My niece moved to Oslo” has no name that a program can find.
 
 The work is done by **[open-genealogy-kit](https://github.com/ParaProServices/open-genealogy-kit)** (ParaProServices, MIT). The kit takes one fixed version. We read the code that these commands run, test it with made-up living people, and compare every file with its Git hash. It needs Python 3.11. The project also has an MCP server, for example for Claude Desktop, and tools for DNA matches and citations.
 

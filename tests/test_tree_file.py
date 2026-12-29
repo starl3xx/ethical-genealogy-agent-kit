@@ -17,13 +17,25 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import bootstrap_skills as bs  # noqa: E402
+import living  # noqa: E402
 import tree_file  # noqa: E402
 
 STAND_IN = '''
 import json, os, sys, urllib.request
+def marks(path):  # like the real program, it hides a person who is marked as confidential; FORGETS plays a program with a fault
+    blocks = open(path, encoding="utf-8").read().split("\\n0 ")
+    return blocks, {b.split()[0]: "RESN confidential" in b and "FORGETS THE MARK" not in blocks[0] for b in blocks if " INDI" in b.split("\\n")[0]}
 def main():
     args = sys.argv[1:]
-    if args[0] == "parse":
+    if args[0] == "parse" and args[1].endswith("tree.ged"):
+        print(json.dumps({"individuals": {k: {"name": "Living" if v else "Somebody", "redacted": v} for k, v in marks(args[1])[1].items()}}))
+    elif args[0] == "export-gedcom":
+        blocks, hidden = marks(args[1])
+        kept = [b.split("\\n")[0] + "\\n1 NAME Living" if hidden.get(b.split()[0]) and "FORGETS THE COPY" not in blocks[0] else b for b in blocks]
+        with open(args[args.index("--output") + 1], "x", encoding="utf-8") as out:
+            out.write("\\n0 ".join(kept))
+        print(json.dumps({"counts": {"individuals": len(hidden), "families": 0, "sources": 1}, "redact_living": "SHOWS ALL" not in blocks[0], "redacted_individuals": sum(hidden.values())}))
+    elif args[0] == "parse":
         people = {"@I5@": {"name": "Robert Lincoln", "birth_year": 1843, "death_year": 1826}, "@I6@": {"name": "Living", "birth_year": None, "death_year": None}}
         print(json.dumps({"individuals": people}))
     elif args[0] == "validate" and "broken.ged" in args[1]:
@@ -158,6 +170,74 @@ class TreeFileTests(unittest.TestCase):
         self.assertEqual(json.loads(self.tree("gaps", "a.ged", "@I1@")[1])["args"], ["ahnentafel", "a.ged", "@I1@", "--format", "markdown"])
         self.assertEqual(self.tree("delta-apply", "a.json")[0], 2, "a command that writes is not for agents")
         self.assertEqual([self.tree()[0], self.tree("--help")[0]], [2, 0])
+
+    TREE = ("0 HEAD\n1 NOTE HEADNOTE\n0 @P91@ INDI\n1 NAME Ingrid /Solheim/\n1 BIRT\n2 DATE 1985\n0 @P92@ INDI\n1 NAME Olav /Solheim/\n1 BIRT\n2 DATE 1935\n1 DEAT\n2 DATE ABT 1995\n"
+            "0 @P93@ INDI\n1 NAME Marta /Weber/\n0 @P94@ INDI\n1 NAME Anders /Solheim/\n1 CHR\n2 DATE 1720\n1 OBJE\n2 FILE " + "/".join(["", "Users", "somebody", "Pictures", "grave.jpg"]) + "\n2 FILE https://example.org/a/b.jpg\n1 NOTE Farmer.\n0 TRLR\n")
+
+    def copy(self, text: str, *more: str, encoding: str = "utf-8") -> tuple[int, str, str, str]:
+        source, made = self.root / "family.ged", self.root / "cousin.ged"
+        source.write_bytes(text.encode(encoding))
+        before = source.read_bytes()
+        made.unlink(missing_ok=True)
+        code, out, err = self.tree("copy", "family.ged", "--output", "cousin.ged", *more)
+        self.assertEqual(source.read_bytes(), before, "the tree file is never changed")
+        return code, out, err, made.read_text(encoding="utf-8") if made.exists() else ""
+
+    def test_a_copy_hides_who_may_be_living_by_the_rule_of_the_kit(self):
+        self.put()
+        for encoding in ("utf-8", "utf-8-sig", "utf-16"):
+            code, out, err, made = self.copy(self.TREE, encoding=encoding)
+            self.assertEqual((code, err), (0, ""), encoding)
+            self.assertNotRegex(made, "Ingrid|Olav|Marta|1985|1995|Users|somebody", "a death that is only about a year is no proof")
+            self.assertIn("1 NAME Anders /Solheim/\n1 CHR\n2 DATE 1720\n1 OBJE\n2 FILE grave.jpg\n2 FILE https://example.org/a/b.jpg\n", made)
+            self.assertIn("cousin.ged: 4 people, 0 families, 1 source.", out)
+            self.assertIn("3 people are hidden", out)
+            self.assertIn("For 1 of them your file has no date", out)
+            self.assertNotIn("READ THESE LINES", out)
+        if os.name != "nt":
+            self.assertEqual((self.root / "cousin.ged").stat().st_mode & 0o077, 0, "only you can read it")
+
+    def test_the_mark_goes_to_the_right_person_in_every_kind_of_line(self):
+        for end in (b"\n", b"\r\n", b"\r"):
+            data = end.join([b"0 HEAD", b"0 @P91@ INDI", b"1 NAME A /B/", b"  0  @P911@  INDI ", b"0 @P91@ FAM", b"0 @P92@ INDI", b""])
+            self.assertEqual(tree_file.marked(data, {"@P91@", "@P92@"}).split(end),
+                             [b"0 HEAD", b"0 @P91@ INDI", b"1 RESN confidential", b"1 NAME A /B/", b"  0  @P911@  INDI ", b"0 @P91@ FAM", b"0 @P92@ INDI", b"1 RESN confidential", b""])
+
+    def test_a_program_with_a_fault_gives_no_copy(self):
+        self.put()
+        for fault in ("FORGETS THE MARK", "FORGETS THE COPY", "SHOWS ALL"):
+            code, out, err, made = self.copy(self.TREE.replace("HEADNOTE", fault))
+            self.assertEqual((code, out, made), (2, "", ""), fault)
+            self.assertIn("did not pass the check", err)
+            self.assertNotRegex(err, "Ingrid|Solheim")
+
+    def test_a_copy_names_the_lines_to_read_first(self):
+        self.put()
+        living.add(living.home(), [{"given": "Astrid", "surname": "Moen"}])
+        note = "Farmer.\n1 NOTE Told by Ing\n2 CONC rid Solheim, his niece.\n1 NOTE Letter from Astrid Moen.\n1 NOTE Scan in C:" + "\\".join(["", "Users", "somebody", "scans"]) + "\n1 NOTE See " + "/".join(["https://example.org", "home", "x"])
+        code, out, _, made = self.copy(self.TREE.replace("Farmer.", note))
+        rows = made.split("\n")
+        want = [n for n, row in enumerate(rows, 1) if "Told by" in row or "Astrid" in row or "Scan in" in row]
+        self.assertEqual((code, len(want)), (0, 3))
+        self.assertIn(f"a folder of your computer: {', '.join(map(str, want))}.", out)
+        self.assertNotRegex(out, "Ingrid|Astrid", "the lines, and not the names")
+        code, out, _, _ = self.copy(self.TREE.replace("Anders", "Ingrid Anna").replace("Farmer.", note))
+        self.assertIn("1 name of a living person is also the name of somebody who died", out)
+
+    def test_a_copy_that_cannot_be_checked_is_not_made(self):
+        self.put()
+        self.assertIn("holds no people", self.copy("Dear Ingrid,\n")[2])
+        code, _, err, made = self.copy(self.TREE.replace("@P93@", "@P9 3@"))
+        self.assertEqual((code, made), (2, ""))
+        self.assertIn("a record number that this tool cannot read", err)
+        (self.root / "there.ged").write_text("mine", encoding="utf-8")
+        for output, said in (("there.ged", "is there already"), ("family.ged", "is there already"), ("tree.html", "--output cousin.ged")):
+            self.assertIn(said, self.tree("copy", "family.ged", "--output", output)[2])
+        self.assertIn("--output cousin.ged", self.tree("copy", "family.ged")[2])
+        self.assertIn("Give the tree file", self.tree("copy", "--output", "x.ged")[2])
+        self.assertEqual((self.root / "there.ged").read_text(encoding="utf-8"), "mine")
+        self.put("0" * 40)
+        self.assertIn("needs the version of the program", self.tree("copy", "family.ged", "--output", "x.ged")[2])
 
     def test_the_installer_puts_a_program_beside_the_skills(self):
         info = bs.UPSTREAM_SOURCES[tree_file.NAME]

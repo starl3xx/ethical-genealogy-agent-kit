@@ -8,6 +8,8 @@ The rule stands in one place, the function `status`:
   - Only a child is known: the birth year of the child minus 12 is the latest possible birth year of the parent.
   - A death that somebody only claims, with no record, does not count. In a tree file, a death counts when it
     has an exact date that is not in the future. "About 1990" and a death with no date are claims.
+  - In a tree file, a burial or a cremation counts like a death. Nobody is born after their own baptism or death:
+    with no birth year, "baptised in 1720" or "died about 1750" is enough.
 
   python3 tools/living.py rule --born 1931 [--died 1999] [--death-record yes|no]   the answer, and why
   python3 tools/living.py add "Ingrid Solheim" "MacRae, Fiona"    put names on the private list
@@ -72,6 +74,7 @@ MARKS = re.compile("[\u0300-\u036f]")
 ODD = str.maketrans({"ø": "o", "æ": "ae", "œ": "oe", "ł": "l", "đ": "d", "ð": "d", "þ": "th"})
 CODED = re.compile(r"(?:%[0-9A-Fa-f]{2})+|\\u[0-9A-Fa-f]{4}")  # Ren%C3%A9 in a link, Ren\u00e9 in a JSON file
 TAG = re.compile(r"<[^<>]*>")
+EVENTS = {"BIRT": "born", "CHR": "baptised", "BAPM": "baptised", "DEAT": "died", "BURI": "died", "CREM": "died"}
 GEDCOM = re.compile(r"\s*(\d+)\s+(?:(@[^@\s]+@)\s+)?(\w+)(?:\s(.*))?$")
 
 Entry = dict[str, str]
@@ -287,8 +290,8 @@ def add(folder: Path, entries: list[Entry]) -> int:
 # A tree file
 # ---------------------------------------------------------------------------
 def read_tree(text: str) -> dict[str, dict[str, Any]]:
-    """The people of a GEDCOM file: names, dates of birth and of death, children. It reads only INDI, NAME, BIRT, DEAT, DATE,
-    FAMC, FAMS and CHIL, and passes over a line that it does not understand."""
+    """The people of a GEDCOM file: names, dates of birth and of death, children. It reads only INDI, NAME, BIRT, CHR, BAPM,
+    DEAT, BURI, CREM, DATE, FAMC, FAMS and CHIL, and passes over a line that it does not understand."""
     people: dict[str, dict[str, Any]] = {}
     families: dict[str, list[str]] = {}
     now: Any = None
@@ -300,20 +303,20 @@ def read_tree(text: str) -> dict[str, dict[str, Any]]:
         level, key, tag, value = int(line[1]), line[2], line[3].upper(), (line[4] or "").strip()
         if level == 0:
             kind, event = (tag if key else ""), ""
-            now = people.setdefault(key, {"names": [], "born": [], "died": [], "famc": [], "fams": [], "children": set()}) if kind == "INDI" else \
+            now = people.setdefault(key, {"names": [], "born": [], "baptised": [], "died": [], "famc": [], "fams": [], "children": set()}) if kind == "INDI" else \
                 families.setdefault(key, []) if kind == "FAM" else None
         elif level == 1 and now is not None:
-            event = tag if kind == "INDI" and tag in ("BIRT", "DEAT") else ""
+            event = EVENTS.get(tag, "") if kind == "INDI" else ""
             if kind == "FAM" and tag == "CHIL":
                 now.append(value)
             elif kind == "INDI" and tag == "NAME":
                 now["names"].append(value)
             elif kind == "INDI" and tag in ("FAMC", "FAMS"):
                 now[tag.lower()].append(value)
-            elif event == "DEAT":
+            elif event == "died":
                 now["died"].append("")  # a death without a date is only a claim
         elif level == 2 and event and tag == "DATE" and now is not None:
-            now["born" if event == "BIRT" else "died"].append(value)
+            now[event].append(value)
     parents: dict[str, list[str]] = {}
     for key, person in people.items():
         for family in person["fams"]:
@@ -326,29 +329,37 @@ def read_tree(text: str) -> dict[str, dict[str, Any]]:
     return people
 
 
-def from_tree(text: str, today: int | None = None) -> dict[str, Any]:
-    """Who counts as living in a tree file, by the rule. The names are in the answer, so the caller decides what a person sees."""
+def living_in(people: dict[str, dict[str, Any]], today: int | None = None) -> dict[str, int | None]:
+    """The people of `read_tree` who count as living by the rule: number in the file -> latest possible birth year."""
     today = today or datetime.now().year
-    people = read_tree(text)
     known: dict[str, int | None] = {}
 
     def latest(key: str) -> int | None:
-        """The latest possible birth year: from the birth, or from the oldest child. A circle in the file gives nothing."""
+        """The latest possible birth year: from the birth, or else from the baptism, the oldest child and the death. A circle in the file gives nothing."""
         if key not in known:
             known[key] = None
             years = [latest_year(d)[0] for d in people[key]["born"]]
             bounds = [year - PARENT_AGE for child in sorted(people[key]["children"]) if (year := latest(child)) is not None]
+            bounds += [year for d in people[key]["baptised"] + people[key]["died"] if (year := latest_year(d)[0]) is not None and year <= today]
             known[key] = max(years) if years and None not in years else min(bounds) if bounds else None  # type: ignore[type-var]
         return known[key]
 
-    out: dict[str, Any] = {"people": len(people), "living": 0, "no_birth": 0, "claimed": 0, "nameless": 0, "names": []}
-    seen: set[str] = set()
+    found: dict[str, int | None] = {}
     for key, person in people.items():
         deaths = [latest_year(d) for d in person["died"] if d]
         proved = any(exact and year is not None and year <= today for year, exact in deaths)
-        year = latest(key)
-        if status(latest=year, death_record=proved, today=today)[0] == NOT_LIVING:
-            continue
+        if status(latest=latest(key), death_record=proved, today=today)[0] == LIVING:
+            found[key] = latest(key)
+    return found
+
+
+def from_tree(text: str, today: int | None = None) -> dict[str, Any]:
+    """Who counts as living in a tree file, by the rule. The names are in the answer, so the caller decides what a person sees."""
+    people = read_tree(text)
+    out: dict[str, Any] = {"people": len(people), "living": 0, "no_birth": 0, "claimed": 0, "nameless": 0, "names": []}
+    seen: set[str] = set()
+    for key, year in living_in(people, today).items():
+        person = people[key]
         out["living"] += 1
         out["no_birth"] += year is None
         out["claimed"] += bool(person["died"])

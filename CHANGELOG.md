@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.46 — 2026-12-29
+
+- New: a copy of your family tree file that you can share. `python3 tools/tree_file.py copy family.ged --output cousin.ged` leaves out the name, dates, places and notes of each person who may be living, also in the notes about other people. With `--root` it copies one branch only. Your own file stays as it is.
+- The copy is strict. Two rules decide who may be living, and one of them is enough to hide a person. The kit reads the finished copy again before it saves it, and tells you which lines to read first. If something does not fit, there is no copy.
+- The copy has no folders of your computer in the lines about photos, and no name or address of the person who made the tree.
+- `living.py from-tree` also reads baptisms, burials and cremations. A person with only a baptism in 1720, or a death about 1750, no longer counts as living.
+
 ## 1.0.45 — 2026-12-29
 
 - Family tree files: the kit takes version 0.2.0 of open-genealogy-kit. It also hides living people in descriptions of land and in the homes of a family. Get it with `python3 tools/tree_file.py install`, or with the button on the setup page. The version that you have goes on working until then.
