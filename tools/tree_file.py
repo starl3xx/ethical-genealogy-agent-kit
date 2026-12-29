@@ -16,6 +16,7 @@ no network, none of the tokens in your shell, and living people stay hidden.
 
 It never changes your tree file. A person counts as living for 110 years, unless the file says that they died.
 There is no option that shows living people. To see them, open the file in your own genealogy program.
+One limit: the number of a record is shown as it is. In a file that you wrote by hand, do not use a name as a number (@Anna_Berg@).
 """
 from __future__ import annotations
 
@@ -35,6 +36,7 @@ NEEDS = bootstrap.UPSTREAM_SOURCES[NAME]["python"]
 VERSION = ".".join(map(str, NEEDS))
 COMMANDS = {"check": "validate", "find": "search", "line": "trace", "gaps": "ahnentafel", "compare": "diff", "page": "export-atlas", "scan": "pii-scan"}
 TREES = {"compare": 2, "scan": 0}  # how many tree files a command reads; the others read one
+ASKS = {"find": 'what to look for: find family.ged "Lincoln"', "line": "the number of the person: line family.ged @I1@", "gaps": "the number of the person: gaps family.ged @I1@"}
 # What each command takes. A fixed list, because the program also understands a part of the name of an option, and it has
 # an option that shows living people.
 OPTIONS = {
@@ -141,12 +143,40 @@ def summary(found: dict[str, Any], names: dict[str, str], name: str, most: int) 
         for i in issues[:most]:
             person = names.get(i.get("xref") or "", "")
             said = "" if code == "unsourced_individual" else i["message"]
+            said = said if len(said) <= 300 else said[:300].rsplit(" ", 1)[0] + " … (--json shows all of it)"  # one message can name thousands of people
             lines.append("  " + " ".join(x for x in (i.get("xref") or "-", person + (":" if person and said else ""), said) if x))
         if len(issues) > most:
             lines.append(f"  ... and {len(issues) - most} more (--most {len(issues)})")
     if not found["issues"]:
         lines.append("No problem found. That is no proof that the tree is right: read the sources.")
     return "\n".join(lines)
+
+
+def plain(rest: list[str]) -> list[str]:
+    """The files and words of a command, without its options and their values."""
+    found, value = [], False
+    for given in rest:
+        if value:
+            value = False
+        elif given.startswith("-"):
+            value = given != "--json" and "=" not in given
+        else:
+            found.append(given)
+    return found
+
+
+def all_issues(program: Path, args: list[str], said: str) -> dict[str, Any]:
+    """The whole answer of `validate`. Since version 0.2.0 the program gives its issues in pages and lists 25 at first."""
+    found = json.loads(said)
+    page = found.pop("pagination", None)
+    while page and page["next_offset"] is not None:
+        more = run(program, [*args, "--limit", "1000", "--offset", str(page["next_offset"])])
+        if more.returncode:
+            raise TreeError("The program stopped before the end of its list. Run the check again.")
+        rest = json.loads(more.stdout)
+        found["issues"] += rest["issues"]
+        page = rest["pagination"]
+    return found
 
 
 def work(command: str, rest: list[str], root: Path) -> int:
@@ -160,9 +190,12 @@ def work(command: str, rest: list[str], root: Path) -> int:
         raise TreeError("The program for tree files is not here yet. Get it once: python3 tools/tree_file.py install (or the button on the setup page).")
     if where == "old":
         print("NOTE: the kit has another version of the program now. Get it with: python3 tools/tree_file.py install", file=sys.stderr)
-    trees = [a for a in rest if not a.startswith("-") and a.lower().endswith((".ged", ".gedcom"))]
+    words = plain(rest)
+    trees = [a for a in words if a.lower().endswith((".ged", ".gedcom"))]
     if len(trees) < TREES.get(command, 1):
         raise TreeError(f"Give {'two tree files' if command == 'compare' else 'the tree file'} (.ged). Any genealogy program or site can export one, as GEDCOM.")
+    if command in ASKS and len(words) < 2:  # with one word only, the program would look for a tree file in this folder by itself
+        raise TreeError(f"Also give {ASKS[command]}")
     p = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     p.add_argument("--json", action="store_true")
     p.add_argument("--most", type=int, default=10)
@@ -184,9 +217,11 @@ def work(command: str, rest: list[str], root: Path) -> int:
         except (ValueError, KeyError, TypeError):
             pass
         raise TreeError(said or "The program stopped without a word.")
-    if command == "check" and not ours.json:
+    if command == "check" and ours.json:
+        print(json.dumps(all_issues(home(root), [COMMANDS[command], *args], done.stdout), indent=2, ensure_ascii=False))
+    elif command == "check":
         parsed = run(home(root), ["parse", trees[0]])
-        print(summary(json.loads(done.stdout), names_of(parsed.stdout) if parsed.returncode == 0 else {}, Path(trees[0]).name, max(1, ours.most)))
+        print(summary(all_issues(home(root), [COMMANDS[command], *args], done.stdout), names_of(parsed.stdout) if parsed.returncode == 0 else {}, Path(trees[0]).name, max(1, ours.most)))
         print("\nPeople who may be living are hidden.")
     else:
         print(done.stdout, end="")

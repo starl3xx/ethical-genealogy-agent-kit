@@ -1,6 +1,6 @@
 {
  "about": "Each line that skill_check.py finds in the pinned skills, with what the person who read it decided. The key is the mark of the line. When a pin moves, read the new hits and add them here.",
- "read": "2026-12-28",
+ "read": "2026-12-29",
  "skills": {
   "archive-checklists": {
    "d1773f4d1a6c": "closed-archive, .claude/skills/gedcom-export/SKILL.md: Writes a file that a person can import. No program opens the sites. The rules of the kit forbid `--living include`.",
@@ -81,6 +81,9 @@
   "middle-eastern-armenian-romani-and-post-soviet-genealogy": {
    "11666ed62800": "signed-in, scripts/global_displaced_cli.py: Keeps the cookies of a public search form for one search. No login.",
    "9b7708d00a8a": "signed-in, scripts/global_displaced_cli.py: Keeps the cookies of a public search form for one search. No login."
+  },
+  "open-genealogy": {
+   "e77d47c6ce39": "installs, open_genealogy/cli.py: A comment about a temporary installation. The line installs nothing, and tree_file.py never runs this command."
   },
   "pacific-islander-polynesian-micronesian-melanesian-genealogy": {
    "6205b8fc1b81": "closed-archive, scripts/pacific_islander_cli.py: Makes a link for a person from an open Wikidata number. It opens nothing."
