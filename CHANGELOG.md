@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.42 — 2026-12-29
+
+- The human desk is easier to use with a finger, with the keyboard, and with a screen reader: larger areas to click, a clear ring around the thing that has the focus, and names for each part of the jump menu (Cmd+K or Ctrl+K).
+- An answer opens its fields without drawing the page again. The scan stays where it is while you choose a reading.
+- Paste a picture on a job before you choose an answer: the desk now takes it as *Found*. Until now it did nothing.
+- A click beside a window closes it, but never a lead that you have begun to write.
+
 ## 1.0.41 — 2026-12-29
 
 - The human desk has a new page. The list and the open job stand side by side and scroll on their own, and the answers stay in view at the bottom. Keys 1 to 4 choose an answer. Paste a link, a quote or a picture anywhere on a job, and it goes into the answer.
