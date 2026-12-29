@@ -56,9 +56,14 @@ class CoordTests(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertIn("AI agents", err)
         for site in ("notfilae.com", "archion.de.example.org", "myancestry.com", "archive.org", "www.cultura.gov.it"):
-            self.assertEqual(self.run_cmd(["turn", "status", site])[0], 0, site)
-        for domain, (_, _, terms) in coord.PEOPLE_ONLY.items():
-            self.assertIn(domain, terms)
+            self.assertNotIn("LOCKED", self.run_cmd(["turn", "status", site])[1], site)
+
+    def test_the_pause_can_stand_before_or_after_the_site(self):
+        for args in (["archive.org", "--gap", "0"], ["archive.org", "--gap=0"], ["--gap", "0", "archive.org"], ["archive.org", "--gap", "0.1"]):
+            for dashes in (["--"], []):
+                rc, _, err = self.run_cmd(["turn", "run", *args, *dashes, sys.executable, "-c", "raise SystemExit(7)"])
+                self.assertEqual(rc, 7, f"{args} {dashes} {err}")
+        self.assertEqual(self.run_cmd(["turn", "run", "archive.org", "--gap", "soon", "--", "ls"])[0], 2)
 
     def test_a_person_can_open_a_lock_and_old_records_get_one(self):
         self.assertEqual(self.run_cmd(["turn", "clear", "www.freereg.org.uk"])[0], 2)

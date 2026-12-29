@@ -25,10 +25,7 @@ from datetime import date, timedelta
 from typing import Any, Callable
 from urllib.parse import quote, urlencode, urlsplit
 
-try:
-    from coord import PEOPLE_ONLY
-except ImportError:  # this file and desk.py used without coord.py
-    PEOPLE_ONLY = {}
+import archives
 
 CHECKED = "2026-12-28"
 
@@ -122,20 +119,6 @@ GENETEKA_REGIONS = {
     "15wp": ("wielkopolskie", "greater poland", "poznań"), "16zp": ("zachodniopomorskie", "west pomerania", "szczecin"),
     "21uk": ("ukraine",), "22br": ("belarus",), "23lt": ("lithuania",),
 }
-
-# An agent can do these itself, so they do not belong on a person's list without a reason.
-AGENTS_CAN = {
-    "openarchieven.nl": "the open-archives-and-books skill",
-    "openarch.nl": "the open-archives-and-books skill",
-    "delpher.nl": "the dutch-flemish-benelux-genealogy skill",
-    "archive.org": "tools/loc_bridge.py ia-loc, or the open-archives-and-books skill",
-    "catalog.archives.gov": "tools/archive_apis.py nara",
-    "1950census.archives.gov": "the us-vital-census-bridge skill",
-    "thegazette.co.uk": "the open-archives-and-books skill",
-    "tile.loc.gov": "tools/loc_bridge.py iiif",
-    "govinfo.gov": "tools/archive_apis.py govinfo",
-}
-
 
 # ---------------------------------------------------------------------------
 # The facts of one search
@@ -885,7 +868,7 @@ def _other(s: dict[str, Any]) -> Built:
 # ---------------------------------------------------------------------------
 # kind    what it holds, for the filter
 # cost    what a person needs to get in
-# why     why a person must do it. An archive on the PEOPLE_ONLY list of coord.py takes the reason from there.
+# why     why a person must do it. Only for a site that is not in archives.json, which holds the reasons of all archives.
 # open    how the search gets into the archive: "link", "line" (paste it) or "form" (fill it in)
 # signs   ? and * as the archive reads them, and how many plain letters must come first
 # facts   what to know, for the person and the agent
@@ -893,10 +876,6 @@ def _other(s: dict[str, Any]) -> Built:
 # span    the years that it holds, as (first, last); None where there is no sharp end
 # holds   the kinds of event that it holds, if not all. An empty tuple means that it is not about events.
 # tell    what to do with a fact that the archive cannot take
-# agents  how an agent can do it, if the site permits programs. Then an agent must say why a person should do it.
-RULES = "The rules of the site keep programs out of its search."
-NO_AI = "The rules of the site keep AI agents out."
-GATE = "The site stops programs at the door."
 OPEN = "An agent can search this one too. Use it when you want to look yourself."
 EZPAARSE = "https://github.com/ezpaarse-project/ezpaarse-platforms/blob/master/hsc/parser.js"
 GALLICAGRAM = "https://github.com/regicid/docker_gallicagram/blob/master/gallicagram/server.R"
@@ -904,10 +883,10 @@ TAJCHERT = "https://github.com/tajchert/genealogy-research/tree/main/skills/news
 KINLOOM = "https://github.com/Tiberriver256/kinloom/tree/main/packages/cli/src/commands/records/clients"
 
 
-def _papers(name: str, area: str | tuple[str, ...], host: str, builder: Callable[[dict[str, Any]], Built], why: str, source: str,
+def _papers(name: str, area: str | tuple[str, ...], host: str, builder: Callable[[dict[str, Any]], Built], source: str,
             *facts: str, link: str = "in use", cost: str = "Free", dates: bool = True, place: str = "Choose the place or the paper beside the results.", **more: Any) -> dict[str, Any]:
     """The table entry of a site of newspapers. They are alike, so each one says only what is its own."""
-    return {"area": (area,) if isinstance(area, str) else area, "name": name, "host": host, "kind": "Newspapers", "cost": cost, "why": why,
+    return {"area": (area,) if isinstance(area, str) else area, "name": name, "host": host, "kind": "Newspapers", "cost": cost,
             "open": "link", "link": link, "build": builder, "signs": None, "save": "Save the page image. Write down the paper, the date and the page.",
             "facts": list(facts) or ["The first search wants all the words on one page. The second one wants the names side by side."],
             "tell": {"place": place, "paper": "Choose the newspaper beside the results.", **({} if dates else {"from": "Choose the years beside the results."})},
@@ -960,7 +939,6 @@ SITES: dict[str, dict[str, Any]] = {
     },
     "newspapers": {
         "name": "Newspapers.com", "host": "newspapers.com", "kind": "Newspapers", "cost": "Paid, or a library card",
-        "why": "The pages open only for subscribers.",
         "open": "link", "link": "in use", "build": _newspapers,
         "signs": {"one": "?", "many": "*"},
         "save": "Clip the article. Save the clipping with the name of the paper, the date and the page.",
@@ -972,7 +950,6 @@ SITES: dict[str, dict[str, Any]] = {
     },
     "proquest": {
         "name": "ProQuest newspapers", "host": "proquest.com", "kind": "Newspapers", "cost": "Library card",
-        "why": "You sign in through your library.",
         "open": "line", "link": "none", "build": _proquest,
         "signs": {"one": "?", "many": "*", "plain": 1},
         "save": "Save the page as a PDF, with the date and the page number in its name.",
@@ -986,7 +963,6 @@ SITES: dict[str, dict[str, Any]] = {
     "town-papers": {
         "area": ("united states",),
         "name": "Community History Archives", "host": "historyarchives.online", "kind": "Newspapers", "cost": "Free",
-        "why": "The site asks visitors to prove that they are human.",
         "open": "link", "link": "in use", "build": _advantage, "signs": {},
         "save": "Save the whole page as a PDF. Write down the date line and the column.",
         "facts": ["Each town or library has its own address. We found no public guide, so this comes from use.",
@@ -1021,7 +997,6 @@ SITES: dict[str, dict[str, Any]] = {
     "genealogybank": {
         "area": ("united states",),
         "name": "GenealogyBank", "host": "genealogybank.com", "kind": "Newspapers", "cost": "Paid",
-        "why": "The pages open only for subscribers.",
         "open": "form", "link": "none",
         "build": _form("https://www.genealogybank.com/", ("Last name", "surname"), ("First name", "given"),
                        ("Include keywords", "words"), ("Date range", "dates"), more=_in_print),
@@ -1036,7 +1011,6 @@ SITES: dict[str, dict[str, Any]] = {
     "fulton": {
         "area": ("united states", "canada"),
         "name": "Old Fulton New York Post Cards", "host": "fultonhistory.com", "kind": "Newspapers", "cost": "Free",
-        "why": "The search page works only in a browser, and no link can hold a search.",
         "open": "line", "link": "none", "build": _fulton, "signs": {"one": "?", "plain": 0},
         "save": "Save the page as a PDF. Its file name holds the paper and the year, but check the date on the page.",
         "facts": ["Choose “boolean” as the kind of search before you paste the line.",
@@ -1061,7 +1035,6 @@ SITES: dict[str, dict[str, Any]] = {
     "newspaperarchive": {
         "area": ("united states",),
         "name": "NewspaperArchive", "host": "newspaperarchive.com", "kind": "Newspapers", "cost": "Paid, or free through a library (Iowa papers: through the State Historical Society of Iowa)",
-        "why": "The site stops programs, and it needs an account or the way in through a library.",
         "open": "link", "link": "in use", "build": _newspaperarchive, "signs": None,
         "save": "Save the page image. Write down the paper, the date and the page.",
         "facts": ["The link holds the words, the state and the days.",
@@ -1072,111 +1045,105 @@ SITES: dict[str, dict[str, Any]] = {
     },
     # The newspapers of single states
     "california-papers": _papers(
-        "California Digital Newspaper Collection", "california", "cdnc.ucr.edu", _veridian("https://cdnc.ucr.edu/"), "The site asks visitors to prove that they are human.",
-        "https://cdnc.ucr.edu/?a=p&p=help", "Quotation marks keep words together.", "The link holds the years. The lists beside the results have the counties and the papers.", signs={"one": "?", "many": "*"}),
+        "California Digital Newspaper Collection", "california", "cdnc.ucr.edu", _veridian("https://cdnc.ucr.edu/"), "https://cdnc.ucr.edu/?a=p&p=help", "Quotation marks keep words together.", "The link holds the years. The lists beside the results have the counties and the papers.", signs={"one": "?", "many": "*"}),
     "colorado-papers": _papers(
-        "Colorado Historic Newspapers", "colorado", "coloradohistoricnewspapers.org", _veridian("https://www.coloradohistoricnewspapers.org/"), RULES, EZPAARSE, signs={"one": "?", "many": "*"}),
+        "Colorado Historic Newspapers", "colorado", "coloradohistoricnewspapers.org", _veridian("https://www.coloradohistoricnewspapers.org/"), EZPAARSE, signs={"one": "?", "many": "*"}),
     "georgia-papers": _papers(
-        "Georgia Historic Newspapers", "georgia", "gahistoricnewspapers.galileo.usg.edu", _open_oni("https://gahistoricnewspapers.galileo.usg.edu/"), OPEN,
-        "https://gahistoricnewspapers.galileo.usg.edu/about/api", link="tested", agents="its search pages, one request at a time"),
+        "Georgia Historic Newspapers", "georgia", "gahistoricnewspapers.galileo.usg.edu", _open_oni("https://gahistoricnewspapers.galileo.usg.edu/"), "https://gahistoricnewspapers.galileo.usg.edu/about/api", link="tested"),
     "illinois-papers": _papers(
-        "Illinois Digital Newspaper Collections", "illinois", "idnc.library.illinois.edu", _veridian("https://idnc.library.illinois.edu/"), "The site asks visitors to prove that they are human.",
-        "https://idnc.library.illinois.edu/?a=p&p=help", "Quotation marks keep words together. With \"Mary Todd\"~3 up to three words can stand between the two.",
+        "Illinois Digital Newspaper Collections", "illinois", "idnc.library.illinois.edu", _veridian("https://idnc.library.illinois.edu/"), "https://idnc.library.illinois.edu/?a=p&p=help", "Quotation marks keep words together. With \"Mary Todd\"~3 up to three words can stand between the two.",
         "The link holds the years. The lists beside the results have the counties and the papers.", signs={"one": "?", "many": "*"}),
     "indiana-papers": _papers(
-        "Hoosier State Chronicles", "indiana", "newspapers.library.in.gov", _veridian("https://newspapers.library.in.gov/"), GATE, EZPAARSE, signs={"one": "?", "many": "*"}),
+        "Hoosier State Chronicles", "indiana", "newspapers.library.in.gov", _veridian("https://newspapers.library.in.gov/"), EZPAARSE, signs={"one": "?", "many": "*"}),
     "michigan-papers": _papers(
-        "Digital Michigan Newspapers", "michigan", "digmichnews.cmich.edu", _veridian("https://digmichnews.cmich.edu/"), RULES, KINLOOM, signs={"one": "?", "many": "*"}),
+        "Digital Michigan Newspapers", "michigan", "digmichnews.cmich.edu", _veridian("https://digmichnews.cmich.edu/"), KINLOOM, signs={"one": "?", "many": "*"}),
     "nebraska-papers": _papers(
-        "Nebraska Newspapers", "nebraska", "nebnewspapers.unl.edu", _open_oni("https://nebnewspapers.unl.edu/"), GATE, TAJCHERT),
+        "Nebraska Newspapers", "nebraska", "nebnewspapers.unl.edu", _open_oni("https://nebnewspapers.unl.edu/"), TAJCHERT),
     "north-carolina-papers": _papers(
-        "North Carolina Newspapers (DigitalNC)", "north carolina", "newspapers.digitalnc.org", _open_oni("https://newspapers.digitalnc.org/"), OPEN,
-        "https://newspapers.digitalnc.org/", link="tested", agents="its search pages, one request at a time"),
+        "North Carolina Newspapers (DigitalNC)", "north carolina", "newspapers.digitalnc.org", _open_oni("https://newspapers.digitalnc.org/"), "https://newspapers.digitalnc.org/", link="tested"),
     "ohio-papers": _papers(
-        "Ohio Memory", "ohio", "ohiomemory.org", _press(lambda words, first, last: "https://ohiomemory.org/digital/search/searchterm/" + quote(words, safe=""), ""), RULES, TAJCHERT,
+        "Ohio Memory", "ohio", "ohiomemory.org", _press(lambda words, first, last: "https://ohiomemory.org/digital/search/searchterm/" + quote(words, safe=""), ""), TAJCHERT,
         "It has newspapers, and also photos, letters and books.", dates=False),
     "oklahoma-papers": _papers(
         "Gateway to Oklahoma History", "oklahoma", "gateway.okhistory.org",
-        _press(lambda words, first, last: link("https://gateway.okhistory.org/search/", q=words, t="fulltext"), ""), NO_AI, TAJCHERT, "It has newspapers, and also photos and maps.", dates=False),
+        _press(lambda words, first, last: link("https://gateway.okhistory.org/search/", q=words, t="fulltext"), ""), TAJCHERT, "It has newspapers, and also photos and maps.", dates=False),
     "oregon-papers": _papers(
-        "Historic Oregon Newspapers", "oregon", "oregonnews.uoregon.edu", _open_oni("https://oregonnews.uoregon.edu/"), GATE, "https://github.com/uoregon-libraries/oni-wrapper"),
+        "Historic Oregon Newspapers", "oregon", "oregonnews.uoregon.edu", _open_oni("https://oregonnews.uoregon.edu/"), "https://github.com/uoregon-libraries/oni-wrapper"),
     "south-carolina-papers": _papers(
-        "Historical Newspapers of South Carolina", "south carolina", "historicnewspapers.sc.edu", _open_oni("https://historicnewspapers.sc.edu/", "%m/%d/%Y"), RULES, TAJCHERT),
+        "Historical Newspapers of South Carolina", "south carolina", "historicnewspapers.sc.edu", _open_oni("https://historicnewspapers.sc.edu/", "%m/%d/%Y"), TAJCHERT),
     "texas-papers": _papers(
         "Portal to Texas History", "texas", "texashistory.unt.edu",
-        _press(lambda words, first, last: link("https://texashistory.unt.edu/search/", q=words, t="fulltext", fq="dc_type:text_newspaper"), ""), NO_AI, TAJCHERT,
+        _press(lambda words, first, last: link("https://texashistory.unt.edu/search/", q=words, t="fulltext", fq="dc_type:text_newspaper"), ""), TAJCHERT,
         "The link asks for newspapers only. The Portal also has photos, maps and yearbooks.", dates=False),
     "utah-papers": _papers(
         "Utah Digital Newspapers", "utah", "newspapers.lib.utah.edu",
         _press(lambda words, first, last: link("https://newspapers.lib.utah.edu/search", q=words, year_start=first and first.year, year_end=last and last.year), "years"),
-        "The site checks each browser before it opens.", "https://newspapers.lib.utah.edu/search/advanced", link="tested"),
+        "https://newspapers.lib.utah.edu/search/advanced", link="tested"),
     "virginia-papers": _papers(
-        "Virginia Chronicle", "virginia", "virginiachronicle.com", _veridian("https://virginiachronicle.com/"), RULES, EZPAARSE, signs={"one": "?", "many": "*"}),
+        "Virginia Chronicle", "virginia", "virginiachronicle.com", _veridian("https://virginiachronicle.com/"), EZPAARSE, signs={"one": "?", "many": "*"}),
     "washington-papers": _papers(
-        "Washington Digital Newspapers", "washington", "washingtondigitalnewspapers.org", _veridian("https://washingtondigitalnewspapers.org/"), GATE, EZPAARSE, signs={"one": "?", "many": "*"}),
+        "Washington Digital Newspapers", "washington", "washingtondigitalnewspapers.org", _veridian("https://washingtondigitalnewspapers.org/"), EZPAARSE, signs={"one": "?", "many": "*"}),
     # The newspapers of other countries
     "australian-papers": _papers(
-        "Trove newspapers", "australia", "trove.nla.gov.au", _trove, NO_AI, "https://github.com/wragge/trove_query_parser",
+        "Trove newspapers", "australia", "trove.nla.gov.au", _trove, "https://github.com/wragge/trove_query_parser",
         "The link holds the words, the state and the days.", "Trove also has the government gazettes, with wills and land.", place="Choose the state or the paper beside the results."),
     "austrian-papers": _papers(
         "ANNO, newspapers of the Austrian National Library", "austria", "anno.onb.ac.at",
         _press(lambda words, first, last: link("https://anno.onb.ac.at/anno-suche/complex", text=words, dateMode="date" if first else "", dateFrom=_iso(first), dateTo=_iso(last), **{"from": 1})),
-        OPEN, "https://anno.onb.ac.at/anno-suche/", "It also has German papers from Bohemia, Hungary and Slovenia. A death notice is a “Todesanzeige”.",
-        link="tested", agents="its search page, one request at a time"),
+        "https://anno.onb.ac.at/anno-suche/", "It also has German papers from Bohemia, Hungary and Slovenia. A death notice is a “Todesanzeige”.",
+        link="tested"),
     "belgian-papers": _papers(
-        "BelgicaPress", "belgium", "belgicapress.be", _press(_belgian), GATE, GALLICAGRAM, "The papers are in French, Dutch and German. Newer papers open only in the library in Brussels."),
+        "BelgicaPress", "belgium", "belgicapress.be", _press(_belgian), GALLICAGRAM, "The papers are in French, Dutch and German. Newer papers open only in the library in Brussels."),
     "british-papers": _papers(
-        "British Newspaper Archive", ("england", "wales", "scotland", "ireland", "northern ireland"), "britishnewspaperarchive.co.uk", _press(_british), GATE, GALLICAGRAM,
+        "British Newspaper Archive", ("england", "wales", "scotland", "ireland", "northern ireland"), "britishnewspaperarchive.co.uk", _press(_british), GALLICAGRAM,
         "A search is free, and you see a line of each result. You pay to open the page.", cost="Paid, the search is free"),
     "canadian-papers": _papers(
-        "Canadiana", "canada", "canadiana.ca", _press(_canadiana, "years"), RULES, TAJCHERT, "It has early newspapers, books and directories. Each result is a whole issue or book: search again inside it."),
+        "Canadiana", "canada", "canadiana.ca", _press(_canadiana, "years"), TAJCHERT, "It has early newspapers, books and directories. Each result is a whole issue or book: search again inside it."),
     "danish-papers": _papers(
-        "Mediestream", "denmark", "statsbiblioteket.dk", _press(_danish), RULES, KINLOOM, "Papers older than 100 years open at home. A death notice is a “dødsannonce”."),
+        "Mediestream", "denmark", "statsbiblioteket.dk", _press(_danish), KINLOOM, "Papers older than 100 years open at home. A death notice is a “dødsannonce”."),
     "dutch-papers": _papers(
         "Delpher newspapers", "netherlands", "delpher.nl", _press(lambda words, first, last: link("https://www.delpher.nl/nl/kranten/results", query=words, coll="ddd"), ""),
-        "The rules of the site keep programs off its pages. Agents use the open data service of the library.", "https://kbnlwikimedia.github.io/WikimediaKBURLReplacement/stories/Making%20references%20to%20Dutch%20newspapers%20in%20Wikipedia%20more%20sustainable.html",
-        "A death notice is an “overlijdensbericht”. The family often signs it: search for “weduwe” with the surname.", dates=False, agents="the dutch-flemish-benelux-genealogy skill"),
+        "https://kbnlwikimedia.github.io/WikimediaKBURLReplacement/stories/Making%20references%20to%20Dutch%20newspapers%20in%20Wikipedia%20more%20sustainable.html",
+        "A death notice is an “overlijdensbericht”. The family often signs it: search for “weduwe” with the surname.", dates=False),
     "estonian-papers": _papers(
-        "DIGAR, Estonian newspapers", "estonia", "dea.digar.ee", _veridian("https://dea.digar.ee/"), GATE, TAJCHERT, "It also has papers in German and Russian.", signs={"one": "?", "many": "*"}),
+        "DIGAR, Estonian newspapers", "estonia", "dea.digar.ee", _veridian("https://dea.digar.ee/"), TAJCHERT, "It also has papers in German and Russian.", signs={"one": "?", "many": "*"}),
     "finnish-papers": _papers(
         "Digi, newspapers of the National Library of Finland", "finland", "digi.kansalliskirjasto.fi",
-        _press(lambda words, first, last: link("https://digi.kansalliskirjasto.fi/search", query=words, formats="NEWSPAPER", startDate=_iso(first), endDate=_iso(last))), RULES, KINLOOM,
+        _press(lambda words, first, last: link("https://digi.kansalliskirjasto.fi/search", query=words, formats="NEWSPAPER", startDate=_iso(first), endDate=_iso(last))), KINLOOM,
         "The papers are in Finnish and Swedish. A death notice is a “kuolinilmoitus” or a “dödsannons”."),
     "french-papers": _papers(
-        "Gallica newspapers", "france", "gallica.bnf.fr", _press(_gallica), GATE, GALLICAGRAM, "The link asks for newspapers and magazines only. A death notice is an “avis de décès”."),
+        "Gallica newspapers", "france", "gallica.bnf.fr", _press(_gallica), GALLICAGRAM, "The link asks for newspapers and magazines only. A death notice is an “avis de décès”."),
     "german-papers": _papers(
-        "German Newspaper Portal", "germany", "deutsche-digitale-bibliothek.de", _press(_german), RULES, GALLICAGRAM, "A death notice is a “Todesanzeige”. Old print can turn s into f."),
+        "German Newspaper Portal", "germany", "deutsche-digitale-bibliothek.de", _press(_german), GALLICAGRAM, "A death notice is a “Todesanzeige”. Old print can turn s into f."),
     "luxembourg-papers": _papers(
         "eluxemburgensia", "luxembourg", "eluxemburgensia.lu",
         _press(lambda words, first, last: link("https://eluxemburgensia.lu/search", query=words, documentType="newspaper,serial", startDate=_iso(first), endDate=_iso(last), rows=20, start=0)),
-        OPEN, "https://eluxemburgensia.lu/", "The papers are in German and French.", link="tested", agents="its search page, one request at a time"),
+        "https://eluxemburgensia.lu/", "The papers are in German and French.", link="tested"),
     "new-zealand-papers": _papers(
         "Papers Past", "new zealand", "paperspast.natlib.govt.nz",
         _press(lambda words, first, last: link("https://paperspast.natlib.govt.nz/newspapers", query=words, start_date=_written(first, "%d-%m-%Y"), end_date=_written(last, "%d-%m-%Y"))),
-        GATE, "https://github.com/GLAM-Workbench/digitalnz"),
+        "https://github.com/GLAM-Workbench/digitalnz"),
     "norwegian-papers": _papers(
         "Norwegian newspapers (National Library)", "norway", "nb.no",
         _press(lambda words, first, last: link("https://www.nb.no/search", q=words, mediatype="aviser", fromDate=_written(first, "%Y%m%d"), toDate=_written(last, "%Y%m%d"))),
-        OPEN, "https://www.nb.no/search?mediatype=aviser", "Some papers open only in a Norwegian library. A death notice is a “dødsannonse”.", link="tested", agents="its search page, one request at a time"),
+        "https://www.nb.no/search?mediatype=aviser", "Some papers open only in a Norwegian library. A death notice is a “dødsannonse”.", link="tested"),
     "spanish-papers": _papers(
-        "Hemeroteca Digital", "spain", "hemerotecadigital.bne.es", _press(_spanish), RULES, GALLICAGRAM, "A death notice is an “esquela”."),
+        "Hemeroteca Digital", "spain", "hemerotecadigital.bne.es", _press(_spanish), GALLICAGRAM, "A death notice is an “esquela”."),
     "swedish-papers": _papers(
         "Swedish newspapers (National Library)", "sweden", "tidningar.kb.se",
         _press(lambda words, first, last: link("https://tidningar.kb.se/search", q=words, **{"from": _iso(first), "to": _iso(last)})),
-        OPEN, "https://tidningar.kb.se/", "Newer papers open only in a library. A death notice is a “dödsannons”.", link="tested", agents="its search page, one request at a time"),
+        "https://tidningar.kb.se/", "Newer papers open only in a library. A death notice is a “dödsannons”.", link="tested"),
     "swiss-papers": _papers(
-        "e-newspaperarchives.ch", "switzerland", "e-newspaperarchives.ch", _veridian("https://www.e-newspaperarchives.ch/"), GATE, GALLICAGRAM,
+        "e-newspaperarchives.ch", "switzerland", "e-newspaperarchives.ch", _veridian("https://www.e-newspaperarchives.ch/"), GALLICAGRAM,
         "The papers are in German, French, Italian and Romansh.", signs={"one": "?", "many": "*"}),
     "welsh-papers": _papers(
         "Welsh Newspapers Online", "wales", "newspapers.library.wales",
         _press(lambda words, first, last: link("https://newspapers.library.wales/search", query=words, **{"range[min]": first and first.year, "range[max]": last and last.year}), "years"),
-        GATE, "https://newspapers.library.wales/", "It ends in 1919. Many papers are in Welsh.", span=(1804, 1919)),
+        "https://newspapers.library.wales/", "It ends in 1919. Many papers are in Welsh.", span=(1804, 1919)),
     # People of other countries
     "dutch-records": {
         "area": ("netherlands", "belgium"),
-        "name": "Open Archives", "host": "openarchieven.nl", "kind": "Records", "cost": "Free", "agents": "the open-archives-and-books skill",
-        "why": "The rules of the site keep AI agents off its pages. Agents use its open data service.",
-        "open": "link", "link": "in use", "build": _dutch_records, "signs": None,
+        "name": "Open Archives", "host": "openarchieven.nl", "kind": "Records", "cost": "Free", "open": "link", "link": "in use", "build": _dutch_records, "signs": None,
         "save": "Open the scan at the archive itself, and save it. Copy the archive, the register and the number of the record.",
         "facts": ["It holds the records of many Dutch and some Belgian archives: births, marriages, deaths and church books.",
                   "With a husband or wife in the search, both names must be in one record."],
@@ -1186,8 +1153,7 @@ SITES: dict[str, dict[str, Any]] = {
     },
     "geneteka": {
         "area": ("poland", "ukraine", "belarus", "lithuania"),
-        "name": "Geneteka", "host": "geneteka.genealodzy.pl", "kind": "Records", "cost": "Free", "why": "The site gives false rows to programs. Only a person gets the true ones.",
-        "open": "link", "link": "in use", "build": _geneteka, "signs": None,
+        "name": "Geneteka", "host": "geneteka.genealodzy.pl", "kind": "Records", "cost": "Free", "open": "link", "link": "in use", "build": _geneteka, "signs": None,
         "save": "Copy the whole row: year, number of the entry, names, parents and parish. Open the scan if the row has a link.",
         "facts": ["It searches one region of today and one kind of record at a time. The other two kinds are below.",
                   "If the table stays empty, press the search button on the page once.",
@@ -1197,8 +1163,7 @@ SITES: dict[str, dict[str, Any]] = {
     },
     "german-losses": {
         "area": ("germany", "poland"), "span": (1914, 1919), "holds": ("death",),
-        "name": "German casualty lists of 1914 to 1919", "host": "des.genealogy.net", "kind": "Records", "cost": "Free", "why": OPEN, "agents": "its search page, one request at a time",
-        "open": "link", "link": "in use", "build": _german_losses, "signs": None,
+        "name": "German casualty lists of 1914 to 1919", "host": "des.genealogy.net", "kind": "Records", "cost": "Free", "open": "link", "link": "in use", "build": _german_losses, "signs": None,
         "save": "Copy the row, and open the page of the list. It says if the man was dead, wounded or missing.",
         "facts": ["The lists write ü as u and ß as ss, so the link does it too.", "The town is mostly the place of birth. Its name is the German name of that time.",
                   "The lists use German first names: Johann, and not Jan."],
@@ -1207,8 +1172,7 @@ SITES: dict[str, dict[str, Any]] = {
     },
     "irish-census": {
         "area": ("ireland", "northern ireland"), "span": (1901, 1911), "holds": (),
-        "name": "Irish census of 1901 and 1911", "host": "nationalarchives.ie", "kind": "Records", "cost": "Free", "why": OPEN, "agents": "its open data service, api-census.nationalarchives.ie",
-        "open": "link", "link": "tested", "build": _irish_census, "signs": None,
+        "name": "Irish census of 1901 and 1911", "host": "nationalarchives.ie", "kind": "Records", "cost": "Free", "open": "link", "link": "tested", "build": _irish_census, "signs": None,
         "save": "Save the picture of the household form (Form A). Copy the townland or street and the number of the house.",
         "facts": ["Search 1901 and 1911 both: ages often differ by more than ten years.", "The census of 1926 has a page of its own on the same site."],
         "tell": {"also": "Search each spelling by itself.", "from": "Choose 1901 or 1911 on the page.", "place": "Choose the county on the page."},
@@ -1216,8 +1180,7 @@ SITES: dict[str, dict[str, Any]] = {
     },
     "norwegian-records": {
         "area": ("norway",),
-        "name": "Digitalarkivet", "host": "digitalarkivet.no", "kind": "Records", "cost": "Free", "why": NO_AI,
-        "open": "link", "link": "in use", "build": _norwegian_people, "signs": None,
+        "name": "Digitalarkivet", "host": "digitalarkivet.no", "kind": "Records", "cost": "Free", "open": "link", "link": "in use", "build": _norwegian_people, "signs": None,
         "save": "Open the scan from the row, and save it. Copy the source, the page and the number.",
         "facts": ["It holds church books, and the censuses from 1801 to 1920.", "People used the name of their father (Olsen, Olsdatter) and of their farm. Search for both."],
         "tell": {"also": "Search each spelling by itself.", "place": "Choose the county and the place on the page.", "father_given": "In Norway the surname can come from it: Ole gives Olsen and Olsdatter."},
@@ -1225,8 +1188,7 @@ SITES: dict[str, dict[str, Any]] = {
     },
     "swedish-census": {
         "area": ("sweden",),
-        "name": "Swedish censuses (Riksarkivet)", "host": "sok.riksarkivet.se", "kind": "Records", "cost": "Free", "why": GATE,
-        "open": "link", "link": "in use", "build": _swedish_census, "signs": None,
+        "name": "Swedish censuses (Riksarkivet)", "host": "sok.riksarkivet.se", "kind": "Records", "cost": "Free", "open": "link", "link": "in use", "build": _swedish_census, "signs": None,
         "save": "Copy the household: names, years of birth, parish of birth and the parish.",
         "facts": ["It holds the censuses from 1860 to 1930, but not every place in every year.", "The link can hold the year of birth: choose “Birth” and give one year."],
         "tell": {"also": "Search each spelling by itself.", "from": "Choose the year of the census on the page.", "place": "Choose the county or the parish on the page."},
@@ -1235,7 +1197,6 @@ SITES: dict[str, dict[str, Any]] = {
     "illinois-marriages": {
         "area": ("illinois",), "span": (1763, 1900), "holds": ("marriage",),
         "name": "Illinois Statewide Marriage Index", "host": "apps.ilsos.gov", "kind": "Records", "cost": "Free",
-        "why": "The terms of use do not allow automated searches.",
         "open": "form", "link": "none", "build": _illinois, "signs": None,
         "save": "Copy the whole line: names, county, date, volume, page and licence number.",
         "facts": ["The first letters are enough: HAMM also finds HAMMER. Two letters is the least.",
@@ -1360,7 +1321,6 @@ SITES: dict[str, dict[str, Any]] = {
     "castle-garden": {
         "span": (1820, 1892), "holds": (),
         "name": "Castle Garden", "host": "castlegarden.org", "kind": "Ships", "cost": "Free", "open": "link", "link": "in use",
-        "why": "Its rules for programs turn away the ones of AI companies.",
         "build": _castle_garden, "signs": None,
         "save": "Save the line of the passenger, and the name of the ship and the date. Then look for the ship's list itself.",
         "facts": ["It is a list of names from the port of New York, 1820 to 1892. The ship's list is the source.",
@@ -1378,14 +1338,17 @@ SITES: dict[str, dict[str, Any]] = {
 
 
 def why_human(key: str) -> str:
-    """The reason a person must do this search. coord.py is the only place that keeps the people-only list."""
-    site = SITES[key]
-    if site.get("why") is not None:
+    """The reason a person must do this search, from archives.json, which holds the rules of every archive."""
+    site, entry = SITES[key], archives.who(SITES[key]["host"])
+    if "why" in site:
         return site["why"]
-    if site["host"] == "familysearch.org":
-        return "FamilySearch does not permit programs. You must also sign in."
-    entry = PEOPLE_ONLY.get(site["host"])
-    return f"This archive is for people only: {entry[1]}." if entry else "This archive does not permit programs."
+    return OPEN if entry["who"] == "program" else ("This archive is for people only. " if entry.get("locked") else "") + entry["why"]
+
+
+def agents_can(host: str) -> str:
+    """How an agent can do it, if the archive has a way for programs. Then an agent must say why a person should do it."""
+    entry = archives.who(host)
+    return "" if entry.get("through") else entry.get("tool", "")
 
 
 # ---------------------------------------------------------------------------
@@ -1521,5 +1484,5 @@ def describe(key: str) -> dict[str, Any]:
         "signs": "" if signs == {} else "None. Write each spelling." if signs is None else " ".join(
             x for x in (f"{signs['one']} is one letter." if "one" in signs else "",
                         f"{signs['many']} is several letters." if "many" in signs else "") if x),
-        "source": site["source"], "checked": CHECKED, "agents": site.get("agents", ""), "local": bool(site.get("area")) and "united states" not in site["area"],
+        "source": site["source"], "checked": CHECKED, "agents": agents_can(site["host"]), "local": bool(site.get("area")) and "united states" not in site["area"],
     }

@@ -20,6 +20,7 @@ from urllib.parse import parse_qs, quote, unquote_plus, urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "tools"
 sys.path.insert(0, str(TOOLS))
+import archives  # noqa: E402
 import coord  # noqa: E402
 import desk  # noqa: E402
 import desk_demo  # noqa: E402
@@ -259,9 +260,9 @@ class SiteTests(unittest.TestCase):
         self.assertEqual(asked(self.built("german-losses", given="Jürgen", surname="Groß", place="Köln, Germany")["url"]), {"lastname": "Gross", "firstname": "Jurgen", "value01": "Koln"})
 
     def test_an_agent_does_not_hand_over_what_it_can_do(self):
-        able = {key for key, site in sites.SITES.items() if site.get("agents")}
+        able = {key for key, site in sites.SITES.items() if sites.agents_can(site["host"])}
         self.assertLessEqual({"dutch-records", "georgia-papers", "irish-census"}, able)
-        self.assertFalse(able & {key for key, site in sites.SITES.items() if site["host"] in coord.PEOPLE_ONLY or site["host"] == "familysearch.org"})
+        self.assertFalse(able & {key for key, site in sites.SITES.items() if site["host"] in archives.people_only()})
 
     def test_forms_give_the_values(self):
         got = self.built("illinois-marriages", **{**MARY, "event": "marriage", "from": "1842", "to": "1842"})
@@ -327,10 +328,11 @@ class SiteTests(unittest.TestCase):
                     self.assertRegex(site["source"], r"^https://")
                     self.assertTrue(about["why"])
         everyone = {s["host"] for s in sites.SITES.values()}
-        self.assertLessEqual(set(coord.PEOPLE_ONLY), everyone, "an archive for people only has no entry")
+        self.assertLessEqual(set(archives.people_only()), everyone, "an archive for people only has no entry")
         self.assertIn("familysearch.org", everyone)
-        # The reason comes from the one list in coord.py.
-        self.assertIn(coord.PEOPLE_ONLY["matricula-online.eu"][1], sites.why_human("matricula"))
+        # The reason comes from the one list in archives.json.
+        self.assertIn(archives.people_only()["matricula-online.eu"]["why"], sites.why_human("matricula"))
+        self.assertEqual({key for key, s in sites.SITES.items() if s["host"] and archives.who(s["host"])["who"] == "unknown"}, set(), "an archive of the desk is not in the register")
 
     def test_bad_facts_are_refused_with_a_sentence(self):
         for facts in ({"url": "javascript:alert(1)"}, {"url": "http://example.org/"}, {"url": "https://me:pw@example.org/"},
@@ -850,7 +852,7 @@ class InstallTests(BoardCase):
         self.assertTrue((family / ".git" / "genealogy-coord" / "desk.json").is_file())
         bare = family / "tools"
         bare.mkdir()
-        for name in ("desk.py", "desk_sites.py", "desk.html", "handwriting_queue.py", "setup.py", "setup.js", "archive_apis.py", "bootstrap_skills.py"):  # without coord.py
+        for name in ("desk.py", "desk_sites.py", "desk.html", "handwriting_queue.py", "setup.py", "setup.js", "archive_apis.py", "bootstrap_skills.py", "archives.py", "archives.json"):  # without coord.py
             shutil.copy(TOOLS / name, bare / name)
         self.assertIn("[S001]", self.desk_in(bare, family / "scans", "list"))
         self.desk_in(bare, family, "export", "--out", "copy.html")

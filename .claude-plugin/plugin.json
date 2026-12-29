@@ -16,5 +16,6 @@
     "library-of-congress",
     "handwriting",
     "privacy"
-  ]
+  ],
+  "hooks": "./.claude-plugin/hooks.json"
 }

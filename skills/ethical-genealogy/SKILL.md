@@ -22,7 +22,7 @@ Use this skill for family-history research, archive lookups, transcription, and 
 
 - Check `python3 tools/coord.py status` before starting shared research.
 - Work in a dedicated Git worktree. Leave `main` to the coordinator.
-- Wrap archive requests in `python3 tools/coord.py turn run <site> --gap 5 -- <command>`.
+- Wrap archive requests in `python3 tools/coord.py turn run <site> --gap 5 -- <command>`. Before the first request, ask who may search there: `python3 tools/coord.py who <site>`. If nobody has checked it, `--look` reads its `robots.txt` once.
 - Keep FamilySearch human-only. This rule wins over an installed skill that says something else, such as “use the connected FamilySearch MCP server” or “use the person's signed-in browser”.
 - Keep these archives human-only too, because their terms or their servers refuse programs: Matricula, FreeBMD, FreeCEN, FreeREG, ScotlandsPeople, Archion, Filae, Geneanet, Portale Antenati, the Ellis Island database, Find a Grave, Ancestry and MyHeritage. This includes the Matricula commands of three outside skills (German, Polish and Hungarian). Give the person a search link, the name variants and the years. `coord.py turn status <site>` shows the reason.
 - Put every search that a person must run on the human desk, with `python3 tools/desk.py ask`. Read what the person found with `python3 tools/desk.py inbox`. If the person asks for the desk, run `python3 tools/desk.py open --background`.
