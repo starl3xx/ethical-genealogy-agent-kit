@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.45 — 2026-12-29
+
+- Family tree files: the kit takes version 0.2.0 of open-genealogy-kit. It also hides living people in descriptions of land and in the homes of a family. Get it with `python3 tools/tree_file.py install`, or with the button on the setup page. The version that you have goes on working until then.
+- The new version gives its findings in pages. `tree_file.py check` reads all of them, so no mistake in a large tree gets lost.
+- `find`, `line` and `gaps` say what is missing when you give only the tree file.
+- Thanks to ParaProServices, who corrected both points that we reported within a few hours: short forms of options, and three archives that are for a person only.
+
 ## 1.0.44 — 2026-12-29
 
 - The human desk shows files as small cards, and the button *Send to agents* stays in view, also with many files, in a low window and on a phone.

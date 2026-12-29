@@ -28,10 +28,18 @@ def main():
         print(json.dumps({"individuals": people}))
     elif args[0] == "validate" and "broken.ged" in args[1]:
         print(json.dumps({"ok": False, "error": "This is no tree."})); return 1
+    elif args[0] == "validate" and "paged" in args[1]:  # like version 0.2.0: 25 issues at first, at most 1000 for one call
+        at = {k: int(args[args.index(k) + 1]) if k in args else n for k, n in (("--limit", 25), ("--offset", 0))}
+        first, end = at["--offset"], at["--offset"] + at["--limit"]
+        if first and "stops" in args[1]:
+            return 1
+        issues = [{"severity": "warning", "code": "unsourced_individual", "xref": f"@P{n}@", "message": "No source"} for n in range(2100)]
+        print(json.dumps({"ok": True, "summary": {"individuals": 2100, "families": 0, "sources": 0, "errors": 0, "warnings": 2100}, "issues": issues[first:end],
+                          "pagination": {"next_offset": end if end < 2100 else None}}))
     elif args[0] == "validate":
         issues = [{"severity": "warning", "code": "unsourced_individual", "xref": "@I6@", "message": "Individual has no attached source citations"}] * 12
         issues.append({"severity": "error", "code": "birth_after_death", "xref": "@I5@", "message": "Birth year (1843) is after death year (1826)"})
-        issues.append({"severity": "error", "code": "a_new_code", "xref": "", "message": "Something new"})
+        issues.append({"severity": "error", "code": "a_new_code", "xref": "", "message": "Something new" + " @P9@" * 200})
         print(json.dumps({"ok": False, "summary": {"individuals": 1, "families": 2, "sources": 1200, "errors": 2, "warnings": 12}, "issues": issues}))
     else:
         try:
@@ -113,10 +121,30 @@ class TreeFileTests(unittest.TestCase):
         self.assertLess(out.index("ERROR: Born after they died (1)"), out.index("WARNING: No source (12)"))
         self.assertIn("  @I5@ Robert Lincoln (1843–1826): Birth year (1843) is after death year (1826)", out)
         self.assertIn("ERROR: a new code (1)\n  - Something new", out)
+        self.assertLess(max(map(len, out.splitlines())), 400, "a very long message is cut")
         self.assertEqual(out.count("  @I6@ Living\n"), 10)
         self.assertIn("... and 2 more (--most 12)", out)
         self.assertEqual(len(json.loads(self.tree("check", "family.ged", "--json")[1])["issues"]), 14)
         self.assertEqual(self.tree("check", "broken.ged")[2], "ERROR: This is no tree.\n")
+
+    def test_check_reads_every_page_of_the_answer(self):
+        self.put()
+        self.assertIn("WARNING: No source (2100)", self.tree("check", "paged.ged")[1])
+        found = json.loads(self.tree("check", "paged.ged", "--json")[1])
+        self.assertEqual([i["xref"] for i in found["issues"]], [f"@P{n}@" for n in range(2100)], "each issue once, in order")
+        self.assertNotIn("pagination", found)
+        code, out, err = self.tree("check", "paged-stops.ged")
+        self.assertEqual((code, out), (2, ""), "half a list is no answer")
+        self.assertIn("before the end of its list", err)
+
+    def test_a_word_too_few_never_opens_another_file(self):
+        self.put()
+        for command in ("find", "line", "gaps"):
+            for more in ((), ("--reference-year", "2000"), ("--reference-year=2000",)):
+                code, out, err = self.tree(command, "a.ged", *more)
+                self.assertEqual((code, out), (2, ""), command)
+                self.assertIn("Also give", err)
+        self.assertIn("Give the tree file", self.tree("page", "--output", "mine.ged")[2], "the value of an option is not the tree")
 
     def test_what_a_command_needs(self):
         self.put()
