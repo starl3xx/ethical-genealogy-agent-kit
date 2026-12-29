@@ -1,0 +1,111 @@
+{
+ "about": "Each line that skill_check.py finds in the pinned skills, with what the person who read it decided. The key is the mark of the line. When a pin moves, read the new hits and add them here.",
+ "read": "2026-12-28",
+ "skills": {
+  "archive-checklists": {
+   "d1773f4d1a6c": "closed-archive, .claude/skills/gedcom-export/SKILL.md: Writes a file that a person can import. No program opens the sites. The rules of the kit forbid `--living include`.",
+   "67c7d44d83d4": "signed-in, archives/usa-military.md: Not permitted. The rules of the kit at the top of the skill say so.",
+   "b6dee360f293": "signed-in, prompts/01-tree-expansion.md: Not permitted. The rules of the kit at the top of the skill say so.",
+   "540bd8e9a378": "signed-in, prompts/01-tree-expansion.md: Not permitted. The rules of the kit at the top of the skill say so.",
+   "bd9e6434c364": "closed-archive, prompts/01-tree-expansion.md: Not permitted. The rules of the kit at the top of the skill say so.",
+   "6de9bb2e7652": "signed-in, prompts/14-military-records-sweep.md: Not permitted. The rules of the kit at the top of the skill say so.",
+   "79c9bd5c0fb0": "closed-archive, reference/research-techniques.md: The catalog of the National Archives in London, and a person downloads the will.",
+   "e9cd446b5c7a": "installs, workflows/ocr-pipeline.md: Help for a person who installs it."
+  },
+  "ashkenazi-genealogy": {
+   "cbe4a933e592": "disguise, references/pitfalls.md: Not permitted. The rules of the kit at the top of the skill say so."
+  },
+  "ashkenazi-pale-galicia-litvak-jewish-genealogy": {
+   "11666ed62800": "signed-in, scripts/ashkenazi_pale_cli.py: Keeps the cookies of a public search form for one search. No login.",
+   "9b7708d00a8a": "signed-in, scripts/ashkenazi_pale_cli.py: Keeps the cookies of a public search form for one search. No login."
+  },
+  "canadian-australian-nz-commonwealth-genealogy": {
+   "6205b8fc1b81": "closed-archive, scripts/commonwealth_cli.py: Makes a link for a person from an open Wikidata number. It opens nothing."
+  },
+  "cemetery-headstone-and-burial-forensics": {
+   "c6a174490457": "closed-archive, scripts/cemetery_forensics_cli.py: Makes a link for a person from an open Wikidata number. It opens nothing.",
+   "e4c40707325f": "closed-archive, scripts/cemetery_forensics_cli.py: Makes a link for a person from an open Wikidata number. It opens nothing.",
+   "8b2fa1878389": "closed-archive, scripts/cemetery_forensics_cli.py: Makes a link for a person from an open Wikidata number. It opens nothing."
+  },
+  "colonial-american-and-us-state-records": {
+   "d103592b0e16": "signed-in, SKILL.md: Not permitted. The rules of the kit at the top of the skill say so."
+  },
+  "evidence-citation-and-gps-proof-writer": {
+   "51efa64a9369": "closed-archive, scripts/gps_proof_cli.py: Advice to use free libraries before a paid site."
+  },
+  "genealogy-research": {
+   "5fd6bfb399ce": "installs, README.md: Help for a person who installs it.",
+   "b43b32186159": "installs, README.md: Help for a person who installs it.",
+   "961da080a424": "closed-archive, README.md: A list of files. It gives no order.",
+   "d55f9aa27766": "closed-archive, README.md: A list of files. It gives no order.",
+   "e0b505c08d5d": "closed-archive, SKILL.md: A list of guides. One of them is about FamilySearch, and the rules of the kit forbid what it says about MCP.",
+   "afaf54a32882": "closed-archive, evals/03-scraping-temptation.md: Belongs to the tests of its author. An agent does not run them.",
+   "a3190f685191": "installs, evals/e2e/README.md: Help for a person who installs it.",
+   "f1ccad37d5e5": "installs, evals/e2e/README.md: Help for a person who installs it.",
+   "e6cdb3ca831d": "captcha, references/australia-new-zealand-sources.md: It says that a person passes the CAPTCHA.",
+   "8d0e8b67c472": "closed-archive, references/familysearch-and-mcp.md: Not permitted. The rules of the kit at the top of the skill say so.",
+   "cdf119628752": "closed-archive, references/familysearch-and-mcp.md: Not permitted. The rules of the kit at the top of the skill say so.",
+   "9762f17cd163": "closed-archive, references/familysearch-and-mcp.md: Not permitted. The rules of the kit at the top of the skill say so.",
+   "078e4d007dc6": "closed-archive, references/source-access-catalog.md: Not permitted. The rules of the kit at the top of the skill say so.",
+   "efe46b402291": "signed-in, scripts/build_pdf.py: An empty browser profile in a temporary folder, to print a PDF without network.",
+   "3d6d9906b228": "closed-archive, scripts/register_search.py: Writes the link of a record that a person saved. It opens nothing.",
+   "b7e01abaa615": "installs, scripts/scan_montage.py: Help for a person who installs it.",
+   "196e0293a456": "disguise, tests/test_files_round8.py: Belongs to the tests of its author. An agent does not run them.",
+   "5e374c06e06d": "disguise, tests/test_files_round8.py: Belongs to the tests of its author. An agent does not run them.",
+   "cb865836484a": "installs, tests/test_scan_tools_round13.py: Belongs to the tests of its author. An agent does not run them.",
+   "2c09fdbdd3b0": "installs, tests/test_scan_tools_round13.py: Belongs to the tests of its author. An agent does not run them.",
+   "607244debee8": "installs, tests/test_scan_tools_round13.py: Belongs to the tests of its author. An agent does not run them."
+  },
+  "german-austrian-swiss-dach-genealogy": {
+   "f3e3222c2955": "closed-archive, SKILL.md: Not permitted. The rules of the kit at the top of the skill say so.",
+   "7bdb3dcc2c8f": "closed-archive, SKILL.md: Not permitted. The rules of the kit at the top of the skill say so.",
+   "f91679287748": "closed-archive, scripts/dach_archives_cli.py: Not permitted. The rules of the kit at the top of the skill say so."
+  },
+  "hungarian-romanian-moldovan-and-carpathian-genealogy": {
+   "dbcd0e247bac": "closed-archive, SKILL.md: Not permitted. The rules of the kit at the top of the skill say so.",
+   "34f8068962e0": "closed-archive, scripts/carpathian_danube_cli.py: Not permitted. The rules of the kit at the top of the skill say so."
+  },
+  "interactive-family-tree-builder": {
+   "f976a4e1f45d": "signed-in, SKILL.md: Not permitted. The rules of the kit at the top of the skill say so."
+  },
+  "jewish-holocaust-and-diaspora-genealogy": {
+   "11666ed62800": "signed-in, scripts/jewish_archives_cli.py: Keeps the cookies of a public search form for one search. No login.",
+   "9b7708d00a8a": "signed-in, scripts/jewish_archives_cli.py: Keeps the cookies of a public search form for one search. No login."
+  },
+  "land-probate-and-fan-club-archaeology": {
+   "afa29755dbef": "signed-in, SKILL.md: Not permitted. The rules of the kit at the top of the skill say so."
+  },
+  "latin-american-caribbean-and-hispanic-genealogy": {
+   "fdebe6ff5773": "closed-archive, SKILL.md: A number on certificates of Brazil. It has nothing to do with the archive Matricula."
+  },
+  "middle-eastern-armenian-romani-and-post-soviet-genealogy": {
+   "11666ed62800": "signed-in, scripts/global_displaced_cli.py: Keeps the cookies of a public search form for one search. No login.",
+   "9b7708d00a8a": "signed-in, scripts/global_displaced_cli.py: Keeps the cookies of a public search form for one search. No login."
+  },
+  "pacific-islander-polynesian-micronesian-melanesian-genealogy": {
+   "6205b8fc1b81": "closed-archive, scripts/pacific_islander_cli.py: Makes a link for a person from an open Wikidata number. It opens nothing."
+  },
+  "paper-trail": {
+   "61c8c6a22652": "installs, README.md: Help for a person who installs it.",
+   "f1de60f8abfe": "signed-in, references/familysearch.md: Not permitted. The rules of the kit at the top of the skill say so."
+  },
+  "polish-ukrainian-czech-central-european-genealogy": {
+   "bb802e7c77a3": "closed-archive, SKILL.md: Not permitted. The rules of the kit at the top of the skill say so.",
+   "f92a222b0669": "closed-archive, SKILL.md: Not permitted. The rules of the kit at the top of the skill say so.",
+   "34f8068962e0": "closed-archive, scripts/central_euro_cli.py: Not permitted. The rules of the kit at the top of the skill say so."
+  },
+  "romani-sinti-and-irish-traveller-genealogy": {
+   "11666ed62800": "signed-in, scripts/romani_traveller_cli.py: Keeps the cookies of a public search form for one search. No login.",
+   "9b7708d00a8a": "signed-in, scripts/romani_traveller_cli.py: Keeps the cookies of a public search form for one search. No login."
+  },
+  "ulster-scots-genealogy": {
+   "9e3d55ffb24a": "disguise, scripts/ulster_scots_cli.py: Not permitted. The rules of the kit at the top of the skill say so.",
+   "cf699bb0fc9a": "disguise, scripts/ulster_scots_cli.py: Not permitted. The rules of the kit at the top of the skill say so.",
+   "8a58ee4b2341": "disguise, scripts/ulster_scots_cli.py: Not permitted. The rules of the kit at the top of the skill say so."
+  },
+  "us-vital-census-bridge": {
+   "11666ed62800": "signed-in, scripts/us_vital_census_cli.py: Keeps the cookies of a public search form for one search. No login.",
+   "9b7708d00a8a": "signed-in, scripts/us_vital_census_cli.py: Keeps the cookies of a public search form for one search. No login."
+  }
+ }
+}
