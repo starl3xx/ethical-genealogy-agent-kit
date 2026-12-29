@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.37 — 2026-12-29
+
+- New: a test of reading quality from your own settled words (`tools/reading.py`, also `coord.py reading`). `set` makes a private test from the words that a person read on the desk. `sheet` gives a reader the pictures under neutral names, without the answers. `score` compares: right and certain gives 1 point, “cannot read” gives 0, and wrong and certain costs 2.
+- `reading.py qualify` says if a model may be the blind second reader: no word wrong and certain, and enough words right. Under 20 words it says no. A pass is no proof for the next word.
+- Two AI readers that agree now give “probable” at most. Three outside projects measured that two models share the same error. The texts of `blind-resolve` and the guides say so, and a person or a second record settles the word.
+- `reading.py order` checks a list of entries of a register: each date must lie between its neighbours, and the numbers must run on. A flag is a question, not an error.
+- `reading.py changes BEFORE AFTER` lists each change that a correction step made to a name, a date, a number or a marked word. A person decides those.
+- The handwriting queue keeps the SHA-256 of each scan. If the file changes after a word was queued, `list` and the desk say so, and `resolve` asks you to look again.
+- `uncertain add --iiif URL` and `uncertain cite ID` give the place of a word on the archive's own IIIF image, and the reading as a W3C Web Annotation. The command writes text and opens nothing.
+
 ## 1.0.36 — 2026-12-29
 
 - A search that was stopped now has its own name. A CAPTCHA, a login page, “too many requests”, a block page, a server error and a paywall are six kinds of refusal (`tools/refusals.py`). Log such a search with `coord.py log search ... --result refused --kind captcha`. It needs no control, and it can never be a “not found”.

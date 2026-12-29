@@ -14,6 +14,7 @@ Use this skill when cleaning, deskewing, enhancing, upscaling, or adding searcha
 3. **Preserve aspect ratios for annotated documents.** If your archive stores normalized bounding boxes or "find the entry" coordinates (`[x, y, w, h]`), allow uniform scaling (`2×`, `4×`) only — block cropping or rotation unless coordinates are explicitly updated.
 4. **Always stage and visually inspect 100% crops before promoting.** Never batch-promote enhanced scans without inspecting both the full frame and zoomed detail crops side by side against the untouched original.
 5. **Respect 1-bit microfilm portraits.** Heavily thresholded 1-bit newspaper halftones have already discarded facial tone at capture time. Check the source archive for a grayscale TIFF/JP2 first; never overwrite a primary portrait with an AI-invented face.
+6. **A correction step may not change a name, a date or a number by itself.** When a model or a spelling tool corrects OCR text, keep the raw text and compare the two: `python3 tools/reading.py changes raw.txt corrected.txt`. Every changed name, date, number or marked word (`[?x]`, `[a|b]`, `[illegible]`) goes to a person, who looks at the scan. The other changes are counted only.
 
 ---
 

@@ -744,7 +744,8 @@ def cmd_blind_prep(args: argparse.Namespace) -> int:
         write_json(kp, key_data)
     print(
         f"Prepared neutral metadata-stripped scan at {neutral}. "
-        "Ask a reviewer from a DIFFERENT AI provider to transcribe it with zero hints."
+        "Ask a reviewer from a DIFFERENT AI provider to transcribe it with zero hints. "
+        "If the two readings agree, the risk is lower, and the word is still not settled."
     )
     return 0
 
@@ -762,7 +763,13 @@ def cmd_blind_resolve(args: argparse.Namespace) -> int:
                 r["notes"] = args.notes or ""
                 r["resolved_at"] = now_iso()
                 write_json(p, rows)
-                print(f"Resolved [{args.blind_id}] -> {args.verdict} (reviewer: {args.reviewer})")
+                print(f"Recorded [{args.blind_id}] -> {args.verdict} (second reader: {args.reviewer})")
+                # Two readers can share one error, so no verdict of a second AI reader settles a word.
+                print({
+                    "agreed": "Two readers that agree lower the risk. They do not settle the word: grade the link \"probable\" at most. "
+                              "A person settles it (python3 tools/coord.py uncertain add ...), or a second record that says the same.",
+                    "disagreed": "The readers disagree, so the word is open. Give it to a person: python3 tools/coord.py uncertain add ... --readings \"A|B\"",
+                }.get(args.verdict, "Nothing is settled. Give the word to a person (python3 tools/coord.py uncertain add ...), or look for a second record."))
                 return 0
     print(f"Blind review {args.blind_id} not found.", file=sys.stderr)
     return 1
@@ -1195,13 +1202,14 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("disk", help="Free space, worktrees, and old downloads: what to keep and what may go (it deletes nothing)")
     sub.add_parser("living", help="Who counts as living, the private list of their names, and a scan of what goes out (rule, add, from-tree, scan, canary)")
     sub.add_parser("text", help="Check a pasted text or an email for a line that was written for an AI agent (text_check.py)")
-    sub.add_parser("uncertain", help="Word-level uncertain-handwriting human verification queue (add, page, list, sheet, resolve)")
+    sub.add_parser("reading", help="Test a reader on your settled words, and two reading rules (set, sheet, score, qualify, runs, order, changes)")
+    sub.add_parser("uncertain", help="Word-level uncertain-handwriting human verification queue (add, page, list, sheet, resolve, cite)")
 
     return p
 
 
 # Commands that are a tool of their own: `coord.py NAME ...` runs that script with the rest of the line.
-FORWARD = {"uncertain": "handwriting_queue.py", "desk": "desk.py", "disk": "disk_hygiene.py", "living": "living.py", "text": "text_check.py"}
+FORWARD = {"uncertain": "handwriting_queue.py", "desk": "desk.py", "disk": "disk_hygiene.py", "living": "living.py", "text": "text_check.py", "reading": "reading.py"}
 
 
 def main(argv: list[str] | None = None) -> int:
