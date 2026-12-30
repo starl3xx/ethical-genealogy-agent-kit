@@ -55,10 +55,12 @@ Run `python3 tools/coord.py check` before every commit or merge. It scans tracke
 - A person counts as living unless a record proves the death, or the person was born more than 110 years ago.
 - Nobody knows the birth year: the person counts as living.
 - The birth year is only estimated: its latest possible value counts. "About 1915" can be 1925.
-- Only a child is known: the birth year of the child minus 12 is the latest possible birth year of the parent.
+- Only a child is known: the birth year of the child minus 12 is the latest possible birth year of the parent. This holds only for a child by birth. An adoptive, foster or step-parent can be younger, so there the child says nothing.
 - A death that somebody only claims, with no record, does not count.
 
 In a tree file, a death counts as proved when it has an exact date that is not in the future. "About 1990", "before 1990" and a death with no date are claims. A burial or a cremation counts like a death. Nobody is born after their own baptism or death: for a person with no birth year, "baptised in 1720" or "died about 1750" is enough.
+
+A date in a tree file counts only when the tool can read all of it. "1410 AH" is a year of the Islamic calendar, and "nach 1850" has a word that the tool does not know. Both count as no date, so the person counts as living until something else in the file says more. A bare year, such as "1410", is read as a year of our calendar: write the calendar beside it when it is another one.
 
 **To give your tree to somebody else**, make a copy with `python3 tools/tree_file.py copy family.ged --output cousin.ged`. It hides each person who counts as living by this rule, or by the rule of the program that writes the copy. Then read the notes in it, and send the copy and never your own file.
 
@@ -83,7 +85,7 @@ Born in 1931: 95 years before 2026, and that is not more than 110. The death in 
 
 **A list that is away** is not the same as no list. The file can be gone for a moment, on a drive that is not connected or in iCloud. Then `living.py`, `coord.py check` and the guard stop until it is back, because nobody can check a name without it. The kit knows this from the small file `living-people.seen` beside the list, which holds no name. If the list is gone for good, put its copy `living-people.before.json` in its place, or start again with `python3 tools/living.py new`. An agent does that only when you ask for it.
 
-**The scan** reads text files and reports the file and the line. It finds a given name and the surname of one entry within a few words of each other, in either order. Capital letters, accents, "van der", "Surname, Given" and HTML tags make no difference. It also reads the name of each file. It hides each name, because a report gets shared:
+**The scan** reads text files and reports the file and the line. It finds a given name and the surname of one entry within a few words of each other, in either order. Capital letters, accents, "van der", "Surname, Given" and HTML tags make no difference. A single name, such as "Rinawati", counts wherever the word stands, also for another person. In a script without spaces between words, such as Chinese, Japanese, Korean or Thai, the signs of the name count, also inside a sentence. It also reads the name of each file. It hides each name, because a report gets shared:
 
 ```text
 $ python3 tools/living.py scan site
@@ -105,7 +107,7 @@ The scan passed its test on 2026-12-28 (canary).
 
 ### What the scan cannot do
 
-1. **A nickname.** The list holds "Ingrid Solheim". The scan does not know that "Inga" or "Mrs. Erik Solheim" is the same person. Put each form on the list that a page could use.
+1. **A nickname.** The list holds "Ingrid Solheim". The scan does not know that "Inga" or "Mrs. Erik Solheim" is the same person. Put each form on the list that a page could use. The same holds for a name in another script or spelling (王小明 and Wang Xiaoming), and for a name with an ending of its language.
 2. **A photo.** The scan reads words. It does not see a face, and it does not read a name that is part of a picture or a PDF. It says which files it passed over.
 
 It also finds words and not people: a dead person of the same name is a hit, and a clean result is no proof. A person reads a page before it goes out.
