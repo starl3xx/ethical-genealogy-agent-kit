@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import itertools
 import json
 import os
 import subprocess
@@ -126,6 +127,20 @@ class RuleTests(unittest.TestCase):
         self.assertIn("1913", why)
         self.assertEqual(living.status(child_born=1930, today=2026)[0], "living", "1918 is 108 years ago")
         self.assertEqual(living.status(1950, child_born=1925, today=2026)[0], "living", "a birth year from a record comes first")
+
+    def test_a_parent_gives_the_latest_birth_year_only_when_nothing_else_is_known(self):
+        result, why = living.status(parent_born=1815, today=2026)
+        self.assertEqual(result, "not living")
+        self.assertIn("a parent was born in 1815, and a parent is at most 100 years old", why)
+        self.assertEqual(living.status(parent_born=1816, today=2026)[0], "living", "1916 is 110 years ago")
+        self.assertEqual(living.status(1950, parent_born=1800, today=2026)[0], "living", "a birth year from a record comes first")
+        self.assertEqual(living.status(latest=1950, parent_born=1800, today=2026)[0], "living")
+        self.assertEqual(living.status(child_born=1950, parent_born=1800, today=2026)[0], "not living", "the earlier of the two counts")
+        self.assertEqual(living.status(child_born=1850, parent_born=1900, today=2026)[0], "not living")
+        self.assertEqual(living.status(child_born=1950, parent_born=1900, today=2026)[0], "living")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            living.main(["rule", "--parent-born", "1800", "--today", "2026"])
+        self.assertEqual(out.getvalue().splitlines()[0], "not living")
 
     def test_a_death_counts_only_with_a_record(self):
         result, why = living.status(1931, died=1999, today=2026)
@@ -538,6 +553,33 @@ class TreeTests(Case):
             self.assertEqual(tree(child, family), 0, child + family)
         for child, family in (("2 PEDI adopted\n", ""), ("2 PEDI foster\n", ""), ("2 PEDI OTHER\n3 PHRASE step\n", ""), ("", "2 _FREL Natural\n2 _MREL Step\n"), ("1 ADOP\n2 DATE 1910\n2 FAMC @F@\n", "")):
             self.assertEqual(tree(child, family), 1, child + family)
+
+    def test_a_parent_of_long_ago(self):
+        def tree(child: str, parent: str = "1 BIRT\n2 DATE 1800\n", link: str = "") -> int:
+            """How many count as living: the parent does not."""
+            return living.from_tree(f"0 @P@ INDI\n1 NAME Marta /Weber/\n{parent}1 FAMS @F@\n0 @C@ INDI\n1 NAME Karl /Weber/\n{child}1 FAMC @F@\n{link}0 @F@ FAM\n1 WIFE @P@\n1 CHIL @C@\n0 TRLR\n", today=2026)["living"]
+
+        for child in ("", "1 BIRT\n", "1 BIRT\n2 PLAC Oslo\n", "1 DEAT Y\n"):
+            self.assertEqual(tree(child), 0, child or "nothing is known")
+        for child in ("1 BIRT\n2 DATE 1950\n", "1 BIRT\n2 DATE AFT 1890\n", "1 BIRT\n2 DATE 1410 AH\n", "1 BAPM\n2 DATE 1950\n", "1 DEAT\n2 DATE ABT 1990\n"):
+            self.assertEqual(tree(child), 1, child)
+        for link in ("2 PEDI adopted\n", "2 PEDI foster\n", "2 PEDI OTHER\n"):
+            self.assertEqual(tree("", link=link), 1, link)
+        self.assertEqual(tree("", "1 BIRT\n2 DATE ABT 1805\n"), 0)
+        self.assertEqual(tree("", "1 BIRT\n2 DATE ABT 1806\n"), 1, "about 1806 can be 1816")
+        self.assertEqual(tree("", "1 DEAT\n2 DATE 1 JAN 1850\n"), 1, "born in 1850 at the latest, so the child in 1950 at the latest")
+
+    def test_the_order_of_the_people_makes_no_difference(self):
+        """Anders (1700) - Olav - Karl and Greta - Lotte (1850), child of Greta. Nobody but Anders and Lotte has a date."""
+        rows = {"A": "1 NAME Anders /Solheim/\n1 BIRT\n2 DATE 1700\n1 FAMS @FAMILY1@", "B": "1 NAME Olav /Solheim/\n1 FAMC @FAMILY1@\n1 FAMS @FAMILY2@", "C": "1 NAME Karl /Solheim/\n1 FAMC @FAMILY2@",
+                "D": "1 NAME Greta /Solheim/\n1 FAMC @FAMILY2@\n1 FAMS @FAMILY3@", "E": "1 NAME Lotte /Weber/\n1 BIRT\n2 DATE 1850\n1 FAMC @FAMILY3@"}
+        for order in itertools.permutations(rows):
+            text = "".join(f"0 @{key}@ INDI\n{rows[key]}\n" for key in order) + "0 @FAMILY1@ FAM\n1 CHIL @B@\n0 @FAMILY2@ FAM\n1 CHIL @C@\n1 CHIL @D@\n0 @FAMILY3@ FAM\n1 CHIL @E@\n0 TRLR\n"
+            self.assertEqual(living.living_in(living.read_tree(text), today=2026), {}, order)
+
+    def test_a_circle_in_the_file(self):
+        both = "0 @A@ INDI\n1 NAME Karl /Weber/\n1 FAMS @FAMILY1@\n1 FAMC @FAMILY2@\n0 @B@ INDI\n1 NAME Rolf /Weber/\n1 FAMS @FAMILY2@\n1 FAMC @FAMILY1@\n0 @FAMILY1@ FAM\n1 CHIL @B@\n0 @FAMILY2@ FAM\n1 CHIL @A@\n0 TRLR\n"
+        self.assertEqual(living.from_tree(both, today=2026)["living"], 2, "each is the parent of the other, and that says nothing")
 
     def test_the_same_name_in_another_script(self):
         found = living.from_tree("0 @P@ INDI\n1 NAME 小明 /王/\n2 ROMN Xiaoming /Wang/\n3 TYPE pinyin\n2 DATE 1700\n1 BIRT\n2 DATE 1990\n0 @Q@ INDI\n1 NAME Rinawati\n0 @R@ INDI\n1 NAME /Weber/\n0 TRLR\n", today=2026)

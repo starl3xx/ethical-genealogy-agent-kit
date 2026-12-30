@@ -56,6 +56,7 @@ Run `python3 tools/coord.py check` before every commit or merge. It scans tracke
 - Nobody knows the birth year: the person counts as living.
 - The birth year is only estimated: its latest possible value counts. "About 1915" can be 1925.
 - Only a child is known: the birth year of the child minus 12 is the latest possible birth year of the parent. This holds only for a child by birth. An adoptive, foster or step-parent can be younger, so there the child says nothing.
+- Nothing is known but a parent: the birth year of the parent plus 100 is the latest possible birth year of the child. So a child of somebody born in 1800 does not count as living. In a tree file this holds only for a child by birth who has no date at all, and it goes on to the grandchildren.
 - A death that somebody only claims, with no record, does not count.
 
 In a tree file, a death counts as proved when it has an exact date that is not in the future. "About 1990", "before 1990" and a death with no date are claims. A burial or a cremation counts like a death. Nobody is born after their own baptism or death: for a person with no birth year, "baptised in 1720" or "died about 1750" is enough.
