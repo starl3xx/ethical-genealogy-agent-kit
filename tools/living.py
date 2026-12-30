@@ -16,14 +16,18 @@ The rule stands in one place, the function `status`:
   python3 tools/living.py from-tree family.ged [--write]          propose the list from a tree file, by the rule
   python3 tools/living.py list [--show]                           how many names; the names only with --show
   python3 tools/living.py remove "Ingrid Solheim"                 take a name off; the list before it is kept
+  python3 tools/living.py new                                     start again with an empty list, when the old one is gone for good
   python3 tools/living.py private data/family.json                a path that may name them: `coord.py check` passes over it
   python3 tools/living.py scan PATH... [--show] [--json]          where a name of the list stands in these files
   python3 tools/living.py canary                                  prove that the scan finds a made-up name
 
 The list is `living-people.json` in the shared coordinator folder. Git never sees it, and no command sends it
 anywhere. A report hides each name as `I... S...`, because a report gets shared. An agent uses `--show`,
-`remove` and `private` only when the person asks for it. `coord.py check` runs the scan over the files that
+`remove`, `new` and `private` only when the person asks for it. `coord.py check` runs the scan over the files that
 Git tracks, and the guard (guard.py) refuses a web search that holds a name of the list.
+
+A list that was here once and is gone (a drive that is away, iCloud) is not "no list": the check, the guard and
+every change stop until it is back. The file `living-people.seen` beside it remembers that. It holds no name.
 
 The scan finds a given name and the surname of one entry within a few words of each other, in either order.
 Capital letters, accents, "van der" and "Surname, Given" make no difference. It reads text files only, and it
@@ -60,7 +64,7 @@ ABOUT = 10        # "about 1915" can be this many years later
 NEAR = 4          # the given name is one of this many words before or after the surname
 WINDOW = 160      # signs before and after a surname in which the scan looks for these words
 MOST = 4_000_000  # a file with more bytes is passed over
-LIST, BEFORE, STAMP = "living-people.json", "living-people.before.json", "living-canary.json"
+LIST, BEFORE, SEEN, STAMP = "living-people.json", "living-people.before.json", "living-people.seen", "living-canary.json"
 PARTICLES = frozenset("van von der den de del della di da dos das du la le het ten ter te zu af av y".split())
 AFTER_NAME = re.compile(r",?\s+(?:jr|sr|ii|iii|iv)\.?$", re.I)  # "Erik Solheim, Jr." is Erik Solheim
 NO_NAME = {"unknown", "living", "private", "nn", "unk"}  # what a tree file puts where a given name is missing
@@ -233,28 +237,46 @@ def find(text: str, entries: list[Entry], initials: bool = False, ready: Ready |
 # The private list
 # ---------------------------------------------------------------------------
 class ListGone(ValueError):
-    """The list was expected, and it is not there. Nothing was written."""
+    """The list was here, or the caller expected it, and it is not there. Nothing was written."""
 
     def __init__(self) -> None:
-        super().__init__(f"The list of living people ({LIST} in the coordinator folder) is not there. Nothing was written. If you had a list, its folder or drive may be "
-                         f"away for a moment: bring it back and try again, or put the copy {BEFORE} in its place. A first list starts with: living.py add \"Given Surname\"")
+        super().__init__(f"The list of living people ({LIST} in the coordinator folder) is not there. Its folder or drive may be away for a moment: bring it back and try "
+                         f"again, or put its copy {BEFORE} in its place. Only the person decides that it is gone for good, and starts a new one: python3 tools/living.py new")
 
 
 def home() -> Path:
-    """The shared coordinator folder of this project, outside Git."""
+    """The shared coordinator folder of this project, outside Git. A folder that is away is not made again: a new empty one would hide the list."""
     import coord
+    named = os.environ.get("GENEALOGY_COORD_DIR")
+    if named and not Path(named).expanduser().is_dir():
+        raise ValueError("The coordinator folder that GENEALOGY_COORD_DIR names is not there. Nothing was changed. Its drive may be away: bring it back and try again. "
+                         "If this is the first use, make the folder first.")
     return coord.coord_dir()
 
 
-def load(folder: Path, expected: bool = False) -> dict[str, Any]:
-    """The file of the list. No file is an empty list, or with `expected` the error ListGone.
-    A file that cannot be read stops the work: a broken list protects nobody."""
+def was_here(folder: Path) -> bool:
+    """Was there ever a list in this folder? The copy from before a removal also says so."""
+    return (folder / SEEN).exists() or (folder / BEFORE).exists()
+
+
+def remember(folder: Path) -> None:
+    """When a list is here, leave a mark. If its file is gone later, that is not the same as "no list yet"."""
+    if (folder / LIST).is_file() and not (folder / SEEN).exists():
+        try:
+            (folder / SEEN).write_text(f"A list of living people was made here. If {LIST} is gone, the kit stops until it is back.\n", encoding="utf-8")
+        except OSError:  # a folder that nobody may write to: the list itself still counts
+            pass
+
+
+def load(folder: Path, expected: bool | None = None) -> dict[str, Any]:
+    """The file of the list. No file is an empty list, but a list that was here and is gone raises ListGone.
+    `expected=True` always wants the file, and `expected=False` never does. A file that cannot be read stops the work: a broken list protects nobody."""
     try:
         found = json.loads((folder / LIST).read_text(encoding="utf-8"))  # one step: a file cannot go away between a look and the reading
         return {"names": [{"given": str(row["given"]), "surname": str(row["surname"])} for row in found["names"]],
                 "private": [str(p) for p in found.get("private", [])]}
     except (FileNotFoundError, NotADirectoryError):
-        if expected:
+        if expected or expected is None and was_here(folder):
             raise ListGone() from None
         return {"names": [], "private": []}
     except (OSError, ValueError, KeyError, TypeError) as err:
@@ -266,11 +288,12 @@ def names(folder: Path) -> list[Entry]:
     return load(folder)["names"]
 
 
-def save(folder: Path, change: Callable[[dict[str, Any]], None], expected: bool = False) -> tuple[int, int]:
+def save(folder: Path, change: Callable[[dict[str, Any]], None], expected: bool | None = None) -> tuple[int, int]:
     """Change the list under a lock, and put the new file in place in one step. (how many names before, how many now)
 
-    A program that knows of a list says `expected=True`. If the file is away (iCloud, a drive), that raises ListGone and
-    writes nothing. Without it, a list that is away counts as empty, and the new file would take its place."""
+    A list that was here and is away (iCloud, a drive) raises ListGone, and nothing is written. A program that knows of a
+    list says `expected=True`, which also holds when its whole folder is away. `expected=False` starts a new list in the
+    place of one that is gone: only after the person said so."""
     import coord
     path = folder / LIST
     if expected and not folder.is_dir():
@@ -286,10 +309,11 @@ def save(folder: Path, change: Callable[[dict[str, Any]], None], expected: bool 
         with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as out:  # only you can read it
             out.write(json.dumps(now, indent=2, ensure_ascii=False) + "\n")
         tmp.replace(path)
+        remember(folder)
     return before, len(now["names"])
 
 
-def add(folder: Path, entries: list[Entry], expected: bool = False) -> int:
+def add(folder: Path, entries: list[Entry], expected: bool | None = None) -> int:
     """Put these names on the list. A name that is there already is not added again. Returns how many are new. `expected`: see save()."""
     def change(now: dict[str, Any]) -> None:
         known = {same(e) for e in now["names"]}
@@ -468,6 +492,7 @@ def check(root: Path, folder: Path) -> tuple[list[str], list[str]]:
     files = in_git(root)
     errors = [f"THE LIST OF LIVING PEOPLE IS IN GIT: {p.relative_to(root).as_posix()}. Take it out (git rm --cached) and keep it in the coordinator folder."
               for p in files if p.name in (LIST, BEFORE)]
+    remember(folder)  # also for a list from before this mark
     now = load(folder)
     if not now["names"]:
         return errors, ['No list of living people yet, so no file was checked for their names. Make one: python3 tools/living.py add "Given Surname" (or: from-tree FILE.ged --write)']
@@ -554,6 +579,7 @@ def main(argv: list[str] | None = None) -> int:
     a = sub.add_parser("remove", help="take names off the list; only when the person asks for it")
     a.add_argument("names", nargs="+")
     a = sub.add_parser("list", help="how many names are on the list")
+    a = sub.add_parser("new", help="start again with an empty list, when the old one is gone for good; only when the person asks for it")
     a = sub.add_parser("private", help="say that a path of the project may name living people, so `coord.py check` passes over it")
     a.add_argument("paths", nargs="+")
     a.add_argument("--undo", action="store_true", help="check these paths again")
@@ -573,7 +599,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return run(args)
     except (ValueError, OSError) as err:
-        print(f"ERROR: {err}", file=sys.stderr)
+        print(f"ERROR: {'Nothing was changed. ' if isinstance(err, ListGone) else ''}{err}", file=sys.stderr)
         return 2
 
 
@@ -589,6 +615,7 @@ def run(args: argparse.Namespace) -> int:
         say(args, {"result": result, "why": why}, f"{result}\n{why}")
         return 0
     folder = home()
+    remember(folder)
     if args.cmd in ("add", "remove"):
         entries = [split_name(text) for text in args.names]
         if None in entries:
@@ -612,9 +639,17 @@ def run(args: argparse.Namespace) -> int:
         if any(Path(text).is_absolute() or ".." in Path(text).parts or text in ("", ".") for text in paths):
             print("Give paths inside the project, such as data/family.json or notes/. The whole project cannot be private here. Nothing was changed.", file=sys.stderr)
             return 2
-        save(folder, lambda now: now.update(private=sorted((set(now["private"]) - set(paths)) if args.undo else {*now["private"], *paths})), expected=args.undo)
+        save(folder, lambda now: now.update(private=sorted((set(now["private"]) - set(paths)) if args.undo else {*now["private"], *paths})), expected=args.undo or None)
         kept = load(folder)["private"]
         say(args, {"private": kept}, "`coord.py check` passes over " + (f"these paths: {', '.join(kept)}. Keep them behind a password. `scan` still reads them." if kept else "no path now."))
+        return 0
+    if args.cmd == "new":
+        if (folder / LIST).exists():
+            print(f"There is a list with {len(names(folder))} name(s). `new` is only for a list that is gone. Nothing was changed.", file=sys.stderr)
+            return 2
+        save(folder, lambda now: None, expected=False)
+        say(args, {"names": 0}, 'An empty list is in place. Put the names on it: python3 tools/living.py add "Given Surname" (or: from-tree FILE.ged --write)'
+            + (f"\nThe copy {BEFORE} still holds names of the old list." if (folder / BEFORE).is_file() else ""))
         return 0
     if args.cmd == "list":
         now = load(folder)

@@ -292,9 +292,8 @@ class ListTests(Case):
             with self.assertRaises(living.ListGone) as caught:
                 work()
             self.assertIsInstance(caught.exception, ValueError, "a program that catches the old error catches this one too")
-            self.assertRegex(str(caught.exception), "Nothing was written")
         self.assertEqual(changes, [], "the change never starts")
-        self.assertEqual([p.name for p in self.shared.glob("living-people*") if p.suffix != ".lock"], [])
+        self.assertEqual([p.name for p in self.shared.glob("living-people*") if p.suffix != ".lock"], [living.SEEN])
         away.replace(path)
         self.assertEqual(len(living.names(self.shared)), 3)
 
@@ -318,14 +317,63 @@ class ListTests(Case):
         self.assertFalse(gone.parent.exists())
         self.assertEqual(living.add(gone, [{"given": "Lars", "surname": "Weber"}]), 1, "a first list still makes its folder")
 
+    def test_the_commands_make_no_new_folder_for_one_that_is_away(self):
+        away = self.box / "drive" / "genealogy-coord"
+        with mock.patch.dict(os.environ, {"GENEALOGY_COORD_DIR": str(away)}):
+            for args in (["add", "Fiona MacRae"], ["private", "notes"], ["list"], ["new"], ["scan", self.box]):
+                code, _, err = self.run_cmd(*args)
+                self.assertEqual(code, 2, args)
+                self.assertIn("GENEALOGY_COORD_DIR names is not there", err)
+            self.assertEqual(self.run_cmd("rule", "--born", "1931")[0], 0, "the rule needs no folder")
+        self.assertFalse(away.parent.exists())
+
     def test_nothing_comes_off_a_list_that_is_not_there(self):
         for args in (["remove", "Ingrid Solheim"], ["private", "notes", "--undo"]):
             code, out, err = self.run_cmd(*args)
             self.assertEqual((code, out), (2, ""), args)
-            self.assertIn("is not there. Nothing was written", err)
+            self.assertRegex(err, "Nothing was changed.*is not there")
             self.assertNotIn("Solheim", err)
             self.assertFalse((self.shared / living.LIST).exists(), args)
         self.assertEqual(self.run_cmd("private", "notes")[0], 0, "the first path starts the file, like the first name")
+
+    def test_a_list_that_was_here_stops_everything_until_it_is_back(self):
+        path = self.shared / living.LIST
+        self.assertIn("holds 0 name(s)", self.run_cmd("list")[1], "no list yet is no problem")
+        self.assertFalse((self.shared / living.SEEN).exists())
+        path.write_text('{"names": [{"given": "Ingrid", "surname": "Solheim"}]}', encoding="utf-8")  # a list from an older version of the kit
+        self.run_cmd("list")
+        self.assertNotRegex((self.shared / living.SEEN).read_text(encoding="utf-8"), "Ingrid|Solheim")
+        path.unlink()
+        tree = self.box / "family.ged"
+        tree.write_text(TREE, encoding="utf-8")
+        for args in (["list"], ["add", "Fiona MacRae"], ["remove", "Fiona MacRae"], ["private", "notes"], ["scan", self.box], ["from-tree", tree, "--write"]):
+            code, _, err = self.run_cmd(*args)
+            self.assertEqual(code, 2, args)
+            self.assertRegex(err, "Nothing was changed.*is not there.*living.py new")
+            self.assertFalse(path.exists(), args)
+        with self.assertRaises(living.ListGone):
+            living.check(self.box, self.shared)
+        self.assertEqual(self.run_cmd("from-tree", tree)[0], 0, "to count changes nothing")
+
+    def test_the_copy_from_before_a_removal_also_says_that_there_was_a_list(self):
+        (self.shared / living.BEFORE).write_text('{"names": []}', encoding="utf-8")
+        self.assertEqual(self.run_cmd("add", "Fiona MacRae")[0], 2)
+
+    def test_only_new_starts_again(self):
+        self.run_cmd("add", "Ingrid Solheim", "Fiona MacRae")
+        self.run_cmd("remove", "Fiona MacRae")
+        code, out, err = self.run_cmd("new")
+        self.assertEqual((code, out), (2, ""), "a list that is there stays")
+        self.assertIn("There is a list with 1 name(s)", err)
+        (self.shared / living.LIST).unlink()
+        code, out, _ = self.run_cmd("new")
+        self.assertEqual(code, 0)
+        self.assertIn(f"The copy {living.BEFORE} still holds names", out)
+        self.assertEqual(living.load(self.shared), {"names": [], "private": []})
+        self.assertIn("Added 1 name(s)", self.run_cmd("add", "Fiona MacRae")[1])
+        (self.shared / living.LIST).write_text("{", encoding="utf-8")
+        self.assertEqual(self.run_cmd("new")[0], 2, "a broken list is not a list that is gone")
+        self.assertEqual((self.shared / living.LIST).read_text(encoding="utf-8"), "{")
 
     def test_a_private_path_is_inside_the_project(self):
         self.assertEqual(self.run_cmd("private", "data/family.json", "./notes/")[0], 0)
@@ -336,6 +384,31 @@ class ListTests(Case):
         self.assertEqual(living.load(self.shared)["private"], ["data/family.json"])
         self.run_cmd("add", "Ingrid Solheim")
         self.assertEqual(living.load(self.shared)["private"], ["data/family.json"], "a new name keeps the paths")
+
+
+class SharedCases(unittest.TestCase):
+    """tests/fixtures/living-cases.json: other programs that use the rule read the same file."""
+
+    def test_the_rule_gives_the_answer_of_each_shared_case(self):
+        shared = json.loads((ROOT / "tests" / "fixtures" / "living-cases.json").read_text(encoding="utf-8"))
+        self.assertEqual(len({case["id"] for case in shared["cases"]}), len(shared["cases"]))
+        tags = {"born": "BIRT", "baptised": "BAPM", "died": "DEAT", "buried": "BURI"}
+        for case in shared["cases"]:
+            rows: list[str] = []
+            for key, person in case["people"].items():
+                self.assertLessEqual(set(person), {"name", "children", *tags}, case["id"])
+                given, surname = person["name"].split()
+                rows += [f"0 @{key}@ INDI", f"1 NAME {given} /{surname}/"]
+                for fact, tag in tags.items():
+                    if fact in person:
+                        rows += [f"1 {tag}", *([f"2 DATE {person[fact]}"] if person[fact] else [])]
+                if person.get("children"):
+                    rows.append(f"1 FAMS @F{key}@")
+            for key, person in case["people"].items():
+                if person.get("children"):
+                    rows += [f"0 @F{key}@ FAM", f"1 HUSB @{key}@", *(f"1 CHIL @{child}@" for child in person["children"])]
+            found = living.living_in(living.read_tree("\n".join(rows)), today=shared["today"])
+            self.assertEqual(sorted(key.strip("@") for key in found), case["living"], f"{case['id']}: {case['why']}")
 
 
 class TreeTests(Case):
@@ -478,7 +551,8 @@ class ScanTests(Case):
         code, _, err = self.run_cmd("scan", self.box / "nothing")
         self.assertEqual(code, 2)
         self.assertIn("There is no", err)
-        (self.shared / living.LIST).unlink()
+        for name in (living.LIST, living.SEEN):
+            (self.shared / name).unlink(missing_ok=True)
         code, out, err = self.run_cmd("scan", self.box / "site")
         self.assertEqual((code, out), (2, ""), "no list is no clean result")
         self.assertIn('living.py add "Given Surname"', err)

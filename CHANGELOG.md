@@ -2,8 +2,11 @@
 
 ## 1.0.48 — 2026-12-30
 
-- The private list of living people is safer when its file is away for a moment, for example on a drive or in iCloud. `living.py remove` and `living.py private --undo` now stop and say so. Until now they wrote a new, empty list in its place.
-- For programs that use the kit: `living.save` and `living.add` take `expected=True`. If the list is not there, they raise `living.ListGone` and write nothing. Without the option they work as before.
+- A private list of living people that is away for a moment, for example on a drive or in iCloud, no longer counts as "no list". Until now the next change wrote a new list in its place, and the guard let the names through.
+- Now `living.py`, `coord.py check` and the guard stop and say so until the list is back. The kit remembers in a small file beside the list, without a name in it, that there is one. For a list that you have already, the next `living.py list` or `coord.py check` makes this file. If the list is gone for good, start again with `python3 tools/living.py new`.
+- The guard also refuses requests while the folder that `GENEALOGY_COORD_DIR` names is away.
+- For programs that use the kit: a list that is gone raises `living.ListGone`, and nothing is written. `living.save` and `living.add` take `expected=True` (the list must be there) and `expected=False` (the person said to start a new one).
+- New: [test cases](tests/fixtures/living-cases.json) for the rule that says who counts as living, with invented people. Another program can read the same file. It may hide more people than the kit, and never fewer.
 
 ## 1.0.47 — 2026-12-29
 
