@@ -1,6 +1,6 @@
 {
   "about": "Test cases for the rule that says who counts as living. Everybody here is invented. The kit must give exactly the answer in `living`. Another program that uses the rule may hide more people than `living` names, and never fewer. `kinds` says what kind of child somebody is; a child without a kind is a child by birth. `searches` says if a name of the private list is found in a text: another program may find more, and never less.",
-  "version": 3,
+  "version": 4,
   "today": 2026,
   "dates": "Written as in a GEDCOM file: ABT (about), BEF (before), AFT (after), BET ... AND ... (between). An empty date is an event that somebody wrote down without a date. A date that a program cannot read in full, such as a year of another calendar, is an unknown date.",
   "cases": [
@@ -31,7 +31,13 @@
     {"id": "child-born-1927", "why": "A parent is at least 12 years old, so born in 1915 at the latest.", "people": {"A": {"name": "Marta Weber", "children": ["B"]}, "B": {"name": "Karl Weber", "born": "1927", "died": "1 MAR 1999"}}, "living": []},
     {"id": "child-born-1928", "why": "Born in 1916 at the latest.", "people": {"A": {"name": "Marta Weber", "children": ["B"]}, "B": {"name": "Karl Weber", "born": "1928", "died": "1 MAR 1999"}}, "living": ["A"]},
     {"id": "grandchild-born-1939", "why": "Two times 12 years: born in 1915 at the latest. The parent between them was born in 1927 at the latest.", "people": {"A": {"name": "Greta Weber", "children": ["B"]}, "B": {"name": "Marta Weber", "children": ["C"]}, "C": {"name": "Karl Weber", "born": "1939", "died": "1 MAR 1999"}}, "living": ["B"]},
-    {"id": "child-of-an-old-parent", "why": "A birth year of a parent says nothing about how late a child was born. So a child without dates counts as living, also here.", "people": {"A": {"name": "Anders Solheim", "born": "1800", "died": "1 JAN 1860", "children": ["B"]}, "B": {"name": "Rolf Solheim"}}, "living": ["B"]},
+    {"id": "child-of-an-old-parent", "why": "A parent is at most 100 years old, so the child was born in 1900 at the latest.", "people": {"A": {"name": "Anders Solheim", "born": "1800", "died": "1 JAN 1860", "children": ["B"]}, "B": {"name": "Rolf Solheim"}}, "living": []},
+    {"id": "child-of-a-parent-born-1815", "why": "Born in 1915 at the latest.", "people": {"A": {"name": "Anders Solheim", "born": "1815", "children": ["B"]}, "B": {"name": "Rolf Solheim"}}, "living": []},
+    {"id": "child-of-a-parent-born-1816", "why": "Born in 1916 at the latest, so not more than 110 years ago.", "people": {"A": {"name": "Anders Solheim", "born": "1816", "children": ["B"]}, "B": {"name": "Rolf Solheim"}}, "living": ["B"]},
+    {"id": "grandchild-of-somebody-born-1700", "why": "Two times 100 years: born in 1900 at the latest.", "people": {"A": {"name": "Anders Solheim", "born": "1700", "children": ["B"]}, "B": {"name": "Rolf Solheim", "children": ["C"]}, "C": {"name": "Olav Solheim"}}, "living": []},
+    {"id": "adopted-child-of-an-old-parent", "why": "Only a parent by birth says something about the child.", "people": {"A": {"name": "Anders Solheim", "born": "1800", "children": ["B"], "kinds": {"B": "adopted"}}, "B": {"name": "Rolf Solheim"}}, "living": ["B"]},
+    {"id": "old-parent-and-a-date-that-nobody-can-read", "why": "The child has a date of their own. It can say something else than the parent, so nobody knows.", "people": {"A": {"name": "Anders Solheim", "born": "1800", "children": ["B"]}, "B": {"name": "Rolf Solheim", "born": "1410 AH"}}, "living": ["B"]},
+    {"id": "old-parent-and-a-later-birth", "why": "The birth year of the person comes first.", "people": {"A": {"name": "Anders Solheim", "born": "1800", "children": ["B"]}, "B": {"name": "Rolf Solheim", "born": "1950"}}, "living": ["B"]},
     {"id": "brothers-and-sisters", "why": "Each person counts alone: the dates of a sister say nothing about a brother.", "people": {"A": {"name": "Hamish MacRae", "born": "1880", "died": "4 MAY 1950", "children": ["B", "C"]}, "B": {"name": "Fiona MacRae", "born": "1910"}, "C": {"name": "Ewan MacRae"}}, "living": ["C"]},
     {"id": "islamic-year", "why": "A year of another calendar is no year of ours, so nobody knows the birth year.", "people": {"A": {"name": "Karl Weber", "born": "1410 AH"}}, "living": ["A"]},
     {"id": "islamic-year-with-a-letter", "why": "The same sign in a shorter form.", "people": {"A": {"name": "Karl Weber", "born": "1410H"}}, "living": ["A"]},

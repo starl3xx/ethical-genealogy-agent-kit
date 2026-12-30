@@ -7,6 +7,8 @@ The rule stands in one place, the function `status`:
   - The birth year is only estimated: its latest possible value counts. "About 1915" can be 1925.
   - Only a child is known: the birth year of the child minus 12 is the latest possible birth year of the parent.
     In a tree file this holds only for a child by birth: an adoptive, foster or step-parent can be younger.
+  - Nothing is known but a parent: the birth year of the parent plus 100 is the latest possible birth year of the child.
+    In a tree file this holds only for a child by birth who has no date at all, and it goes on to the grandchildren.
   - A death that somebody only claims, with no record, does not count. In a tree file, a death counts when it
     has an exact date that is not in the future. "About 1990" and a death with no date are claims.
   - In a tree file, a burial or a cremation counts like a death. Nobody is born after their own baptism or death:
@@ -65,6 +67,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 LIVING, NOT_LIVING = "living", "not living"
 LIMIT = 110       # a person who was born more than this many years ago does not count as living
 PARENT_AGE = 12   # a parent is at least this old when a child is born
+PARENT_MOST = 100  # and at most this old
 ABOUT = 10        # "about 1915" can be this many years later
 NEAR = 4          # the given name is one of this many words before or after the surname
 WINDOW = 160      # signs before and after a surname in which the scan looks for these words
@@ -119,12 +122,12 @@ Hit = dict[str, Any]
 # ---------------------------------------------------------------------------
 # The rule
 # ---------------------------------------------------------------------------
-def status(born: int | None = None, *, latest: int | None = None, child_born: int | None = None, died: int | None = None,
-           death_record: bool = False, today: int | None = None) -> tuple[str, str]:
+def status(born: int | None = None, *, latest: int | None = None, child_born: int | None = None, parent_born: int | None = None,
+           died: int | None = None, death_record: bool = False, today: int | None = None) -> tuple[str, str]:
     """The rule: ("living" or "not living", the reason in words). It reads nothing and asks nobody.
 
     `born` is a birth year from a record. `latest` is the latest possible birth year when the year is estimated.
-    `child_born` counts only when neither is known. `death_record` says that a record proves the death."""
+    `child_born` and `parent_born` count only when neither is known. `death_record` says that a record proves the death."""
     today = today or datetime.now().year
     claim = ""
     if died is not None and died > today:
@@ -136,8 +139,10 @@ def status(born: int | None = None, *, latest: int | None = None, child_born: in
     year, how = born, ""
     if latest is not None and (born is None or latest > born):
         year, how = latest, " at the latest"
-    if year is None and child_born is not None:
-        year, how = child_born - PARENT_AGE, f" at the latest (a child was born in {child_born}, and a parent is at least {PARENT_AGE} years old)"
+    if year is None:
+        bounds = [(child_born - PARENT_AGE, f" at the latest (a child was born in {child_born}, and a parent is at least {PARENT_AGE} years old)")] if child_born is not None else []
+        bounds += [(parent_born + PARENT_MOST, f" at the latest (a parent was born in {parent_born}, and a parent is at most {PARENT_MOST} years old)")] if parent_born is not None else []
+        year, how = min(bounds, default=(None, ""))
     if year is None:
         return LIVING, "Nobody knows the birth year, so the person counts as living." + claim
     age = today - year
@@ -484,13 +489,27 @@ def living_in(people: dict[str, dict[str, Any]], today: int | None = None) -> di
     """The people of `read_tree` who count as living by the rule: number in the file -> latest possible birth year."""
     today = today or datetime.now().year
     known: dict[str, int | None] = {}
+    whole: dict[str, int | None] = {}
+    parents: dict[str, list[str]] = {}
+    for key in sorted(people):
+        for child in people[key]["children"]:
+            parents.setdefault(child, []).append(key)
 
     def latest(key: str) -> int | None:
-        """The latest possible birth year: from the birth, or else from the baptism, the oldest child and the death. A circle in the file gives nothing."""
+        """The latest possible birth year. Only for a person without a date of their own, a parent counts too."""
+        if key not in whole:
+            whole[key] = own(key)
+            if not any(people[key]["born"] + people[key]["baptised"] + people[key]["died"]):
+                bounds = [year + PARENT_MOST for parent in parents.get(key, []) if (year := latest(parent)) is not None]
+                whole[key] = min([*bounds, *([] if whole[key] is None else [whole[key]])], default=None)
+        return whole[key]
+
+    def own(key: str) -> int | None:
+        """The same without the parents: from the birth, or else from the baptism, the oldest child and the death. A circle in the file gives nothing."""
         if key not in known:
             known[key] = None
             years = [latest_year(d)[0] for d in people[key]["born"]]
-            bounds = [year - PARENT_AGE for child in sorted(people[key]["children"]) if (year := latest(child)) is not None]
+            bounds = [year - PARENT_AGE for child in sorted(people[key]["children"]) if (year := own(child)) is not None]
             bounds += [year for d in people[key]["baptised"] + people[key]["died"] if (year := latest_year(d)[0]) is not None and year <= today]
             known[key] = max(years) if years and None not in years else min(bounds) if bounds else None  # type: ignore[type-var]
         return known[key]
@@ -683,7 +702,8 @@ def main(argv: list[str] | None = None) -> int:
     a = sub.add_parser("rule", help="does this person count as living, and why")
     a.add_argument("--born", type=int, help="the birth year from a record")
     a.add_argument("--latest", type=int, help="the latest possible birth year, when the year is only estimated")
-    a.add_argument("--child-born", type=int, help="the birth year of a child, when nothing else is known")
+    a.add_argument("--child-born", type=int, help="the birth year of a child, when the birth year is not known")
+    a.add_argument("--parent-born", type=int, help="the birth year of a parent by birth, when the birth year is not known")
     a.add_argument("--died", type=int, help="the year of the death")
     a.add_argument("--death-record", choices=["yes", "no"], default="no", help="yes: a record proves the death")
     a.add_argument("--today", type=int, help="the year that counts as today")
@@ -728,7 +748,7 @@ def say(args: argparse.Namespace, data: dict[str, Any], text: str) -> None:
 
 def run(args: argparse.Namespace) -> int:
     if args.cmd == "rule":
-        result, why = status(args.born, latest=args.latest, child_born=args.child_born, died=args.died, death_record=args.death_record == "yes", today=args.today)
+        result, why = status(args.born, latest=args.latest, child_born=args.child_born, parent_born=args.parent_born, died=args.died, death_record=args.death_record == "yes", today=args.today)
         if "only claimed" in why:
             why += " When a record proves it, say: --death-record yes"
         say(args, {"result": result, "why": why}, f"{result}\n{why}")

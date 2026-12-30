@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.52 — 2026-12-30
+
+- A person without any date no longer counts as living when a parent was born long ago. The kit takes 100 years as the highest age of a parent, and then the usual 110 years: a child of somebody born in 1815 or before does not count as living in 2026. This goes on to the grandchildren. It holds only for a child by birth. A person with a date of their own, also one that the kit cannot read, is judged by that date as before.
+- `living.py rule --parent-born YEAR` gives the answer for one person.
+- Names that `from-tree` put on your private list before stay there. To take one off: `python3 tools/living.py remove "Given Surname"`.
+- The [test cases](tests/fixtures/living-cases.json) for other programs are version 4, with 59 cases for the rule. `child-of-an-old-parent` has a new answer. A program that hides more than this is still right.
+
 ## 1.0.51 — 2026-12-30
 
 **Please update if your private list has a living person with a surname such as "García de la Torre" or "Silva dos Santos".** The list took such a name, and the scan and the guard did not find it when the small words stood in it. You do not have to add the name again.
