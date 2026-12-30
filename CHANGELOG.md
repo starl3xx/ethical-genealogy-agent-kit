@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.51 — 2026-12-30
+
+**Please update if your private list has a living person with a surname such as "García de la Torre" or "Silva dos Santos".** The list took such a name, and the scan and the guard did not find it when the small words stood in it. You do not have to add the name again.
+
+- The scan finds each name of the list in its own spelling. Rules for small words ("de la", "van der") only add shorter spellings.
+- The list takes a name with a part of one letter, such as "Ø Eda", and looks for the whole name. An initial with a dot is still refused. Run `python3 tools/living.py from-tree FILE.ged --write` again if your tree has such a name.
+- A date with a month in Danish ("marts"), Polish, Finnish or Russian counts now. Until now it was unknown, so the kit hid more people than it had to.
+- The [test cases](tests/fixtures/living-cases.json) for other programs are version 3, with 53 cases for the rule and 20 searches.
+
 ## 1.0.50 — 2026-12-30
 
 **Please update if your tree or your list has a person with one of these: a date in another calendar, a single name, a name in a script of Asia, or an adoptive or foster parent.** Until now the kit could count such a living person as dead, or not look for the name. After the update, run `python3 tools/living.py from-tree FILE.ged --write` again, and add the names that you put on the list by hand.

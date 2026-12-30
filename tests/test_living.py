@@ -144,11 +144,13 @@ class RuleTests(unittest.TestCase):
                                "c1915": (1925, False), "ca.1915": (1925, False), "abt1915": (1925, False), "1915/1925": (1925, False), "1915-25": (1925, False), "1915 – 1925": (1925, False), "1915/16": (1915, True),
                                "1731/1732": (1731, True), "1699/00": (1699, True), "1915-05-12": (1915, True), "1901-05-12": (1901, True), "1850-05": (1850, True), "BET 1731/32 AND 1740/41": (1740, False),
                                "BEFORE 1920": (1920, False), "AFTER 1900": (None, False), "1910s": (1920, False), "WFT Est. 1850-1870": (1880, False), "12. März 1931": (1931, True), "3 août 1931": (1931, True),
+                               "3. marts 1931": (1931, True), "12 września 1931": (1931, True), "5 października 1931": (1931, True), "1. heinäkuuta 1931": (1931, True), "12 марта 1931 г.": (1931, True), "около 1931": (None, False),
+                               "3 июля 1931г.": (1931, True), "1910-1925": (1925, False),
                                "12 VII 1931": (1931, True), "MAR QTR 1931": (1931, True), "@#DGREGORIAN@ 1931": (1931, True), "JULIAN 1731": (1731, True), "1931 A.D.": (1931, True)}.items():
             self.assertEqual(living.latest_year(date), expected, date)
 
     def test_a_date_that_the_tool_cannot_read_has_no_year(self):
-        for date in ("1410 AH", "1410 A.H.", "1410H", "ABT 1410 AH", "INT 1410 (1410 AH)", "@#DHIJRI@ 1410", "@#DHEBREW@ 5750", "@#DFRENCH R@ 12 VEND 110", "HEBREW 13 TSH 5750", "2533 BE", "1368 SH", "1912 Saka",
+        for date in ("1410 AH", "1410 A.H.", "1410H", "ABT 1410 AH", "INT 1410 (1410 AH)", "@#DHIJRI@ 1410", "@#DHEBREW@ 5750", "@#DFRENCH R@ 12 VEND 110", "HEBREW 13 TSH 5750", "2533 BE", "1368 SH", "1912 Saka", "1410 г. х.", "1410 г.х.", "1410 год хиджры",
                      "1905 (Meiji 38)", "平成002年", "民國105年", "۱۳۶۸", "１４１０", "nach 1850", "na 1850", "après 1850", ">1850", "~1850", "Mart 1326", "@#DUNKNOWN@ 1850"):
             self.assertEqual(living.latest_year(date), (None, False), date)
         other = ("TSH CSH KSL TVT SHV ADR ADS NSN IYR SVN TMZ AAV ELL VEND BRUM FRIM NIVO PLUV VENT GERM FLOR PRAI MESS THER FRUC COMP MUHAR SAFAR RABIA RABIB JUMAA JUMAB RAJAB SHAAB RAMAD SHAWW DHUAQ DHUAH "
@@ -198,6 +200,27 @@ class NameTests(unittest.TestCase):
         both = people("Rinawati", "Ingrid Solheim")
         self.assertEqual([living.hidden(e) for e in both], ["R...", "I... S..."])
         self.assertEqual([living.shown(e) for e in both], ["Rinawati", "Solheim, Ingrid"])
+
+    def test_a_name_is_found_in_its_own_spelling(self):
+        """Rules for small words and short names may only add spellings."""
+        for name, text in {"Ø Eda": "Ø Eda", "Ø /Eda/": "Ø Eda", "/Ø/ Eda": "Ø Eda", "Eda /Ø/": "Eda Ø", "Lê Ánh": "Lê Ánh", "/Lê/ Ánh": "Lê Ánh", "Li Na": "Li Na", "U Thida": "U Thida", "De Weber": "De Weber",
+                           "Gabriel /García de la Torre/": "Gabriel García de la Torre", "Ana /Silva dos Santos/": "Ana Silva dos Santos", "José /Ortega y Weber/": "José Ortega y Weber", "Lars /van der Weber/": "Lars van der Weber",
+                           "Ø /van der Weber/": "Ø van der Weber", "Karl /de la/": "Karl de la"}.items():
+            entry = living.split_name(name)
+            self.assertIsNotNone(entry, name)
+            self.assertEqual(len(living.find(f"A letter from {text}, May 1998", [entry])), 1, name)  # type: ignore[list-item]
+        for text in ("Eda, Ø", "ø-eda.jpg", "q=%C3%98+Eda", "<b>Ø</b> Eda"):
+            self.assertEqual(len(self.hits(text, "Ø Eda")), 1, text)
+        for text in ("Eda", "Ø", "Ø. and Mrs Eda", "Eda came to Ø", "O. Edam"):
+            self.assertEqual(self.hits(text, "Ø Eda"), [], text)
+        for text in ("Gabriel Garcia Torre", "García de la Torre, Gabriel", "Torre: Gabriel García de la Torre"):
+            self.assertEqual(len(self.hits(text, "Gabriel /García de la Torre/")), 1, text)
+        for text in ("Ø van der Berg", "Ø Berg", "Berg, Ø van der", "Van der Berg, Ø"):
+            self.assertEqual(len(self.hits(text, "Ø /van der Berg/")), 1, text)
+        self.assertEqual(self.hits("the tower (torre) of García and Gabriel", "Gabriel /García de la Torre/"), [])
+        self.assertEqual(sorted(hit[1] for hit in self.hits("Na Weber and Ana Garcia de la Torre", "Na Weber", "Ana Garcia", "Ana /Garcia de la Torre/")), [0, 1, 2])
+        self.assertEqual(sorted(hit[1] for hit in self.hits("li x", "Li", "X /Li/")), [0, 1], "a short name does not hide a single name")
+        self.assertEqual([hit[2] for hit in self.hits("Ø. Eda", "Ø Eda")], ["name"], "a dot in the text hides nobody")
 
     def test_a_script_without_spaces(self):
         for text in ("王小明", "小明王", "王 小明", "王・小明", "<td>王</td>\n<td>小明</td>", '{"surname": "王", "given": "小明"}', "\\u738b\\u5c0f\\u660e"):
