@@ -239,9 +239,11 @@ Each key in the answer has a field `requests`. This is the one of `NARA_API_KEY`
 - **Commercial Newspaper Syntax (for human-run searches):**
   - **ProQuest historical newspapers:** Each hit is one full page. Embed dates directly in the query (`PUBID(...) AND (term1 NEAR/3 term2) AND PD(YYYYMMDD-YYYYMMDD)`). If small-print death notices miss on surname OCR, search the daily vital column heading (e.g., `"Deaths"` / `"The Day's Record"`) for 1–2 days after the event.
   - **Newspapers.com date narrowing:** Without a subscription, hit counts still appear in public search summaries — halve date ranges to pinpoint an exact issue date before opening or ordering a clip.
+  - **NewspaperArchive through a library:** A page has an address of the form `https://access.newspaperarchive.com/TITLE/YYYY-MM-DD/page-N/`. A guessed page number often does not open, also when the issue is there. Give the person one page that opened, and say: use the arrows of the site for the other pages.
 - **Find a Grave & Public Vital Cutoffs** *(steveruizok)*:
   - A person opens this site, because it checks if a visitor is human. `python3 tools/desk.py ask --site findagrave` makes the link: plain `location=` text is often ignored, so it uses the number of the place (`--location-id`) or of the cemetery (`--cemetery-id`), and a year can have `1, 3, 5, 10` or `25` years around it. Always check uploaded **"Other"** photos for attached death certificates or obituaries (still distinguish primary scans from typed handouts).
   - Public **SSA NUMIDENT (`1936–2007`)** stops at 2007 deaths; the **VA Nationwide Gravesite Locator** covers private-cemetery markers mostly from **1997 onward**.
+- **GenForum (`genealogy.com`):** An archive of old family message boards that nobody can write in anymore. It is good for clues, family papers and the names of source books, and never proof. `genforum.genealogy.com` refuses programs, so a person opens the posts. Check each date against a record, because a careful post can still have a wrong year.
 
 ### Netherlands & Benelux
 - **Open APIs:** **OpenArchieven.nl** (`api.openarch.nl`) indexes Dutch/Belgian civil and DTB church registers back to the 1500s; **KB Delpher SRU** (`jsru.kb.nl`) searches historic Dutch newspapers (1618–1995) and *familieberichten*.
