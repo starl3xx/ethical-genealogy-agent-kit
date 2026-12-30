@@ -89,9 +89,12 @@ DATE_WORDS = frozenset(("""
     janvier janv fevrier fevr fev mars avril avr juin juillet juil aout septembre octobre novembre decembre
     enero ene febrero marzo abril abr mayo junio julio agosto ago septiembre setiembre octubre noviembre diciembre dic
     gennaio gen febbraio aprile maggio mag giugno giu luglio lug settembre set ottobre ott dicembre
-    janeiro fevereiro marco maio junho julho setembro outubro out novembro dezembro maj augusti desember des""").split())
+    janeiro fevereiro marco maio junho julho setembro outubro out novembro dezembro maj augusti desember des marts
+    stycznia lutego marca kwietnia maja czerwca lipca sierpnia wrzesnia pazdziernika listopada grudnia
+    tammikuuta helmikuuta maaliskuuta huhtikuuta toukokuuta kesakuuta heinakuuta elokuuta syyskuuta lokakuuta marraskuuta joulukuuta
+    января февраля марта апреля мая июня июля августа сентября октября ноября декабря г""").split())
 SPAN = re.compile(r"(?<![\d/-])(\d{4})\s*([/\u2010-\u2015-])\s*(\d{4}|\d\d)(?!\d|-\d)")  # 1915-25 and 1915/1925, but not 1915-05-12
-DATE_SIGNS = re.compile(r"[0-9a-z\s.,/()?\u2010-\u2015-]*")
+DATE_SIGNS = re.compile(r"[0-9a-zа-я\s.,/()?\u2010-\u2015-]*")
 OUR_CALENDAR = re.compile(r"@#d(?:gregorian|julian)@")
 BY_BIRTH = {"birth", "natural", "biological"}  # what a tree file says about a child by birth
 OTHER_FORMS = ("ROMN", "FONE", "TRAN")  # the same name in another script
@@ -100,6 +103,7 @@ OTHER_FORMS = ("ROMN", "FONE", "TRAN")  # the same name in another script
 MARK = "".join(chr(c) for c in range(0x483, 0xAC00) if unicodedata.category(chr(c))[0] == "M")
 LETTER = rf"(?:[^\W\d_]|[{MARK}])"
 WORD = re.compile(LETTER + "+")
+SHORT = re.compile(rf"(?<!{LETTER})[^\W\d_](?!{LETTER}|\.)")  # a name of one letter, such as Ø. A letter with a dot is an initial
 MARKS = re.compile("[\u0300-\u036f\u0591-\u05c7\u064b-\u065f\u0670\u00ad\u200b-\u200f\u2060\ufeff]")  # what a writer may leave out: accents, the vowels of Hebrew and Arabic, signs that nobody sees
 NO_SPACES = re.compile("[\u0e00-\u109f\u1100-\u11ff\u1780-\u17ff\u3005-\u312f\u3400-\u9fff\uac00-\ud7a3\uf900-\ufaff\U00020000-\U0003ffff]")  # Thai, Lao, Burmese, Khmer, Korean, Japanese, Chinese
 ODD = str.maketrans({"ø": "o", "æ": "ae", "œ": "oe", "ł": "l", "đ": "d", "ð": "d", "þ": "th"})
@@ -147,9 +151,9 @@ def latest_year(date: str) -> tuple[int | None, bool]:
     neither has a date with a sign or a word that this tool does not know: it can be a year of another calendar."""
     text = OUR_CALENDAR.sub(" ", unicodedata.normalize("NFC", date).lower())
     text = text if text.isascii() else MARKS.sub("", unicodedata.normalize("NFD", text))
-    text = re.sub(r"(?<=[a-z])(?=\d)|(?<=\d)(?=[a-z])", " ", text)  # "c1915"
+    text = re.sub(r"(?<=[a-zа-я])(?=\d)|(?<=\d)(?=[a-zа-я])", " ", text)  # "c1915"
     words = re.sub(r"(?<=\d) s\b", "", text.replace(".", ""))  # "1850s"
-    if not DATE_SIGNS.fullmatch(text) or not DATE_WORDS.issuperset(re.findall("[a-z]+", words)):
+    if not DATE_SIGNS.fullmatch(text) or not DATE_WORDS.issuperset(re.findall("[a-zа-я]+", words)):
         return None, False
     years = [int(y) for y in re.findall(r"(?<![\d/])\d{3,4}(?!\d)", text)]
     if not years or "aft" in text:
@@ -208,7 +212,7 @@ def size(word: str) -> int:
 
 def parts(entry: Entry) -> tuple[str, set[str], set[str]] | None:
     """(the surname without "van der", the given names, their first letters), or nothing if the scan cannot look for this entry.
-    A single name has the surname ""."""
+    A single name has the surname "". A given name of one letter is no word to look for, so the scan looks for the whole name."""
     given, surname = WORD.findall(fold(entry["given"])), WORD.findall(fold(entry["surname"]))
     whole = {w for w in given if (len(w) > 1 or NO_SPACES.search(w)) and w not in NO_NAME}
     words = {w for w in whole if w not in PARTICLES}
@@ -217,7 +221,7 @@ def parts(entry: Entry) -> tuple[str, set[str], set[str]] | None:
             return None
         return ("", words, set()) if any(size(w) > 1 for w in words) or len(words) > 1 else None
     core = [w for w in surname if w not in PARTICLES] or surname
-    return (" ".join(core), words or whole, {w[0] for w in given}) if whole else None
+    return (" ".join(core), words or whole, {w[0] for w in given}) if whole or SHORT.search(fold(entry["given"])) else None
 
 
 def same(entry: Entry) -> str:
@@ -243,7 +247,7 @@ class Ready(NamedTuple):
     surnames: Any  # one pattern, or None
     table: dict[str, list[tuple[int, set[str], set[str]]]]  # surname -> (number of the entry, given names, their first letters)
     singles: Any  # one pattern, or None
-    numbers: dict[str, list[int]]  # single name -> numbers of the entries
+    numbers: dict[str, list[int]]  # a single name, or a whole name with a given name of one letter -> numbers of the entries
     signs: list[tuple[int, str, Any]]  # script without spaces: (number, signs that must be there, pattern)
 
 
@@ -272,7 +276,12 @@ def prepare(entries: list[Entry]) -> Ready:
         if NO_SPACES.search(surname + "".join(given)):
             signs.append((number, max(surname.split() or given, key=len), re.compile(in_signs(given, surname.split()), re.S)))
         elif surname:
-            table.setdefault(surname, []).append((number, words, letters))
+            last, core = WORD.findall(fold(entry["surname"])), surname.split()
+            inside = last[last.index(core[0]):len(last) - last[::-1].index(core[-1])]
+            for spelling in {surname, " ".join(inside)}:  # "garcia torre" and "garcia de la torre"
+                table.setdefault(spelling, []).append((number, words, letters))
+            for spelling in {" ".join(both) for some in (last, inside, core) for both in (given + some, some + given)} if not words else ():  # "ø eda" and "eda ø"
+                numbers.setdefault(spelling, []).append(number)
         else:
             numbers.setdefault(" ".join(given), []).append(number)
 
@@ -295,7 +304,8 @@ def find(text: str, entries: list[Entry], initials: bool = False, ready: Ready |
         versions.append(fold(html.unescape(TAG.sub(lambda tag: " " + "\n" * tag[0].count("\n"), text))))
     for now in versions:
         for hit in ready.singles.finditer(now) if ready.singles else ():
-            found.update({(now.count("\n", 0, hit.start()) + 1, number): "name" for number in ready.numbers[" ".join(WORD.findall(hit[1]))]})
+            said = WORD.findall(hit[1])
+            found.update({(now.count("\n", 0, hit.start()) + 1, number): "name" for many in range(1, len(said) + 1) for number in ready.numbers.get(" ".join(said[:many]), [])})
         for number, needed, signs in ready.signs:
             for hit in signs.finditer(now) if needed in now else ():
                 found[(now.count("\n", 0, hit.start()) + 1, number)] = "name"
