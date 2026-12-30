@@ -281,6 +281,52 @@ class ListTests(Case):
             self.assertIn(living.BEFORE, err, "the message says what to do")
         self.assertEqual((self.shared / living.LIST).read_text(encoding="utf-8"), '{"names": [{"given": "Ingrid"', "and nothing writes over it")
 
+    def test_a_list_that_is_away_is_never_replaced(self):
+        self.run_cmd("add", "Ingrid Solheim", "Fiona MacRae")
+        path, away = self.shared / living.LIST, self.box / "away.json"
+        lars = [{"given": "Lars", "surname": "Weber"}]
+        self.assertEqual(living.add(self.shared, lars, expected=True), 1, "a list that is there takes the name as always")
+        path.replace(away)
+        changes: list[dict] = []
+        for work in (lambda: living.add(self.shared, lars, expected=True), lambda: living.save(self.shared, changes.append, expected=True)):
+            with self.assertRaises(living.ListGone) as caught:
+                work()
+            self.assertIsInstance(caught.exception, ValueError, "a program that catches the old error catches this one too")
+            self.assertRegex(str(caught.exception), "Nothing was written")
+        self.assertEqual(changes, [], "the change never starts")
+        self.assertEqual([p.name for p in self.shared.glob("living-people*") if p.suffix != ".lock"], [])
+        away.replace(path)
+        self.assertEqual(len(living.names(self.shared)), 3)
+
+    def test_the_look_and_the_reading_are_one_step(self):
+        """The file goes away after the lock is taken, and comes back before the writing."""
+        self.run_cmd("add", "Ingrid Solheim")
+        path, real = self.shared / living.LIST, Path.read_text
+
+        def gone_for_a_moment(this: Path, *args, **kwargs):
+            if this == path:
+                raise FileNotFoundError(str(this))
+            return real(this, *args, **kwargs)
+        with mock.patch.object(Path, "read_text", gone_for_a_moment), self.assertRaises(living.ListGone):
+            living.add(self.shared, [{"given": "Lars", "surname": "Weber"}], expected=True)
+        self.assertEqual(living.names(self.shared), [{"given": "Ingrid", "surname": "Solheim"}])
+
+    def test_a_folder_that_is_away_is_not_made_again(self):
+        gone = self.box / "drive" / "genealogy-coord"
+        with self.assertRaises(living.ListGone):
+            living.add(gone, [{"given": "Lars", "surname": "Weber"}], expected=True)
+        self.assertFalse(gone.parent.exists())
+        self.assertEqual(living.add(gone, [{"given": "Lars", "surname": "Weber"}]), 1, "a first list still makes its folder")
+
+    def test_nothing_comes_off_a_list_that_is_not_there(self):
+        for args in (["remove", "Ingrid Solheim"], ["private", "notes", "--undo"]):
+            code, out, err = self.run_cmd(*args)
+            self.assertEqual((code, out), (2, ""), args)
+            self.assertIn("is not there. Nothing was written", err)
+            self.assertNotIn("Solheim", err)
+            self.assertFalse((self.shared / living.LIST).exists(), args)
+        self.assertEqual(self.run_cmd("private", "notes")[0], 0, "the first path starts the file, like the first name")
+
     def test_a_private_path_is_inside_the_project(self):
         self.assertEqual(self.run_cmd("private", "data/family.json", "./notes/")[0], 0)
         self.assertEqual(living.load(self.shared)["private"], ["data/family.json", "notes"])

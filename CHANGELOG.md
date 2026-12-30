@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.48 — 2026-12-30
+
+- The private list of living people is safer when its file is away for a moment, for example on a drive or in iCloud. `living.py remove` and `living.py private --undo` now stop and say so. Until now they wrote a new, empty list in its place.
+- For programs that use the kit: `living.save` and `living.add` take `expected=True`. If the list is not there, they raise `living.ListGone` and write nothing. Without the option they work as before.
+
 ## 1.0.47 — 2026-12-29
 
 - The setup page shows each skill as soon as it is in place. Since the new desk came out, the page asked for the progress only every five seconds, so a short installation showed none.

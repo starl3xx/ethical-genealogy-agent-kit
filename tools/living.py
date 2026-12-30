@@ -232,21 +232,31 @@ def find(text: str, entries: list[Entry], initials: bool = False, ready: Ready |
 # ---------------------------------------------------------------------------
 # The private list
 # ---------------------------------------------------------------------------
+class ListGone(ValueError):
+    """The list was expected, and it is not there. Nothing was written."""
+
+    def __init__(self) -> None:
+        super().__init__(f"The list of living people ({LIST} in the coordinator folder) is not there. Nothing was written. If you had a list, its folder or drive may be "
+                         f"away for a moment: bring it back and try again, or put the copy {BEFORE} in its place. A first list starts with: living.py add \"Given Surname\"")
+
+
 def home() -> Path:
     """The shared coordinator folder of this project, outside Git."""
     import coord
     return coord.coord_dir()
 
 
-def load(folder: Path) -> dict[str, Any]:
-    """The file of the list. No file is an empty list. A file that cannot be read stops the work: a broken list protects nobody."""
-    path = folder / LIST
-    if not path.is_file():
-        return {"names": [], "private": []}
+def load(folder: Path, expected: bool = False) -> dict[str, Any]:
+    """The file of the list. No file is an empty list, or with `expected` the error ListGone.
+    A file that cannot be read stops the work: a broken list protects nobody."""
     try:
-        found = json.loads(path.read_text(encoding="utf-8"))
+        found = json.loads((folder / LIST).read_text(encoding="utf-8"))  # one step: a file cannot go away between a look and the reading
         return {"names": [{"given": str(row["given"]), "surname": str(row["surname"])} for row in found["names"]],
                 "private": [str(p) for p in found.get("private", [])]}
+    except (FileNotFoundError, NotADirectoryError):
+        if expected:
+            raise ListGone() from None
+        return {"names": [], "private": []}
     except (OSError, ValueError, KeyError, TypeError) as err:
         raise ValueError(f"The list of living people ({LIST} in the coordinator folder) cannot be read ({type(err).__name__}). "
                          f"Repair the file by hand, or put its copy {BEFORE} in its place.") from err
@@ -256,12 +266,17 @@ def names(folder: Path) -> list[Entry]:
     return load(folder)["names"]
 
 
-def save(folder: Path, change: Callable[[dict[str, Any]], None]) -> tuple[int, int]:
-    """Change the list under a lock, and put the new file in place in one step. (how many names before, how many now)"""
+def save(folder: Path, change: Callable[[dict[str, Any]], None], expected: bool = False) -> tuple[int, int]:
+    """Change the list under a lock, and put the new file in place in one step. (how many names before, how many now)
+
+    A program that knows of a list says `expected=True`. If the file is away (iCloud, a drive), that raises ListGone and
+    writes nothing. Without it, a list that is away counts as empty, and the new file would take its place."""
     import coord
     path = folder / LIST
+    if expected and not folder.is_dir():
+        raise ListGone()  # the lock would make the folder again, and a new empty folder can hide that a drive is away
     with coord.file_lock(folder / "living-people.lock"):
-        now = load(folder)
+        now = load(folder, expected)
         before = len(now["names"])
         change(now)
         if len(now["names"]) < before:  # nothing is lost: the list as it was before the last removal stays beside it
@@ -274,15 +289,15 @@ def save(folder: Path, change: Callable[[dict[str, Any]], None]) -> tuple[int, i
     return before, len(now["names"])
 
 
-def add(folder: Path, entries: list[Entry]) -> int:
-    """Put these names on the list. A name that is there already is not added again. Returns how many are new."""
+def add(folder: Path, entries: list[Entry], expected: bool = False) -> int:
+    """Put these names on the list. A name that is there already is not added again. Returns how many are new. `expected`: see save()."""
     def change(now: dict[str, Any]) -> None:
         known = {same(e) for e in now["names"]}
         for entry in entries:
             if same(entry) not in known:
                 known.add(same(entry))
                 now["names"].append(entry)
-    before, after = save(folder, change)
+    before, after = save(folder, change, expected)
     return after - before
 
 
@@ -586,7 +601,7 @@ def run(args: argparse.Namespace) -> int:
             say(args, {"added": new, "names": total}, f"Added {new} name(s). The list of living people holds {total} now. It is in the coordinator folder, where Git never looks.")
             return 0
         gone = {same(e) for e in entries if e}
-        before, after = save(folder, lambda now: now.update(names=[e for e in now["names"] if same(e) not in gone]))
+        before, after = save(folder, lambda now: now.update(names=[e for e in now["names"] if same(e) not in gone]), expected=True)
         missing = len(gone) - (before - after)
         say(args, {"removed": before - after, "not_on_the_list": missing, "names": after},
             f"Removed {before - after} name(s). The list holds {after} now." + (f" The list as it was before is in {BEFORE}, in the same folder." if before > after else "")
@@ -597,7 +612,7 @@ def run(args: argparse.Namespace) -> int:
         if any(Path(text).is_absolute() or ".." in Path(text).parts or text in ("", ".") for text in paths):
             print("Give paths inside the project, such as data/family.json or notes/. The whole project cannot be private here. Nothing was changed.", file=sys.stderr)
             return 2
-        save(folder, lambda now: now.update(private=sorted((set(now["private"]) - set(paths)) if args.undo else {*now["private"], *paths})))
+        save(folder, lambda now: now.update(private=sorted((set(now["private"]) - set(paths)) if args.undo else {*now["private"], *paths})), expected=args.undo)
         kept = load(folder)["private"]
         say(args, {"private": kept}, "`coord.py check` passes over " + (f"these paths: {', '.join(kept)}. Keep them behind a password. `scan` still reads them." if kept else "no path now."))
         return 0
