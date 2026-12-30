@@ -719,7 +719,11 @@ class ServerTests(BoardCase):
         try:
             for line in lines:
                 line.sendall(f"GET /events HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\nCookie: {self.crumb}\r\n\r\n".encode())
-                self.assertIn(b"event: ready", line.recv(4096) + line.recv(4096))
+                said = b""
+                while b"event: ready" not in said:  # the head and the first event come in one piece or in two
+                    more = line.recv(4096)
+                    self.assertTrue(more, said)
+                    said += more
             self.assertEqual(self.call("GET", "/events")[0], 204)
             self.assertEqual(self.call("GET", "/events", Cookie="")[0], 401, "and never without the key")
         finally:
