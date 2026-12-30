@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.50 — 2026-12-30
+
+**Please update if your tree or your list has a person with one of these: a date in another calendar, a single name, a name in a script of Asia, or an adoptive or foster parent.** Until now the kit could count such a living person as dead, or not look for the name. After the update, run `python3 tools/living.py from-tree FILE.ged --write` again, and add the names that you put on the list by hand.
+
+- A date counts only when the kit can read all of it. A year of the Islamic, Hebrew, Persian or Buddhist calendar, a Japanese era, digits of another script, and a word that the kit does not know make the date unknown. An unknown birth year means living. Dates with the months of nine more languages still count.
+- "c1915" is an estimated year, and "1915-25" and "1915/1925" are ranges. Until now the kit read all three as exactly 1915.
+- The private list takes a single name, such as "Rinawati". The scan and the guard find it as a whole word. They also find names in Chinese, Japanese, Korean and Thai, where no space shows the word, and names in Hindi, Bengali and other scripts that write vowels as marks.
+- `from-tree` reads a name with the surname first (`/Wang/ Xiaoming`), and the same name in another script (`ROMN`, `FONE`, `TRAN`).
+- The birth year of a child says something about the age of a parent only when it is a child by birth, and not when the tree file says adopted, foster or step.
+- The [test cases](tests/fixtures/living-cases.json) for other programs are version 2: 21 new cases for the rule, `kinds` for the kind of child, and 14 `searches` for names in a text.
+- `tree_file.py` hid these people already, also in the copy to share.
+
+## 1.0.49 — 2026-12-30
+
+- Two tips in the [archive playbook](docs/ETHICAL_ARCHIVE_PLAYBOOK.md): page addresses of NewspaperArchive, and the old GenForum boards.
+
 ## 1.0.48 — 2026-12-30
 
 - A private list of living people that is away for a moment, for example on a drive or in iCloud, no longer counts as "no list". Until now the next change wrote a new list in its place, and the guard let the names through.

@@ -292,6 +292,14 @@ class GuardTests(SharedCase):
         archive = self.hook({**call, "tool_name": "WebFetch", "tool_input": {"url": "https://www.familysearch.org/"}}, GENEALOGY_COORD_DIR=str(self.folder))
         self.assertIn("deny", archive.stdout, "the first reason still works when the list is broken")
 
+    def test_a_single_name_and_a_name_without_spaces_are_stopped(self):
+        self.protect(("Rinawati", ""), ("小明", "王"))
+        for query in ("rinawati jakarta 1998", "王小明 台北", "小明 王"):
+            self.assertTrue(self.stops("WebSearch", query=query), query)
+        self.assertTrue(self.stops("Bash", command="curl 'https://example.org/?q=%E7%8E%8B%E5%B0%8F%E6%98%8E'"))
+        for query in ("rinawatis", "王大衛 1880", "Ingrid Solheim"):
+            self.assertFalse(self.stops("WebSearch", query=query), query)
+
     def test_a_list_that_is_away_stops_every_search(self):
         self.protect(("Ingrid", "Solheim"))
         search = {"query": "Anders Solheim 1880"}

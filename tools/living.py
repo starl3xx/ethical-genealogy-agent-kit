@@ -6,13 +6,16 @@ The rule stands in one place, the function `status`:
   - Nobody knows the birth year: living.
   - The birth year is only estimated: its latest possible value counts. "About 1915" can be 1925.
   - Only a child is known: the birth year of the child minus 12 is the latest possible birth year of the parent.
+    In a tree file this holds only for a child by birth: an adoptive, foster or step-parent can be younger.
   - A death that somebody only claims, with no record, does not count. In a tree file, a death counts when it
     has an exact date that is not in the future. "About 1990" and a death with no date are claims.
   - In a tree file, a burial or a cremation counts like a death. Nobody is born after their own baptism or death:
     with no birth year, "baptised in 1720" or "died about 1750" is enough.
+  - A date in a tree file counts only when the tool can read all of it. "1410 AH" is a year of another calendar, and
+    "nach 1850" has a word that the tool does not know: both count as no date. A bare year is a year of our calendar.
 
   python3 tools/living.py rule --born 1931 [--died 1999] [--death-record yes|no]   the answer, and why
-  python3 tools/living.py add "Ingrid Solheim" "MacRae, Fiona"    put names on the private list
+  python3 tools/living.py add "Ingrid Solheim" "MacRae, Fiona"    put names on the private list ("Rinawati": a single name works too)
   python3 tools/living.py from-tree family.ged [--write]          propose the list from a tree file, by the rule
   python3 tools/living.py list [--show]                           how many names; the names only with --show
   python3 tools/living.py remove "Ingrid Solheim"                 take a name off; the list before it is kept
@@ -30,9 +33,11 @@ A list that was here once and is gone (a drive that is away, iCloud) is not "no 
 every change stop until it is back. The file `living-people.seen` beside it remembers that. It holds no name.
 
 The scan finds a given name and the surname of one entry within a few words of each other, in either order.
-Capital letters, accents, "van der" and "Surname, Given" make no difference. It reads text files only, and it
-says which files it passed over. It cannot know a nickname, a married name that is not on the list, a name
-written as one word (IngridSolheim), or a face in a photo. It looks for an initial with a surname (I. Solheim)
+Capital letters, accents, "van der" and "Surname, Given" make no difference. A single name (Rinawati) counts
+wherever the word stands. In a script without spaces between words, such as Chinese or Thai, the signs of the
+name count, also inside a longer text. It reads text files only, and it says which files it passed over. It cannot
+know a nickname, a married name that is not on the list, the same name in another script or spelling, a name with an
+ending of its language, a name written as one word (IngridSolheim), or a face in a photo. It looks for an initial with a surname (I. Solheim)
 only when you ask (--initials), because many of the dead share it. It finds words and not people: a hit can be
 a dead person of the same name, and a clean result is no proof. A person reads a page before it goes out.
 """
@@ -53,7 +58,7 @@ import unicodedata
 import urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Iterable, NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -63,6 +68,7 @@ PARENT_AGE = 12   # a parent is at least this old when a child is born
 ABOUT = 10        # "about 1915" can be this many years later
 NEAR = 4          # the given name is one of this many words before or after the surname
 WINDOW = 160      # signs before and after a surname in which the scan looks for these words
+SIGNS = 30        # the same in a script without spaces
 MOST = 4_000_000  # a file with more bytes is passed over
 LIST, BEFORE, SEEN, STAMP = "living-people.json", "living-people.before.json", "living-people.seen", "living-canary.json"
 PARTICLES = frozenset("van von der den de del della di da dos das du la le het ten ter te zu af av y".split())
@@ -70,11 +76,32 @@ AFTER_NAME = re.compile(r",?\s+(?:jr|sr|ii|iii|iv)\.?$", re.I)  # "Erik Solheim,
 NO_NAME = {"unknown", "living", "private", "nn", "unk"}  # what a tree file puts where a given name is missing
 NOT_TEXT = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".tif", ".tiff", ".bmp", ".heic", ".ico", ".jp2", ".pdf", ".zip", ".gz", ".mp3", ".mp4", ".m4a",
             ".wav", ".mov", ".woff", ".woff2", ".ttf", ".docx", ".xlsx", ".odt"}
-ESTIMATED = re.compile(r"\b(?:ABT|ABOUT|EST|CAL|CIRCA|CA|C)\b")
-NOT_EXACT = re.compile(r"\b(?:BEF|BET|AND|FROM|TO|INT|AFT)\b|\?")
+ESTIMATED = re.compile(r"\b(?:abt|about|est|estimated|cal|calculated|circa|ca|c|around|say|prob|probably|wft)\b|\d s\b")
+NOT_EXACT = re.compile(r"\b(?:bef|before|bet|between|and|or|from|to|int|aft|after)\b|\?")
+# Every word that a date may hold. Another word can be the sign of another calendar (AH, Heisei), or "after" in another language.
+# So a date with a word that is not here has no year. Never add a month that another calendar uses too, such as Mart, Nisan or Tammuz.
+DATE_WORDS = frozenset(("""
+    abt about est estimated cal calculated circa ca c around say prob probably wft bef before bet between and or from to int aft after
+    ad ce bc bce gregorian julian early mid late spring summer autumn fall winter qtr quarter q st nd rd th of de
+    i ii iii iv v vi vii viii ix x xi xii ber bre xber xbre
+    jan feb mar apr may jun jul aug sep sept oct nov dec january february march april june july august september october november december
+    januari februari maart mrt mei juni juli augustus oktober okt januar janner februar marz mrz mai dezember dez
+    janvier janv fevrier fevr fev mars avril avr juin juillet juil aout septembre octobre novembre decembre
+    enero ene febrero marzo abril abr mayo junio julio agosto ago septiembre setiembre octubre noviembre diciembre dic
+    gennaio gen febbraio aprile maggio mag giugno giu luglio lug settembre set ottobre ott dicembre
+    janeiro fevereiro marco maio junho julho setembro outubro out novembro dezembro maj augusti desember des""").split())
+SPAN = re.compile(r"(?<![\d/-])(\d{4})\s*([/\u2010-\u2015-])\s*(\d{4}|\d\d)(?!\d|-\d)")  # 1915-25 and 1915/1925, but not 1915-05-12
+DATE_SIGNS = re.compile(r"[0-9a-z\s.,/()?\u2010-\u2015-]*")
+OUR_CALENDAR = re.compile(r"@#d(?:gregorian|julian)@")
+BY_BIRTH = {"birth", "natural", "biological"}  # what a tree file says about a child by birth
+OTHER_FORMS = ("ROMN", "FONE", "TRAN")  # the same name in another script
 
-WORD = re.compile(r"[^\W\d_]+")
-MARKS = re.compile("[\u0300-\u036f]")
+# Most scripts of Asia write a vowel as a mark on a letter. Such a mark belongs to the word.
+MARK = "".join(chr(c) for c in range(0x483, 0xAC00) if unicodedata.category(chr(c))[0] == "M")
+LETTER = rf"(?:[^\W\d_]|[{MARK}])"
+WORD = re.compile(LETTER + "+")
+MARKS = re.compile("[\u0300-\u036f\u0591-\u05c7\u064b-\u065f\u0670\u00ad\u200b-\u200f\u2060\ufeff]")  # what a writer may leave out: accents, the vowels of Hebrew and Arabic, signs that nobody sees
+NO_SPACES = re.compile("[\u0e00-\u109f\u1100-\u11ff\u1780-\u17ff\u3005-\u312f\u3400-\u9fff\uac00-\ud7a3\uf900-\ufaff\U00020000-\U0003ffff]")  # Thai, Lao, Burmese, Khmer, Korean, Japanese, Chinese
 ODD = str.maketrans({"ø": "o", "æ": "ae", "œ": "oe", "ł": "l", "đ": "d", "ð": "d", "þ": "th"})
 CODED = re.compile(r"(?:%[0-9A-Fa-f]{2})+|\\u[0-9A-Fa-f]{4}")  # Ren%C3%A9 in a link, Ren\u00e9 in a JSON file
 TAG = re.compile(r"<[^<>]*>")
@@ -116,14 +143,26 @@ def status(born: int | None = None, *, latest: int | None = None, child_born: in
 
 
 def latest_year(date: str) -> tuple[int | None, bool]:
-    """(the latest possible year of a GEDCOM date, and if the date is exact). "AFT 1900" has no latest year."""
-    text = date.upper()
-    years = [int(y) for y in re.findall(r"(?<![\d/])\d{3,4}(?!\d)", text)]
-    if not years or "AFT" in text:
+    """(the latest possible year of a GEDCOM date, and if the date is exact). "AFT 1900" has no latest year, and
+    neither has a date with a sign or a word that this tool does not know: it can be a year of another calendar."""
+    text = OUR_CALENDAR.sub(" ", unicodedata.normalize("NFC", date).lower())
+    text = text if text.isascii() else MARKS.sub("", unicodedata.normalize("NFD", text))
+    text = re.sub(r"(?<=[a-z])(?=\d)|(?<=\d)(?=[a-z])", " ", text)  # "c1915"
+    words = re.sub(r"(?<=\d) s\b", "", text.replace(".", ""))  # "1850s"
+    if not DATE_SIGNS.fullmatch(text) or not DATE_WORDS.issuperset(re.findall("[a-z]+", words)):
         return None, False
+    years = [int(y) for y in re.findall(r"(?<![\d/])\d{3,4}(?!\d)", text)]
+    if not years or "aft" in text:
+        return None, False
+    exact = not NOT_EXACT.search(text)
+    for first, sign, second in SPAN.findall(text):
+        begin, end = int(first), int(second if len(second) == 4 else first[:2] + second)
+        end += 100 if begin % 100 == 99 and end == begin - 99 else 0  # 1699/00
+        if end > begin and not (sign == "/" and end == begin + 1):  # 1731/32 is one year in two calendars
+            years, exact = [*years, end], False
     if ESTIMATED.search(text):
         return max(years) + ABOUT, False
-    return max(years), not NOT_EXACT.search(text)
+    return max(years), exact
 
 
 # ---------------------------------------------------------------------------
@@ -142,30 +181,43 @@ def fold(text: str) -> str:
 
 
 def split_name(text: str) -> Entry | None:
-    """"Ingrid Solheim", "Solheim, Ingrid" or "Ingrid /van der Berg/" as given name and surname. Nothing if one of them is missing."""
+    """"Ingrid Solheim", "Solheim, Ingrid" or "Ingrid /van der Berg/" as given name and surname. A single name (Rinawati)
+    is a given name without a surname. Nothing if the scan cannot look for it: a surname alone (/Solheim/) or an initial."""
     text = AFTER_NAME.sub("", " ".join(text.split()))
-    tree = re.match(r"([^/]*)/([^/]*)/", text)
-    if tree:
-        given, surname = tree[1], tree[2]
-    elif "," in text:
+    tree = re.match(r"([^/]*)/([^/]*)/(.*)", text)
+    if tree and tree[2].strip():
+        given, surname = tree[1] if tree[1].strip() else tree[3], tree[2]  # "/Wang/ Xiaoming": the surname comes first
+    elif "," in text and not tree:
         surname, _, given = text.partition(",")
     else:
-        words = text.split()
+        words = (tree[1] if tree else text).split()
         at = len(words) - 1
         while at > 1 and fold(words[at - 1]) in PARTICLES:  # "Anna van der Berg": the surname begins at "van"
             at -= 1
-        given, surname = " ".join(words[:at]), " ".join(words[at:])
+        given, surname = (" ".join(words[:at]), " ".join(words[at:])) if at else (words[0], "")
+    if not given.strip(" ,") and NO_SPACES.search(fold(surname)):  # /王小明/ is a whole name
+        given, surname = surname, ""
     entry = {"given": given.strip(" ,"), "surname": surname.strip(" ,")}
     return entry if parts(entry) else None
 
 
+def size(word: str) -> int:
+    """The letters of a word, without its marks. A syllable of Korean is one letter."""
+    return sum(unicodedata.category(c)[0] != "M" for c in unicodedata.normalize("NFC", word))
+
+
 def parts(entry: Entry) -> tuple[str, set[str], set[str]] | None:
-    """(the surname without "van der", the given names, their first letters), or nothing if the scan cannot look for this entry."""
+    """(the surname without "van der", the given names, their first letters), or nothing if the scan cannot look for this entry.
+    A single name has the surname ""."""
     given, surname = WORD.findall(fold(entry["given"])), WORD.findall(fold(entry["surname"]))
-    whole = {w for w in given if len(w) > 1 and w not in NO_NAME}
-    words = {w for w in whole if w not in PARTICLES} or whole
+    whole = {w for w in given if (len(w) > 1 or NO_SPACES.search(w)) and w not in NO_NAME}
+    words = {w for w in whole if w not in PARTICLES}
+    if not surname:
+        if entry["surname"].strip(" ,"):  # /?/ says that there is a surname and nobody knows it, so this is no single name
+            return None
+        return ("", words, set()) if any(size(w) > 1 for w in words) or len(words) > 1 else None
     core = [w for w in surname if w not in PARTICLES] or surname
-    return (" ".join(core), words, {w[0] for w in given}) if core and words else None
+    return (" ".join(core), words or whole, {w[0] for w in given}) if whole else None
 
 
 def same(entry: Entry) -> str:
@@ -174,47 +226,84 @@ def same(entry: Entry) -> str:
 
 
 def hidden(entry: Entry) -> str:
-    """I... S... for a report that may be shared."""
+    """I... S... for a report that may be shared, and R... for a single name."""
+    if not entry["surname"]:
+        return f"{entry['given'][:1].upper()}..."
     surname = entry["surname"].split()
     last = next((w for w in surname if fold(w) not in PARTICLES), surname[0] if surname else "?")
     return f"{entry['given'][:1].upper()}... {last[:1].upper()}..."
 
 
 def shown(entry: Entry) -> str:
-    return f"{entry['surname']}, {entry['given']}"
+    return f"{entry['surname']}, {entry['given']}" if entry["surname"] else entry["given"]
 
 
-Ready = tuple[Any, dict[str, list[tuple[int, set[str], set[str]]]]]
+class Ready(NamedTuple):
+    """What the scan looks for."""
+    surnames: Any  # one pattern, or None
+    table: dict[str, list[tuple[int, set[str], set[str]]]]  # surname -> (number of the entry, given names, their first letters)
+    singles: Any  # one pattern, or None
+    numbers: dict[str, list[int]]  # single name -> numbers of the entries
+    signs: list[tuple[int, str, Any]]  # script without spaces: (number, signs that must be there, pattern)
+
+
+def in_signs(given: list[str], surname: list[str]) -> str:
+    """The pattern for a script without spaces: 王小明, 小明 王, or both parts within a few signs of each other. A given name of
+    one sign must stand beside the surname, because it is also a word of every other text."""
+    whole = r"[\W_]{0,3}".join(map(re.escape, given))
+    if not surname:
+        return whole
+    last, long = r"[\W_]{0,3}".join(map(re.escape, surname)), [re.escape(w) for w in given if size(w) > 1]
+    first, gap = ("|".join(long), rf".{{0,{SIGNS}}}?") if long else (whole, r"[\W_]{0,12}")
+    return rf"(?:{last}){gap}(?:{first})|(?:{first}){gap}(?:{last})"
 
 
 def prepare(entries: list[Entry]) -> Ready:
-    """One pattern for all surnames, and the entries of each surname. A surname counts only as a whole word."""
+    """One pattern for all surnames, and the entries of each surname. A surname counts only as a whole word, and so does a single name."""
     table: dict[str, list[tuple[int, set[str], set[str]]]] = {}
+    numbers: dict[str, list[int]] = {}
+    signs: list[tuple[int, str, Any]] = []
     for number, entry in enumerate(entries):
         found = parts(entry)
-        if found:
-            table.setdefault(found[0], []).append((number, found[1], found[2]))
-    if not table:
-        return None, table
-    surnames = "|".join(r"[\W_]{1,3}".join(map(re.escape, name.split())) for name in sorted(table, key=len, reverse=True))
-    return re.compile(rf"(?<![^\W\d_])(?=((?:{surnames})(?![^\W\d_])))"), table
+        if not found:
+            continue
+        surname, words, letters = found
+        given = [w for w in WORD.findall(fold(entry["given"])) if w not in NO_NAME]
+        if NO_SPACES.search(surname + "".join(given)):
+            signs.append((number, max(surname.split() or given, key=len), re.compile(in_signs(given, surname.split()), re.S)))
+        elif surname:
+            table.setdefault(surname, []).append((number, words, letters))
+        else:
+            numbers.setdefault(" ".join(given), []).append(number)
+
+    def whole(names: Iterable[str]) -> Any:
+        some = "|".join(r"[\W_]{1,3}".join(map(re.escape, name.split())) for name in sorted(names, key=len, reverse=True))
+        return re.compile(rf"(?<!{LETTER})(?=((?:{some})(?!{LETTER})))") if some else None
+
+    return Ready(whole(table), table, whole(numbers), numbers, signs)
 
 
 def find(text: str, entries: list[Entry], initials: bool = False, ready: Ready | None = None) -> list[tuple[int, int, str]]:
-    """(line, number of the entry, "name" or "initial") for each place where a given name and the surname of one entry stand near each other."""
-    pattern, table = ready or prepare(entries)
-    if pattern is None:
+    """(line, number of the entry, "name" or "initial") for each place where a given name and the surname of one entry stand near each other,
+    and for each place of a single name."""
+    ready = ready or prepare(entries)
+    if not (ready.table or ready.numbers or ready.signs):
         return []
     found: dict[tuple[int, int], str] = {}
     versions = [fold(text)]
     if "<" in text or "&" in text:  # a web page: the same text without its tags
         versions.append(fold(html.unescape(TAG.sub(lambda tag: " " + "\n" * tag[0].count("\n"), text))))
     for now in versions:
+        for hit in ready.singles.finditer(now) if ready.singles else ():
+            found.update({(now.count("\n", 0, hit.start()) + 1, number): "name" for number in ready.numbers[" ".join(WORD.findall(hit[1]))]})
+        for number, needed, signs in ready.signs:
+            for hit in signs.finditer(now) if needed in now else ():
+                found[(now.count("\n", 0, hit.start()) + 1, number)] = "name"
         line, at = 1, 0
-        for hit in pattern.finditer(now):
+        for hit in ready.surnames.finditer(now) if ready.surnames else ():
             begin, end = hit.start(1), hit.end(1)
             surname = WORD.findall(hit[1])  # "weber solheim" is also the place of an entry with the surname "weber"
-            rows = [row for size in range(1, len(surname) + 1) for row in table.get(" ".join(surname[:size]), [])]
+            rows = [row for many in range(1, len(surname) + 1) for row in ready.table.get(" ".join(surname[:many]), [])]
             first, last = max(0, begin - WINDOW), min(len(now), end + WINDOW)  # a word that the window cuts does not count
             left = [w for w in WORD.finditer(now, first, begin) if w.start() > first or first == 0 or not WORD.match(now[first - 1])]
             right = [w for w in WORD.finditer(now, end, last) if w.end() < last or last == len(now) or not WORD.match(now[last])]
@@ -329,23 +418,27 @@ def add(folder: Path, entries: list[Entry], expected: bool | None = None) -> int
 # A tree file
 # ---------------------------------------------------------------------------
 def read_tree(text: str) -> dict[str, dict[str, Any]]:
-    """The people of a GEDCOM file: names, dates of birth and of death, children. It reads only INDI, NAME, BIRT, CHR, BAPM,
-    DEAT, BURI, CREM, DATE, FAMC, FAMS and CHIL, and passes over a line that it does not understand."""
+    """The people of a GEDCOM file: names, dates of birth and of death, children by birth. It reads only INDI, NAME and its other
+    forms, BIRT, CHR, BAPM, DEAT, BURI, CREM, DATE, ADOP, FAMC, PEDI, FAMS and CHIL, and passes over a line that it does not understand."""
     people: dict[str, dict[str, Any]] = {}
     families: dict[str, list[str]] = {}
+    links: dict[tuple[str, str], set[str]] = {}  # (child, family) -> what the file says about this link
+    adopted: set[str] = set()
     now: Any = None
-    kind = event = ""
+    own = link = kind = event = ""
     for row in text.splitlines():
         line = GEDCOM.match(row.lstrip("\ufeff"))
         if not line:
             continue
         level, key, tag, value = int(line[1]), line[2], line[3].upper(), (line[4] or "").strip()
         if level == 0:
-            kind, event = (tag if key else ""), ""
+            own, kind, event = key, (tag if key else ""), ""
             now = people.setdefault(key, {"names": [], "born": [], "baptised": [], "died": [], "famc": [], "fams": [], "children": set()}) if kind == "INDI" else \
                 families.setdefault(key, []) if kind == "FAM" else None
         elif level == 1 and now is not None:
-            event = EVENTS.get(tag, "") if kind == "INDI" else ""
+            event, link = (EVENTS.get(tag, "") if kind == "INDI" else ""), (value if tag in ("FAMC", "CHIL", "NAME") else "")
+            if kind == "INDI" and tag == "ADOP":
+                adopted.add(own)
             if kind == "FAM" and tag == "CHIL":
                 now.append(value)
             elif kind == "INDI" and tag == "NAME":
@@ -356,14 +449,23 @@ def read_tree(text: str) -> dict[str, dict[str, Any]]:
                 now["died"].append("")  # a death without a date is only a claim
         elif level == 2 and event and tag == "DATE" and now is not None:
             now[event].append(value)
+        elif level == 2 and link and value and tag in ("PEDI", "_FREL", "_MREL"):
+            links.setdefault((own, link) if kind == "INDI" else (link, own), set()).add(value.lower())
+        elif level == 2 and link and tag in OTHER_FORMS and kind == "INDI":
+            now["names"].append(value)
+
+    def by_birth(child: str, family: str) -> bool:
+        said = links.get((child, family))
+        return said <= BY_BIRTH if said else child not in adopted
+
     parents: dict[str, list[str]] = {}
     for key, person in people.items():
         for family in person["fams"]:
             parents.setdefault(family, []).append(key)
-            person["children"].update(c for c in families.get(family, []) if c in people)
+            person["children"].update(c for c in families.get(family, []) if c in people and by_birth(c, family))
     for key, person in people.items():  # a file that names the family only at the child
         for family in person["famc"]:
-            for parent in parents.get(family, []):
+            for parent in parents.get(family, []) if by_birth(key, family) else []:
                 people[parent]["children"].add(key)
     return people
 
@@ -395,7 +497,7 @@ def living_in(people: dict[str, dict[str, Any]], today: int | None = None) -> di
 def from_tree(text: str, today: int | None = None) -> dict[str, Any]:
     """Who counts as living in a tree file, by the rule. The names are in the answer, so the caller decides what a person sees."""
     people = read_tree(text)
-    out: dict[str, Any] = {"people": len(people), "living": 0, "no_birth": 0, "claimed": 0, "nameless": 0, "names": []}
+    out: dict[str, Any] = {"people": len(people), "living": 0, "no_birth": 0, "claimed": 0, "nameless": 0, "single": 0, "names": []}
     seen: set[str] = set()
     for key, year in living_in(people, today).items():
         person = people[key]
@@ -407,6 +509,7 @@ def from_tree(text: str, today: int | None = None) -> dict[str, Any]:
         for entry in entries:
             if same(entry) not in seen:
                 seen.add(same(entry))
+                out["single"] += not entry["surname"]
                 out["names"].append(entry)
     return out
 
@@ -603,6 +706,12 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
 
+def alone(count: int) -> str:
+    """What a single name on the list means."""
+    return (f" {count:,} of them is a single name" if count == 1 else f" {count:,} of them are single names") + (
+        ", without a surname. The scan and the guard stop wherever that word stands, also for other people. If the person has a surname, take the single name off and put the whole name on the list.") if count else ""
+
+
 def say(args: argparse.Namespace, data: dict[str, Any], text: str) -> None:
     print(json.dumps(data, indent=2, ensure_ascii=False) if args.json else text)
 
@@ -619,13 +728,13 @@ def run(args: argparse.Namespace) -> int:
     if args.cmd in ("add", "remove"):
         entries = [split_name(text) for text in args.names]
         if None in entries:
-            print('Give a whole given name and the surname, as "Ingrid Solheim" or "Solheim, Ingrid". An initial alone is not enough: '
+            print('Give a whole given name and the surname, as "Ingrid Solheim" or "Solheim, Ingrid", or a single name, as "Rinawati". An initial is not enough: '
                   "it would stop every I. Solheim, dead or living. Nothing was changed.", file=sys.stderr)
             return 2
         if args.cmd == "add":
             new = add(folder, entries)  # type: ignore[arg-type]
             total = len(names(folder))
-            say(args, {"added": new, "names": total}, f"Added {new} name(s). The list of living people holds {total} now. It is in the coordinator folder, where Git never looks.")
+            say(args, {"added": new, "names": total}, f"Added {new} name(s). The list of living people holds {total} now. It is in the coordinator folder, where Git never looks." + alone(sum(not e["surname"] for e in entries if e)))
             return 0
         gone = {same(e) for e in entries if e}
         before, after = save(folder, lambda now: now.update(names=[e for e in now["names"] if same(e) not in gone]), expected=True)
@@ -677,7 +786,8 @@ def run(args: argparse.Namespace) -> int:
         lines = [f"{args.file.name}: {found['people']:,} people. Living by the rule: {found['living']:,}."
                  + (f" For {found['no_birth']:,} of them nobody knows the birth year." if found["no_birth"] else "")
                  + (f" {found['claimed']:,} of them have a death that no exact date proves." if found["claimed"] else ""),
-                 f"{len(entries):,} name(s) for the list." + (f" {found['nameless']:,} living people have no given name or no surname in the file, so the scan cannot look for them." if found["nameless"] else "")]
+                 f"{len(entries):,} name(s) for the list." + (f" {found['nameless']:,} living people have no whole name in the file, so the scan cannot look for them." if found["nameless"] else "")
+                 + alone(found["single"])]
         data = {**found, "names": len(entries)}
         if args.show:
             data["shown"] = entries

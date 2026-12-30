@@ -7,8 +7,10 @@ import contextlib
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -138,8 +140,29 @@ class RuleTests(unittest.TestCase):
     def test_the_latest_year_of_a_date(self):
         for date, expected in {"12 JAN 1931": (1931, True), "1931": (1931, True), "ABT 1915": (1925, False), "EST 1915": (1925, False), "Cal 1915": (1925, False),
                                "BET 1910 AND 1920": (1920, False), "BEF 1920": (1920, False), "FROM 1910 TO 1920": (1920, False), "AFT 1900": (None, False),
-                               "1731/32": (1731, True), "": (None, False), "5 MAY 31": (None, False), "(in the spring)": (None, False), "1920?": (1920, False)}.items():
+                               "1731/32": (1731, True), "": (None, False), "5 MAY 31": (None, False), "(in the spring)": (None, False), "1920?": (1920, False),
+                               "c1915": (1925, False), "ca.1915": (1925, False), "abt1915": (1925, False), "1915/1925": (1925, False), "1915-25": (1925, False), "1915 – 1925": (1925, False), "1915/16": (1915, True),
+                               "1731/1732": (1731, True), "1699/00": (1699, True), "1915-05-12": (1915, True), "1901-05-12": (1901, True), "1850-05": (1850, True), "BET 1731/32 AND 1740/41": (1740, False),
+                               "BEFORE 1920": (1920, False), "AFTER 1900": (None, False), "1910s": (1920, False), "WFT Est. 1850-1870": (1880, False), "12. März 1931": (1931, True), "3 août 1931": (1931, True),
+                               "12 VII 1931": (1931, True), "MAR QTR 1931": (1931, True), "@#DGREGORIAN@ 1931": (1931, True), "JULIAN 1731": (1731, True), "1931 A.D.": (1931, True)}.items():
             self.assertEqual(living.latest_year(date), expected, date)
+
+    def test_a_date_that_the_tool_cannot_read_has_no_year(self):
+        for date in ("1410 AH", "1410 A.H.", "1410H", "ABT 1410 AH", "INT 1410 (1410 AH)", "@#DHIJRI@ 1410", "@#DHEBREW@ 5750", "@#DFRENCH R@ 12 VEND 110", "HEBREW 13 TSH 5750", "2533 BE", "1368 SH", "1912 Saka",
+                     "1905 (Meiji 38)", "平成002年", "民國105年", "۱۳۶۸", "１４１０", "nach 1850", "na 1850", "après 1850", ">1850", "~1850", "Mart 1326", "@#DUNKNOWN@ 1850"):
+            self.assertEqual(living.latest_year(date), (None, False), date)
+        other = ("TSH CSH KSL TVT SHV ADR ADS NSN IYR SVN TMZ AAV ELL VEND BRUM FRIM NIVO PLUV VENT GERM FLOR PRAI MESS THER FRUC COMP MUHAR SAFAR RABIA RABIB JUMAA JUMAB RAJAB SHAAB RAMAD SHAWW DHUAQ DHUAH "
+                 "FARVA ORDIB KHORD TIR MORDA SHAHR MEHR ABAN AZAR DEY BAHMA ESFAN MART NISAN TAMMUZ AH AM AP BE BS EC SH VS H M T S").lower().split()
+        self.assertEqual(living.DATE_WORDS & set(other), set(), "no word of another calendar is a word of ours")
+
+    def test_this_year_is_a_year_of_our_calendar(self):
+        """Also on a computer that shows dates in another calendar."""
+        year = time.gmtime().tm_year
+        for place in ("th_TH.UTF-8", "fa_IR.UTF-8", "ar_SA.UTF-8", "ja_JP.UTF-8", "C"):
+            env = {**os.environ, "LC_ALL": place, "LC_TIME": place, "LANG": place}
+            for born, expected in ((year - 112, "not living"), (year - 109, "living")):  # a year of room: the test can run at midnight on the last day of the year
+                done = subprocess.run([sys.executable, str(ROOT / "tools" / "living.py"), "rule", "--born", str(born)], env=env, capture_output=True, text=True, check=True)
+                self.assertEqual(done.stdout.splitlines()[0], expected, f"{place} {born}")
 
     def test_the_command_explains_the_answer(self):
         out = io.StringIO()
@@ -161,8 +184,33 @@ class NameTests(unittest.TestCase):
                                "Lars van der Weber": ("Lars", "van der Weber"), "Van Weber": ("Van", "Weber"), "Fiona /MacRae/": ("Fiona", "MacRae"),
                                "Erik Solheim Jr.": ("Erik", "Solheim"), "Erik Solheim, Jr.": ("Erik", "Solheim"), "Solheim, Erik III": ("Erik", "Solheim"), "  Ingrid   Solheim ": ("Ingrid", "Solheim"), "Renée /de la Weber/ II": ("Renée", "de la Weber")}.items():
             self.assertEqual(living.split_name(text), {"given": expected[0], "surname": expected[1]}, text)
-        for text in ("Solheim", "I. Solheim", "Solheim, I.", "/Solheim/", "Ingrid //", "", "Unknown /Weber/", "Living Solheim"):
+        for text in ("I. Solheim", "Solheim, I.", "Solheim,", "/Solheim/", "", "//", "I.", "I. //", "Erik /?/", "Erik /___/", "van", "Unknown", "Unknown /Weber/", "Living Solheim", "王", "/王/"):
             self.assertIsNone(living.split_name(text), text)
+
+    def test_a_single_name_and_a_surname_that_comes_first(self):
+        for text, expected in {"Rinawati": ("Rinawati", ""), "Rinawati //": ("Rinawati", ""), "Siti Aminah //": ("Siti", "Aminah"), "/Wang/ Xiaoming": ("Xiaoming", "Wang"),
+                               "/Solheim/ Erik Jr.": ("Erik", "Solheim"), "王小明": ("王小明", ""), "/王小明/": ("王小明", ""), "王 /小明/": ("王", "小明"), "राम कुमार": ("राम", "कुमार")}.items():
+            self.assertEqual(living.split_name(text), {"given": expected[0], "surname": expected[1]}, text)
+        for text in ("Rinawati", "RINAWATI.", "rinawati_1998.jpg", "Rinawati's letter", "<b>Rinawati</b>", "a line\nRinawati"):
+            self.assertEqual(self.hits(text, "Rinawati"), [(1 + text.count("\n"), 0, "name")], text)
+        for text in ("Rinawatis", "Erinawati", "Rina Wati"):
+            self.assertEqual(self.hits(text, "Rinawati"), [], text)
+        both = people("Rinawati", "Ingrid Solheim")
+        self.assertEqual([living.hidden(e) for e in both], ["R...", "I... S..."])
+        self.assertEqual([living.shown(e) for e in both], ["Rinawati", "Solheim, Ingrid"])
+
+    def test_a_script_without_spaces(self):
+        for text in ("王小明", "小明王", "王 小明", "王・小明", "<td>王</td>\n<td>小明</td>", '{"surname": "王", "given": "小明"}', "\\u738b\\u5c0f\\u660e"):
+            self.assertEqual(len(self.hits(text, "小明 /王/")), 1, text)
+        for text in ("小明", "王", "王" + "先" * 60 + "小明"):
+            self.assertEqual(self.hits(text, "小明 /王/"), [], text)
+        self.assertEqual(self.hits("一\n二\n王明", "明 /王/"), [(3, 0, "name")])
+        self.assertEqual(self.hits("王先生說明", "明 /王/"), [], "a given name of one sign must stand beside the surname")
+        self.assertEqual(len(self.hits("Mr 王Xiaoming", "Xiaoming /王/")), 1)
+
+    def test_marks_that_a_writer_may_leave_out(self):
+        for text, name in {"محمد رضا": "مُحَمَّد /رضا/", "عليرضا کریمی": "علي\u200cرضا /کریمی/", "In\u00adgrid Sol\u200bheim": "Ingrid Solheim"}.items():
+            self.assertEqual(len(self.hits(text, name)), 1, name)
 
     def test_both_names_near_each_other_in_either_order(self):
         for text in ("Ingrid Solheim", "ingrid solheim", "INGRID SOLHEIM", "Solheim, Ingrid", "SOLHEIM Ingrid", "Ingrid M. Solheim", "Ingrid (born Weber) Solheim", "Ingrid\nSolheim",
@@ -266,11 +314,21 @@ class ListTests(Case):
 
     def test_a_name_that_the_scan_cannot_use_is_refused(self):
         self.run_cmd("add", "Ingrid Solheim")
-        for bad in ("Solheim", "F. MacRae", "MacRae, F."):
+        for bad in ("MacRae,", "F.", "F. MacRae", "MacRae, F."):
             code, out, err = self.run_cmd("add", "Fiona MacRae", bad)
             self.assertEqual((code, out), (2, ""), bad)
             self.assertIn("Nothing was changed", err)
         self.assertEqual(len(living.names(self.shared)), 1)
+
+    def test_a_single_name_on_the_list(self):
+        code, out, _ = self.run_cmd("add", "Rinawati", "Ingrid Solheim")
+        self.assertEqual(code, 0)
+        self.assertIn("1 of them is a single name", out)
+        self.assertNotIn("Rinawati", out)
+        self.assertNotIn("single name", self.run_cmd("add", "Fiona MacRae")[1])
+        self.assertIn({"given": "Rinawati", "surname": ""}, living.names(self.shared))
+        self.assertEqual(self.run_cmd("remove", "Rinawati")[0], 0)
+        self.assertEqual(len(living.names(self.shared)), 2)
 
     def test_a_broken_list_stops_the_work(self):
         (self.shared / living.LIST).write_text('{"names": [{"given": "Ingrid"', encoding="utf-8")
@@ -396,7 +454,7 @@ class SharedCases(unittest.TestCase):
         for case in shared["cases"]:
             rows: list[str] = []
             for key, person in case["people"].items():
-                self.assertLessEqual(set(person), {"name", "children", *tags}, case["id"])
+                self.assertLessEqual(set(person), {"name", "children", "kinds", *tags}, case["id"])
                 given, surname = person["name"].split()
                 rows += [f"0 @{key}@ INDI", f"1 NAME {given} /{surname}/"]
                 for fact, tag in tags.items():
@@ -404,11 +462,20 @@ class SharedCases(unittest.TestCase):
                         rows += [f"1 {tag}", *([f"2 DATE {person[fact]}"] if person[fact] else [])]
                 if person.get("children"):
                     rows.append(f"1 FAMS @F{key}@")
+                for parent, other in case["people"].items():
+                    if key in other.get("kinds", {}):
+                        rows += [f"1 FAMC @F{parent}@", f"2 PEDI {other['kinds'][key]}"]
             for key, person in case["people"].items():
                 if person.get("children"):
                     rows += [f"0 @F{key}@ FAM", f"1 HUSB @{key}@", *(f"1 CHIL @{child}@" for child in person["children"])]
             found = living.living_in(living.read_tree("\n".join(rows)), today=shared["today"])
             self.assertEqual(sorted(key.strip("@") for key in found), case["living"], f"{case['id']}: {case['why']}")
+
+    def test_the_scan_gives_the_answer_of_each_shared_search(self):
+        shared = json.loads((ROOT / "tests" / "fixtures" / "living-cases.json").read_text(encoding="utf-8"))
+        self.assertEqual(len({row["id"] for row in shared["searches"]}), len(shared["searches"]))
+        for row in shared["searches"]:
+            self.assertEqual(bool(living.find(row["text"], people(row["name"]))), row["found"], f"{row['id']}: {row['why']}")
 
 
 class TreeTests(Case):
@@ -438,6 +505,21 @@ class TreeTests(Case):
         self.assertEqual(person("1 DEAT", "2 DATE ABT 1910"), 1, "born before 1920, so maybe not 110 years ago")
         self.assertEqual(person("1 BIRT", "2 DATE 1985", "1 DEAT", "2 DATE ABT 1750"), 1, "a birth year counts more than a claimed death")
         self.assertEqual(person("1 DEAT", "2 DATE 2090"), 1)
+
+    def test_only_a_child_by_birth_says_how_old_a_parent_is(self):
+        def tree(child: str = "", family: str = "") -> int:
+            return living.from_tree("0 @P@ INDI\n1 NAME Marta /Weber/\n1 FAMS @F@\n0 @C@ INDI\n1 NAME Karl /Weber/\n1 BIRT\n2 DATE 1900\n1 FAMC @F@\n"
+                                    f"{child}0 @F@ FAM\n1 WIFE @P@\n1 CHIL @C@\n{family}0 TRLR\n", today=2026)["living"]
+
+        for child, family in (("", ""), ("2 PEDI birth\n", ""), ("2 PEDI BIRTH\n", ""), ("", "2 _FREL Natural\n2 _MREL Natural\n"), ("1 ADOP\n1 FAMC @F@\n2 PEDI birth\n", "")):
+            self.assertEqual(tree(child, family), 0, child + family)
+        for child, family in (("2 PEDI adopted\n", ""), ("2 PEDI foster\n", ""), ("2 PEDI OTHER\n3 PHRASE step\n", ""), ("", "2 _FREL Natural\n2 _MREL Step\n"), ("1 ADOP\n2 DATE 1910\n2 FAMC @F@\n", "")):
+            self.assertEqual(tree(child, family), 1, child + family)
+
+    def test_the_same_name_in_another_script(self):
+        found = living.from_tree("0 @P@ INDI\n1 NAME 小明 /王/\n2 ROMN Xiaoming /Wang/\n3 TYPE pinyin\n2 DATE 1700\n1 BIRT\n2 DATE 1990\n0 @Q@ INDI\n1 NAME Rinawati\n0 @R@ INDI\n1 NAME /Weber/\n0 TRLR\n", today=2026)
+        self.assertEqual([living.shown(e) for e in found["names"]], ["王, 小明", "Wang, Xiaoming", "Rinawati"])
+        self.assertEqual((found["living"], found["single"], found["nameless"]), (3, 1, 1))
 
     def test_the_year_of_today_decides(self):
         self.assertEqual(living.from_tree(TREE, today=2100)["living"], 3, "Marta and the person who is their own parent have no birth year, and 1990 is exactly 110 years before")
