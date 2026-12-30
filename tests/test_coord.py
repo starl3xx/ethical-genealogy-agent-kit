@@ -314,6 +314,10 @@ class CoordTests(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("THE LIST OF LIVING PEOPLE IS IN GIT: living-people.json", out)
 
+        (shared / "living-people.json").rename(shared / "away.json")
+        rc, out, _ = self.run_cmd(["check", "--root", str(box)])
+        self.assertEqual(rc, 1, "a list that was here and is gone is an error, not \"no list yet\"")
+        self.assertRegex(out, "ERROR: LIVING PEOPLE: .*is not there")
         (shared / "living-people.json").write_text("{", encoding="utf-8")
         rc, out, _ = self.run_cmd(["check", "--root", str(box)])
         self.assertEqual(rc, 1, "a list that cannot be read is an error, not a green check")

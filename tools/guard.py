@@ -7,6 +7,7 @@ or to one that refused us not long ago, the hook refuses it and says how to put 
 
 It also refuses a web search, a web address or a command that fetches when its text holds the name of a living
 person from your private list (`python3 tools/living.py add "Given Surname"`). With no list it does nothing there.
+While a list that was here is gone (a drive that is away, iCloud), it refuses each of these requests.
 
   python3 tools/setup.py guard on       switch it on for this folder (the setup page has a button)
   python3 tools/setup.py guard off      switch it off
@@ -54,11 +55,10 @@ WEB_SEARCH = re.compile(r"web_?search|search_?(?:the_?)?web|(?:google|bing)_?sea
 
 
 def shared_folder(cwd: str) -> Path | None:
-    """The coordinator folder of this project, or nothing if the kit is not in use here."""
+    """The coordinator folder of this project, or nothing if the kit is not in use here. A person who set GENEALOGY_COORD_DIR uses the kit."""
     override = os.environ.get("GENEALOGY_COORD_DIR")
     if override:
-        folder = Path(override).expanduser()
-        return folder if folder.is_dir() else None
+        return Path(override).expanduser()  # also when it is not there: a drive can be away, and then nobody can check a name
     here = Path(cwd or ".").resolve()
     for top in (here, *here.parents):
         git = top / ".git"
@@ -267,17 +267,20 @@ def sent_by(tool: str, data: dict[str, Any]) -> list[str]:
 
 
 def living_person(tool: str, data: dict[str, Any], folder: Path) -> str:
-    """Why this request may not go out: its text holds the name of a living person. Nothing when there is no list."""
-    if not (folder / "living-people.json").is_file():
+    """Why this request may not go out: its text holds the name of a living person, or nobody can know that. Nothing when there never was a list."""
+    if folder.is_dir() and not any((folder / name).exists() for name in ("living-people.json", "living-people.seen", "living-people.before.json")):
         return ""
     sent = sent_by(tool, data)
     if not any(sent):
         return ""
+    if not folder.is_dir():
+        return ("The guard cannot check this request for the names of living people. The coordinator folder that GENEALOGY_COORD_DIR names is not there. "
+                "Its drive may be away: ask the person to bring it back.")
     import living  # only now: most calls send nothing, and most folders have no list
 
     try:
         entries = living.names(folder)
-    except (ValueError, OSError) as err:  # a list that cannot be read protects nobody, so nothing goes out until it is repaired
+    except (ValueError, OSError) as err:  # a list that is gone or cannot be read protects nobody, so nothing goes out until it is back
         return f"The guard cannot check this request for the names of living people. {err}"
     ready = living.prepare(entries)
     found = next((hit for text in sent for hit in living.find(text, entries, ready=ready)), None)  # each text alone: two commands are not one name

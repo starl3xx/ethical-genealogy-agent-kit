@@ -292,6 +292,35 @@ class GuardTests(SharedCase):
         archive = self.hook({**call, "tool_name": "WebFetch", "tool_input": {"url": "https://www.familysearch.org/"}}, GENEALOGY_COORD_DIR=str(self.folder))
         self.assertIn("deny", archive.stdout, "the first reason still works when the list is broken")
 
+    def test_a_list_that_is_away_stops_every_search(self):
+        self.protect(("Ingrid", "Solheim"))
+        search = {"query": "Anders Solheim 1880"}
+        import living
+        living.remember(self.folder)
+        self.assertFalse(self.stops("WebSearch", **search))
+        (self.folder / "living-people.json").replace(self.folder / "away.json")
+        before = sorted(p.name for p in self.folder.iterdir())
+        for tool, data in (("WebSearch", search), ("WebFetch", {"url": "https://archive.org/details/x"}), ("Bash", {"command": "curl https://archive.org/details/x"})):
+            why = guard.judge(tool, data, self.folder)
+            self.assertRegex(why, "cannot check this request.*is not there", tool)
+            self.assertIn("Only the person decides", why)
+        for tool, data in (("Read", {"file_path": "notes.md"}), ("Bash", {"command": "git status"}), ("Bash", {"command": "python3 tools/living.py list"})):
+            self.assertFalse(self.stops(tool, **data), "work that sends nothing goes on")
+        self.assertEqual(sorted(p.name for p in self.folder.iterdir()), before, "the guard writes nothing")
+        (self.folder / "away.json").replace(self.folder / "living-people.json")
+        self.assertFalse(self.stops("WebSearch", **search), "the list is back, and so is the work")
+
+    def test_a_coordinator_folder_that_is_away_stops_every_search(self):
+        away = self.folder / "drive" / "genealogy-coord"
+        call = {"cwd": str(self.folder), "tool_name": "WebSearch", "tool_input": {"query": "Anders Solheim 1880"}}
+        said = json.loads(self.hook(call, GENEALOGY_COORD_DIR=str(away)).stdout)["hookSpecificOutput"]
+        self.assertEqual(said["permissionDecision"], "deny")
+        self.assertIn("GENEALOGY_COORD_DIR", said["permissionDecisionReason"])
+        self.assertNotIn(str(away), said["permissionDecisionReason"])
+        self.assertIn("deny", self.hook({**call, "tool_name": "WebFetch", "tool_input": {"url": "https://www.familysearch.org/"}}, GENEALOGY_COORD_DIR=str(away)).stdout)
+        self.assertEqual(self.hook({**call, "tool_name": "Read", "tool_input": {"file_path": "x"}}, GENEALOGY_COORD_DIR=str(away)).stdout, "")
+        self.assertFalse(away.parent.exists(), "the guard makes no folder")
+
     def test_the_plugin_brings_the_same_hook(self):
         plugin = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
         hook = json.loads((ROOT / plugin["hooks"]).read_text(encoding="utf-8"))["hooks"]["PreToolUse"][0]

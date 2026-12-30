@@ -81,6 +81,8 @@ Born in 1931: 95 years before 2026, and that is not more than 110. The death in 
 
 **The list** is the file `living-people.json` in the shared coordinator folder. Git never sees it, and on macOS and Linux only your account can read it. `list` says how many names it holds. `from-tree` without `--write` only counts. No command prints a name unless you add `--show`, and an agent adds `--show` only when you ask for it. `remove` takes a name off and keeps the list as it was before.
 
+**A list that is away** is not the same as no list. The file can be gone for a moment, on a drive that is not connected or in iCloud. Then `living.py`, `coord.py check` and the guard stop until it is back, because nobody can check a name without it. The kit knows this from the small file `living-people.seen` beside the list, which holds no name. If the list is gone for good, put its copy `living-people.before.json` in its place, or start again with `python3 tools/living.py new`. An agent does that only when you ask for it.
+
 **The scan** reads text files and reports the file and the line. It finds a given name and the surname of one entry within a few words of each other, in either order. Capital letters, accents, "van der", "Surname, Given" and HTML tags make no difference. It also reads the name of each file. It hides each name, because a report gets shared:
 
 ```text
@@ -98,7 +100,7 @@ The scan passed its test on 2026-12-28 (canary).
 
 - **`python3 tools/coord.py check`** scans the files that Git tracks. A hit is an error, with the name hidden. With no list it says so in one line, and how to make one.
 - **A private archive** that keeps living people in Git on purpose, behind a password: say which paths may name them, with `python3 tools/living.py private data/family.json`. The check passes over these paths and says so each time. `scan` still reads them.
-- **The guard** (`python3 tools/setup.py guard on`) refuses a web search, a web address or a command that fetches when its text holds a name of the list. A search for a dead ancestor with the same surname goes through. With no list the guard does nothing there. With a list that cannot be read, it refuses each such request until the file is repaired.
+- **The guard** (`python3 tools/setup.py guard on`) refuses a web search, a web address or a command that fetches when its text holds a name of the list. A search for a dead ancestor with the same surname goes through. With no list the guard does nothing there. With a list that is away or cannot be read, it refuses each such request until the list is back.
 - **Codex is an exception:** its own web search runs at OpenAI, and [no hook on your computer sees it](https://learn.chatgpt.com/docs/hooks). There the guard checks only commands and MCP tools. To be sure, switch web search off in Codex when you work with living people.
 
 ### What the scan cannot do
