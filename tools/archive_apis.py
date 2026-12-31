@@ -684,7 +684,8 @@ def cmd_doctor(args: argparse.Namespace, client: PoliteApiClient, config: dict[s
     }
 
 
-def _extract_nara_hits(data: dict[str, Any]) -> tuple[int | None, list[dict[str, Any]]]:
+def _extract_nara_hits(data: dict[str, Any], images: int | None = 5) -> tuple[int | None, list[dict[str, Any]]]:
+    """The records of an answer. `images`: how many page images of each record to show, None for all of them."""
     body = data.get("body", data)
     hits_obj = body.get("hits", {}) if isinstance(body, dict) else {}
     total_raw = hits_obj.get("total")
@@ -695,16 +696,15 @@ def _extract_nara_hits(data: dict[str, Any]) -> tuple[int | None, list[dict[str,
         src = h.get("_source", {}) if isinstance(h, dict) else {}
         rec = src.get("record", src) if isinstance(src, dict) else {}
         naid = rec.get("naId") or h.get("_id")
-        dig_objs = []
-        for dobj in (rec.get("digitalObjects") or [])[:5]:
-            if isinstance(dobj, dict) and dobj.get("objectUrl"):
-                dig_objs.append(
-                    {
-                        "url": dobj.get("objectUrl"),
-                        "type": dobj.get("objectType"),
-                        "filename": dobj.get("objectFilename"),
-                    }
-                )
+        dig_objs = [
+            {
+                "url": dobj.get("objectUrl"),
+                "type": dobj.get("objectType"),
+                "filename": dobj.get("objectFilename"),
+            }
+            for dobj in (rec.get("digitalObjects") or [])
+            if isinstance(dobj, dict) and dobj.get("objectUrl")
+        ]
         results.append(
             {
                 "naId": naid,
@@ -714,7 +714,8 @@ def _extract_nara_hits(data: dict[str, Any]) -> tuple[int | None, list[dict[str,
                 if isinstance(rec.get("ancestors"), list) and rec.get("ancestors")
                 else None,
                 "catalogUrl": f"https://catalog.archives.gov/id/{naid}" if naid else None,
-                "digitalObjects": dig_objs,
+                "imageCount": len(dig_objs),
+                "digitalObjects": dig_objs[:images],
             }
         )
     return total, results
@@ -726,6 +727,26 @@ NARA_NOTICE = (
     "This product uses the National Archives Catalog API but is not endorsed or certified by the "
     "National Archives and Records Administration."
 )
+
+
+def _image_number(text: str) -> int | None:
+    if text.strip().lower() == "all":
+        return None
+    if not re.fullmatch(r"[0-9]{1,6}", text.strip()):
+        raise argparse.ArgumentTypeError('give a number, or "all"')
+    return int(text)
+
+
+def _nara_notes(query: str, total: int | None, results: list[dict[str, Any]]) -> list[str]:
+    """What a reader of this answer would otherwise get wrong."""
+    notes = []
+    if any(r["imageCount"] > len(r["digitalObjects"]) for r in results):
+        notes.append("A record here has more page images than this answer shows: compare `imageCount` with the list. "
+                     "For every page: --naid NUMBER --images all.")
+    if not total and re.search(r"(?:^|\s)-", re.sub(r'"[^"]*"', '""', query)):
+        notes.append('This is not a "not found". The catalog reads a hyphen after a space as "without this word". '
+                     "Put a title that has hyphens in double quotes, or leave the hyphens out, and search again.")
+    return notes
 
 
 def cmd_nara(args: argparse.Namespace, client: PoliteApiClient, config: dict[str, str]) -> dict[str, Any]:
@@ -757,11 +778,14 @@ def cmd_nara(args: argparse.Namespace, client: PoliteApiClient, config: dict[str
         data = client.request_json(url)
         mode = "v3_unauthenticated_fallback"
 
-    total, results = _extract_nara_hits(data)
+    images = args.images if args.images != -1 else 100 if args.naid else 5
+    total, results = _extract_nara_hits(data, images)
+    notes = _nara_notes("" if args.naid else args.query, total, results)
     return {
         "ok": True,
         "archive": "NARA Catalog",
         "notice": NARA_NOTICE,
+        **({"notes": notes} if notes else {}),
         "mode": mode,
         "query": args.query or f"naId:{args.naid}",
         "total": total,
@@ -951,6 +975,8 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--naid", help="exact National Archives Identifier (NAID)")
     a.add_argument("--record-group", help="filter by NARA Record Group number (e.g. 15, 29, 85)")
     a.add_argument("--limit", type=int, default=10)
+    a.add_argument("--images", type=_image_number, default=-1, metavar="N|all",
+                   help="page images to show for each record (default: 5 for a search, 100 with --naid); `imageCount` always says how many there are")
     a.add_argument("--fallback-v3", action="store_true", help="use unauthenticated /proxy/v3/ when NARA_API_KEY is unset")
 
     a = sub.add_parser("govinfo", help="search GovInfo Private Laws (PLAW) & Congressional Serial Set")

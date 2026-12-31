@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.53 — 2026-12-31
+
+The first day with a real key for the U.S. National Archives (NARA) Catalog showed two traps.
+
+- `archive_apis.py nara` showed at most 5 page images of a record and did not say so, also for a file of 30 pages. Now `imageCount` gives the real number, `--naid NUMBER` shows up to 100, and `--images all` shows every page. A note appears when there is more than the answer shows.
+- The catalog reads a hyphen after a space as "without this word". So a search for the exact title of a record can find nothing. The tool now says that such an empty answer is not a "not found", and what to write instead.
+- The archive playbook has both traps, what we saw of the 1930 census in the catalog, and how the answer to a key request arrives.
+
 ## 1.0.52 — 2026-12-30
 
 - A person without any date no longer counts as living when a parent was born long ago. The kit takes 100 years as the highest age of a parent, and then the usual 110 years: a child of somebody born in 1815 or before does not count as living in 2026. This goes on to the grandchildren. It holds only for a child by birth. A person with a date of their own, also one that the kit cannot read, is judged by that date as before.
