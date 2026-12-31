@@ -129,6 +129,53 @@ class ArchiveApisTests(unittest.TestCase):
         self.assertEqual(res["results"][0]["naId"], 123456)
         self.assertEqual(res["results"][0]["digitalObjects"][0]["url"], "https://s3.amazonaws.com/nara/img.jpg")
 
+    def _nara_answer(self, images, total=1):
+        pages = [{"objectUrl": f"https://example.org/{n}.jpg", "objectType": "Image (JPG)"} for n in range(images)]
+        hit = {"_source": {"record": {"naId": 1, "title": "A file", "digitalObjects": [*pages, {"objectType": "no address"}]}}}
+        payload = {"body": {"hits": {"total": {"value": total}, "hits": [hit] * total}}}
+        return lambda *a, **k: (200, {"content-type": "application/json"}, json.dumps(payload).encode())
+
+    def test_nara_says_how_many_page_images_a_record_has(self):
+        self.env_file.write_text("NARA_API_KEY=test-nara-key\n", encoding="utf-8")
+        for argv, images, shown, note in (
+            (["--query", "pension"], 30, 5, True),
+            (["--query", "pension"], 5, 5, False),
+            (["--query", "pension", "--images", "all"], 30, 30, False),
+            (["--query", "pension", "--images", "0"], 30, 0, True),
+            (["--naid", "1"], 30, 30, False),
+            (["--naid", "1"], 826, 100, True),
+            (["--naid", "1", "--images", "all"], 826, 826, False),
+            (["--naid", "1", "--images", "7"], 30, 7, True),
+        ):
+            with self.subTest(argv=argv, images=images):
+                rc, out, err = self._run(["nara", *argv], transport=self._nara_answer(images))
+                self.assertEqual(rc, 0, err)
+                res = json.loads(out)
+                self.assertEqual(res["results"][0]["imageCount"], images)
+                self.assertEqual(len(res["results"][0]["digitalObjects"]), shown)
+                self.assertEqual("--images all" in " ".join(res.get("notes", [])), note)
+        for wrong in ("-3", "many", "1.5", ""):
+            with self.subTest(wrong=wrong), self.assertRaises(SystemExit):
+                self._run(["nara", "--naid", "1", f"--images={wrong}"], transport=self._nara_answer(1))
+
+    def test_nara_zero_after_a_loose_hyphen_is_not_a_not_found(self):
+        self.env_file.write_text("NARA_API_KEY=test-nara-key\n", encoding="utf-8")
+        title = "1930 Census Population Schedules - Arkansas - Pulaski"
+        for query, total, note in (
+            (title, 0, True),
+            ("pension -navy", 0, True),
+            ("-navy", 0, True),
+            (f'"{title}"', 0, False),
+            (f'"{title}" -1940', 0, True),
+            ("Winston-Salem deeds", 0, False),
+            ("pension", 0, False),
+            (title, 1, False),
+        ):
+            with self.subTest(query=query, total=total):
+                rc, out, err = self._run(["nara", f"--query={query}"], transport=self._nara_answer(1, total))
+                self.assertEqual(rc, 0, err)
+                self.assertEqual("not a \"not found\"" in " ".join(json.loads(out).get("notes", [])), note)
+
     def test_nara_requires_key_unless_fallback(self):
         self.env_file.write_text("", encoding="utf-8")
         rc, _, err = self._run(["nara", "--query", "pension"])
