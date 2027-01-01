@@ -1,0 +1,25 @@
+coverage:
+  status:
+    project:
+      default:
+        informational: true
+    patch:
+      default:
+        informational: true
+
+flags:
+  python:
+    paths:
+      - tools/
+      - skills/
+    carryforward: true
+  ui:
+    paths:
+      - ui/
+    carryforward: true
+
+ignore:
+  - "tests/**"
+  - "ui/tests/**"
+  - "docs/**"
+  - "skills/**/tests/**"

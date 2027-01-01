@@ -8,6 +8,9 @@ family-notes/
 research-log/
 __pycache__/
 *.py[cod]
+.coverage
+python-coverage.xml
+ui-lcov.info
 *.part
 *.key
 *.pem

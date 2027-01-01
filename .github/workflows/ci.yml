@@ -16,13 +16,31 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Install Pillow (one version only, because it is optional)
+      - name: Install Pillow and coverage (3.12 only)
         if: matrix.python-version == '3.12'
-        run: python3 -m pip install pillow
+        run: python3 -m pip install pillow coverage
       - name: Run offline unit & public-hygiene tests
-        run: python3 -m unittest discover -s tests -v
+        run: |
+          if [ "${{ matrix.python-version }}" = "3.12" ]; then
+            coverage run --source=tools,skills -m unittest discover -s tests -v
+          else
+            python3 -m unittest discover -s tests -v
+          fi
       - name: Run bundled skill tests
-        run: python3 -m unittest discover -s skills/library-of-congress-ethical-access/tests -v
+        run: |
+          if [ "${{ matrix.python-version }}" = "3.12" ]; then
+            coverage run -a --source=tools,skills -m unittest discover -s skills/library-of-congress-ethical-access/tests -v
+            coverage xml -o python-coverage.xml
+          else
+            python3 -m unittest discover -s skills/library-of-congress-ethical-access/tests -v
+          fi
+      - name: Upload Python coverage to Codecov
+        if: matrix.python-version == '3.12'
+        uses: codecov/codecov-action@v5
+        with:
+          files: python-coverage.xml
+          flags: python
+          fail_ci_if_error: false
       - name: Run coordinator integrity & leak check
         run: python3 tools/coord.py check
       - name: Validate Grok plugin manifests
@@ -35,5 +53,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Run UI engine tests
-        run: node --test ui/tests/*.test.js
+      - name: Run UI engine tests with LCOV coverage
+        run: >
+          node --test --experimental-test-coverage
+          --test-reporter=spec --test-reporter-destination=stdout
+          --test-reporter=lcov --test-reporter-destination=ui-lcov.info
+          ui/tests/*.test.js
+      - name: Upload UI coverage to Codecov
+        uses: codecov/codecov-action@v5
+        with:
+          files: ui-lcov.info
+          flags: ui
+          fail_ci_if_error: false
