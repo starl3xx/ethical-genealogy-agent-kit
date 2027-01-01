@@ -189,14 +189,92 @@ def all_issues(program: Path, args: list[str], said: str) -> dict[str, Any]:
 # The first line of a person, in any file that keeps ASCII signs as one byte.
 PERSON = re.compile(rb"(?:(?<=[\r\n])|\A)[^\S\r\n]*0[^\S\r\n]+(@[^@\r\n]+@)[^\S\r\n]*INDI\b[^\r\n]*(\r\n|\n\r|\r|\n)", re.I)
 FILE_LINE = re.compile(r"^(\d+) FILE (.*(?:\n\d+ CONC .*)*)$", re.M)  # the place of a photo, also when it goes on in the next line
+NAME_ROW = re.compile(rb"((?:\xef\xbb\xbf)?[^\S\r\n]*)(\d+)[^\S\r\n]+(?:(@[^@\r\n]+@)[^\S\r\n]*)?(\w+)((?:[^\S\r\n].*)?)\Z", re.S)
+NAME_PARTS = {"NPFX", "GIVN", "NICK", "SPFX", "SURN", "NSFX", *living.OTHER_FORMS}
+ABOUT = re.compile(r"[(\[,;:=]|\b[a-z]{2,}\b")  # a sign or a small word
 LONG_LINE = re.compile(r"^.*(?:\n\d+ CONC .*)+$", re.M)  # one text that is cut into more lines, also in the middle of a name
 FOLDER = re.compile(r"(?<![\w.])(?:/Users/|/home/|[A-Za-z]:\\|file:/)\S", re.I)  # a folder of somebody's computer, often with their name
 
 
+def one_byte(data: bytes) -> bytes:
+    """A tree file in which each ASCII sign is one byte."""
+    return data.decode("utf-16").encode("utf-8") if data[:2] in (b"\xff\xfe", b"\xfe\xff") else data
+
+
+def name_parts(value: str) -> tuple[str, ...]:
+    """What stands before the surname, the surname with its slashes, and what stands after it."""
+    return re.fullmatch(r"([^/]*)((?:/[^/]*/?)?)(.*)", value, re.S).groups()  # type: ignore[union-attr]
+
+
+def own_words(text: str) -> str:
+    """The words before a sign or a small word such as "of". What comes after it can speak about somebody else: "Baby of Alice Quill"."""
+    found = ABOUT.search(text)
+    return text[:found.start()].rstrip() if found and text != text.lower() else text
+
+
+def foreign_names(data: bytes, people: dict[str, dict[str, Any]], hidden: set[str]) -> tuple[bytes, list[str]]:
+    """The tree file without a living person in the name field of somebody who died, and the numbers of the people whose field changed.
+    "Mary /Jones/ mother of Alice Quill" becomes "Mary /Jones/". The program hides Alice Quill in every other place, and shows this field as it is."""
+    names, _ = to_look_for(people, hidden, private=False)
+    every, full = living.prepare(names), living.prepare([e for e in names if e["surname"]])
+    if not names:
+        return data, []
+
+    def has(text: str, ready: living.Ready = every) -> bool:
+        return bool(text.strip() and living.find(text, [], ready=ready))
+
+    def clean(value: str) -> str:
+        given, surname, tail = name_parts(value)
+        if has(tail) or tail.strip() and has(value) and not has(given + surname):
+            tail = ""
+        if has(given + surname, full) and not has(own_words(given) + " " + surname, full):
+            given = own_words(given) + " "
+        if has(surname, full) and own_words(surname) != surname:
+            surname = own_words(surname) + "/"
+        return given + surname + tail
+
+    rows, found, who, inside, goes_on = re.split(rb"(\r\n|\n\r|\r|\n)", one_byte(data)), [], "", False, 0
+    fields: list[tuple[str, int, list[int], list[bytes]]] = []  # (person, where the value starts, its rows, its words): a long name goes on in the next row
+    for at in range(0, len(rows), 2):
+        if not (row := NAME_ROW.match(rows[at])):
+            continue
+        level, key, tag = int(row[2]), (row[3] or b"").decode("utf-8", "replace"), row[4].decode().upper()
+        if level == 0:
+            who = key if tag == "INDI" and key in people and key not in hidden else ""
+        if level <= 1:
+            inside = level == 1 and tag == "NAME" and who != ""
+        if inside and (level == 1 or level == 2 and tag in NAME_PARTS):
+            fields.append((who, row.start(5), [at], [row[5]]))
+            goes_on = level + 1
+        elif inside and tag in ("CONC", "CONT") and level == goes_on:
+            fields[-1][2].append(at)
+            fields[-1][3].append(row[5][1:] if tag == "CONC" else b" " + row[5])
+        elif level < 3:
+            goes_on = 0
+    values = []
+    for _, _, _, words in fields:
+        try:
+            values.append((b"".join(words).decode("utf-8"), "utf-8"))
+        except UnicodeDecodeError:
+            values.append((b"".join(words).decode("cp1252", "replace"), "cp1252"))
+    near = {line for line, _, _ in living.find("\n".join(" ".join(value.split()) for value, _ in values), [], ready=every)}  # all at once: fast, and a little too wide
+    for number, ((who, start, places, _), (value, letters)) in enumerate(zip(fields, values), 1):
+        if number in near and (now := clean(value)) != value:
+            rows[places[0]] = rows[places[0]][:start] + (" " + now.strip()).rstrip().encode(letters, "replace")
+            for at in places[1:]:
+                rows[at:at + 2] = [b"", b""][:len(rows) - at]
+            found.append(who)
+    return (b"".join(rows) if found else data), list(dict.fromkeys(found))
+
+
+def cut_note(found: list[str]) -> str:
+    return (f"{count_of(len(found), 'person who died has', 'people who died have')} a living person in the name field (such as “mother of ...”). That part is left out here. "
+            f"Better: put it in a note, in your genealogy program. The {'record is' if len(found) == 1 else 'records are'} {', '.join(found[:20])}{' ...' if len(found) > 20 else ''}.")
+
+
 def marked(data: bytes, keys: set[str]) -> bytes:
     """The tree file, where each of these people is marked as confidential. The program then hides the person, and the name in every note."""
-    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
-        data = data.decode("utf-16").encode("utf-8")
+    data = one_byte(data)
 
     def mark(found: re.Match[bytes]) -> bytes:
         return found[0] + (b"1 RESN confidential" + found[2] if found[1].decode("utf-8", "replace") in keys else b"")
@@ -227,15 +305,16 @@ def complaint(done: subprocess.CompletedProcess[str]) -> str:
     return said or "The program stopped without a word."
 
 
-def to_look_for(people: dict[str, dict[str, Any]], hidden: set[str]) -> tuple[list[living.Entry], int]:
+def to_look_for(people: dict[str, dict[str, Any]], hidden: set[str], private: bool = True) -> tuple[list[living.Entry], int]:
     """The names of the hidden people and of the private list, and how many of them a dead person of the tree has too."""
     dead: dict[str, set[str]] = {}
     for key, person in people.items():
-        for entry in filter(None, map(living.split_name, person["names"] if key not in hidden else [])):
+        for entry in filter(None, (living.split_name(" ".join([own_words(given), surname, own_words(tail)])) for given, surname, tail in map(name_parts, person["names"] if key not in hidden else []))):
             surname, given, _ = living.parts(entry)  # type: ignore[misc]
             dead.setdefault(surname, set()).update(given)
     names = {living.same(e): e for key in hidden for e in map(living.split_name, people[key]["names"]) if e}
-    names.update((living.same(e), e) for e in living.names(living.home()) if living.parts(e))
+    if private:
+        names.update((living.same(e), e) for e in living.names(living.home()) if living.parts(e))
     clear = [e for e in names.values() if not living.parts(e)[1] & dead.get(living.parts(e)[0], set())]  # type: ignore[index]
     return clear, len(names) - len(clear)
 
@@ -247,6 +326,7 @@ def copy(program: Path, tree: Path, output: Path, args: list[str], part: bool) -
     if not people:
         raise TreeError(f"{tree.name} holds no people that this tool can read, so it cannot say who is living. No copy was made.")
     by_rule = set(living.living_in(people))
+    data, cut = foreign_names(data, people, by_rule)
     with tempfile.TemporaryDirectory() as box:  # only you can open this folder, and it goes away at the end
         source, made = Path(box) / "tree.ged", Path(box) / "copy.ged"
         source.write_bytes(marked(data, by_rule))
@@ -269,6 +349,8 @@ def copy(program: Path, tree: Path, output: Path, args: list[str], part: bool) -
     count, undated = said["counts"], sum(not any(people[k]["born"] + people[k]["baptised"] + people[k]["died"]) for k in hidden)
     answer = [f"{output.name}: {count_of(count['individuals'], 'person', 'people')}, {count_of(count['families'], 'family', 'families')}, {count_of(count['sources'], 'source', 'sources')}. Your own file is as it was.",
               f"{count_of(said['redacted_individuals'], 'person is', 'people are')} hidden, because they may be living or your file marks them as private. The copy has no name, date, place or note of them. It shows only their place in the family, and man or woman. A note that names one of them became “[Living]”."]
+    if cut:
+        answer.append(cut_note(cut))
     if undated and not part:
         answer.append(f"For {undated:,} of them your file has no date of birth or death. If they died long ago, add a date in your genealogy program, and make the copy again.")
     if lines:
@@ -277,6 +359,19 @@ def copy(program: Path, tree: Path, output: Path, args: list[str], part: bool) -
         answer.append(f"{count_of(shared, 'name of a living person is', 'names of living people are')} also the name of somebody who died, so the check could not look for {'it' if shared == 1 else 'them'} in the notes.")
     answer.append("Before you send it: open the copy in your genealogy program and read the notes. A note about the dead can tell about a living person in words that no program knows. Photos are not in the copy.")
     return "\n".join(answer)
+
+
+def safe_trees(trees: list[str]) -> dict[str, bytes]:
+    """The tree files that have a living person in the name field of somebody who died, each without that part."""
+    swapped = {}
+    for given in dict.fromkeys(trees):
+        if Path(given).is_file():  # else the program says what is wrong
+            people = living.read_tree(living.text_of(Path(given)))
+            data, found = foreign_names(Path(given).read_bytes(), people, set(living.living_in(people)))
+            if found:
+                print("NOTE: " + cut_note(found), file=sys.stderr)
+                swapped[given] = data
+    return swapped
 
 
 def work(command: str, rest: list[str], root: Path) -> int:
@@ -290,12 +385,20 @@ def work(command: str, rest: list[str], root: Path) -> int:
         raise TreeError("The program for tree files is not here yet. Get it once: python3 tools/tree_file.py install (or the button on the setup page).")
     if where == "old" and command == "copy":
         raise TreeError("The copy needs the version of the program that the kit has now. Get it with: python3 tools/tree_file.py install")
-    if where == "old":
-        print("NOTE: the kit has another version of the program now. Get it with: python3 tools/tree_file.py install", file=sys.stderr)
     words = plain(rest)
     trees = [a for a in words if a.lower().endswith((".ged", ".gedcom"))]
     if len(trees) < TREES.get(command, 1):
         raise TreeError(f"Give {'two tree files' if command == 'compare' else 'the tree file'} (.ged). Any genealogy program or site can export one, as GEDCOM.")
+    if command != "copy" and (swapped := safe_trees(trees[:TREES.get(command, 1)])):
+        with tempfile.TemporaryDirectory() as box:  # only you can open this folder, and it goes away at the end
+            for number, (given, data) in enumerate(swapped.items()):
+                place = Path(box) / str(number) / Path(given).name
+                place.parent.mkdir()
+                place.write_bytes(data)
+                rest = [str(place) if a == given else a for a in rest]
+            return work(command, rest, root)
+    if where == "old":
+        print("NOTE: the kit has another version of the program now. Get it with: python3 tools/tree_file.py install", file=sys.stderr)
     if command in ASKS and len(words) < 2:  # with one word only, the program would look for a tree file in this folder by itself
         raise TreeError(f"Also give {ASKS[command]}")
     p = argparse.ArgumentParser(add_help=False, allow_abbrev=False)

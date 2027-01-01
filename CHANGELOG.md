@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.54 — 2027-01-01
+
+**Please update if your tree has names such as "Mary /Jones/ mother of Alice Quill".** Until now, `find`, `line`, `gaps`, `check`, `compare` and `page` of `tree_file.py` showed such a name as it is, also when Alice Quill may be living. `copy` told you to read that line. If you shared a web page from `page`, look at the names in it.
+
+- Every command now leaves out the part of a name that names a living person, and keeps the own name of the person who died ("Mary Jones"). A line tells you the number of the record, and your tree file stays as it is.
+- The kit takes a newer version of open-genealogy-kit (1 January 2027), which closes a part of the same gap in the copy. Get it with `python3 tools/tree_file.py install`, or with the button on the setup page. Without it, `copy` does not run.
+- Two limits: a first name alone ("mother of Alice") stays, and so does a name that somebody who died has too.
+
 ## 1.0.53 — 2026-12-31
 
 The first day with a real key for the U.S. National Archives (NARA) Catalog showed two traps.
