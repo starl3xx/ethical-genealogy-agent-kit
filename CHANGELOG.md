@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.57 — 2027-01-01
+
+- **A claim can point to the exact spot in the scan.** `claims.py add ... --place media/Scans/register.pdf page=14 label="fol. 7v" box=0.12,0.40,0.55,0.06` keeps the file, the page and a box on it. Give `--place` again for an entry that runs over two pages: it stays one source and one origin.
+- The claim list keeps the SHA-256 of the scan. When the file changes, `claims.py check` says so and leaves the box out. The tool refuses a page that the file does not have, a box that does not lie on the page, and a file outside your project.
+- When you add a source again without `--place`, its places stay. `--place none` takes them away.
+- For other programs: [the format](tools/scan_place.py) and [invented examples](tests/fixtures/places/places.json), with an entry over two pages, a turned PDF page and a photo that lies on its side.
+
 ## 1.0.56 — 2027-01-01
 
 **Please update if you add scans or PDFs to jobs on the human desk.** Until now, the desk deleted such a file 30 days after its job was closed, also when it was the only copy. Now it never deletes the only copy.

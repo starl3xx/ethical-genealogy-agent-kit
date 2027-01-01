@@ -222,6 +222,52 @@ class ClaimTests(unittest.TestCase):
         self.run_tool("set", "K001", "open", "--why", "To look again.")
         self.assertEqual(self.run_tool("set", "K001", "proved")[0], 2, "prove a claim in the folder that has its transcripts")
 
+    def test_places_in_the_scan(self):
+        (self.root / "scans").mkdir()
+        for name in ("a.png", "b.png"):
+            (self.root / "scans" / name).write_bytes(b"\x89PNG\r\n\x1a\n" + name.encode())
+        rc, _, err = self.add(*ENTRY, "--place", "scans/a.png", "box=120,400,550,60")
+        self.assertEqual((rc, self.rows()), (2, []))
+        self.assertIn("does not lie on the page", err)
+        self.assertIn("Nothing was added.", err)
+        rc, out, _ = self.add(*ENTRY, "--place", "scans/b.png", "label=fol. 7", "box=0.1,0.8,0.8,0.1", "--place", "scans/a.png", "box=0.1,0,0.8,0.1", "--place", "scans/a.png", "box=0.1,0,0.8,0.1")
+        self.assertEqual(rc, 0)
+        self.assertIn("Origins that count (1)", out, "an entry that runs over two pages is one origin")
+        places = self.rows()[0]["sources"][0]["places"]
+        self.assertEqual([(p["image"], p.get("page_label")) for p in places], [("scans/b.png", "fol. 7"), ("scans/a.png", None)], "in the order of reading, each one once")
+        self.assertIn("Place : scans/b.png (fol. 7), box 0.1,0.8,0.8,0.1\n", self.run_tool("check", "--full")[1])
+        self.assertNotIn("Place", self.run_tool("check")[1], "the short list stays short")
+
+        again = ["add", "--to", "K001", *ENTRY]
+        self.assertIn("2 place(s) in the scan stay", self.run_tool(*again)[2])
+        self.assertEqual(self.rows()[0]["sources"][0]["places"], places, "the same source again loses no place")
+
+        (self.root / "scans" / "a.png").write_bytes(b"\x89PNG\r\n\x1a\ncleaned")
+        rc, out, _ = self.run_tool("check")
+        self.assertEqual(rc, 0, "the words still stand in the transcript")
+        self.assertIn("Place : scans/a.png. THE SCAN CHANGED", out)
+        self.assertNotIn("b.png", out)
+        found = json.loads(self.run_tool("check", "--json")[1])["claims"][0]["sources"][0]
+        self.assertEqual(found["places_now"], ["same", "changed"])
+        self.assertNotIn("places_now", self.rows()[0]["sources"][0], "the answer of today is not kept")
+
+        self.run_tool(*again, "--place", "scans/a.png")
+        self.assertEqual([p["image"] for p in self.rows()[0]["sources"][0]["places"]], ["scans/a.png"])
+        self.assertEqual(self.rows()[0]["history"][-1]["what"], "places of DOC1 replaced")
+        self.run_tool(*again, "--place", "none")
+        self.assertNotIn("places", self.rows()[0]["sources"][0])
+        self.assertEqual(len(self.rows()[0]["history"][1]["was"]["places"]), 2, "the history has the old ones")
+
+    def test_places_of_another_program_that_are_broken(self):
+        self.add(*ENTRY)
+        row = self.rows()[0]
+        for places, lines in (([{"image": 5}, "x"], 2), ("x", 1), (7, 1), ({"image": "a"}, 1), ([], 0), (None, 0)):
+            with self.subTest(places=places):
+                row["sources"][0]["places"] = places
+                self.list.write_text(json.dumps(row) + "\n", encoding="utf-8")
+                rc, out, _ = self.run_tool("check", "--full")
+                self.assertEqual((rc, out.count("a place that cannot be read")), (0, lines))
+
     def test_summary_by_generation(self):
         for number, (generation, sentence) in enumerate(((3, "Claim of generation three."), (1, "Claim of generation one."), (None, "Claim without a generation."),
                                                          (1, "A second claim of generation one.")), 1):

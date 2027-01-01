@@ -1,0 +1,51 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Contents 5 0 R /Resources << /Font << /Helv 7 0 R >> >> >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 400] /CropBox [50 40 550 360] /Rotate 90 /Contents 6 0 R /Resources << /Font << /Helv 7 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 341 >>
+stream
+1 0.84 0.4 rg 40 60 320 36 re f 0 g BT /Helv 15 Tf 40 540 Td (Baptisms 1870) Tj ET
+BT /Helv 12 Tf 46 470 Td (11. Anna, daughter of Nils Berg) Tj ET
+BT /Helv 12 Tf 46 360 Td (12. Per, son of Jon Haugen) Tj ET
+BT /Helv 12 Tf 46 250 Td (13. Marit, daughter of Erik Lie) Tj ET
+BT /Helv 12 Tf 46 73 Td (14. Lars, son of farmer Ole Solheim) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Length 360 >>
+stream
+0.55 0.1 0.1 rg 0 0 600 30 re f 0 0 40 400 re f 1 0.84 0.4 rg 250 72 30 256 re f 0 g
+BT /Helv 12 Tf 0 1 -1 0 90 76 Tm (Baptisms 1870, continued) Tj ET
+BT /Helv 12 Tf 0 1 -1 0 269 76 Tm (and wife Kari Larsdatter) Tj ET
+BT /Helv 12 Tf 0 1 -1 0 400 76 Tm (15. Ingrid, daughter of Lars Moen) Tj ET
+BT /Helv 10 Tf 0 1 -1 0 30 76 Tm (outside the visible page) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000249 00000 n 
+0000000413 00000 n 
+0000000804 00000 n 
+0000001214 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R >>
+startxref
+1284
+%%EOF
