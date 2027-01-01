@@ -139,7 +139,8 @@ python3 tools/coord.py log search "1880 US Census" "Dubuque, IA" "Smith" --resul
 
 # Negative result (REQUIRES --control proving the archive/query works!)
 python3 tools/coord.py log search "1880 US Census" "Dubuque, IA" "Smyth" \
-  --result none --control "John Smith found on ED 171 sheet 12A"
+  --result none --control "John Smith found on ED 171 sheet 12A" \
+  --missing "ED 173, two pages are not readable"   # what the search could not cover, or: none
 
 # Log every page actually read ("opened is not read")
 python3 tools/coord.py log read "1880 US Census Dubuque ED 171" "12A" "Line 14: John Smith, 42, carpenter, b. NY"

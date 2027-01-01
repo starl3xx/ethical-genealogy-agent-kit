@@ -10,7 +10,7 @@ no network, none of the tokens in your shell, and living people stay hidden.
   python3 tools/tree_file.py find family.ged "Lincoln"    people by name, by sound, by place or by year
   python3 tools/tree_file.py line family.ged @I1@         ancestors (--direction descendants, or both)
   python3 tools/tree_file.py gaps family.ged @I1@         where the line stops, the closest generation first
-  python3 tools/tree_file.py compare mine.ged theirs.ged  the same people, new people, and dates that differ
+  python3 tools/tree_file.py compare mine.ged theirs.ged  the same people, new people, and years that differ (not notes, sources or quotations)
   python3 tools/tree_file.py page family.ged --output tree.html   one web page to look at or to share
   python3 tools/tree_file.py copy family.ged --output cousin.ged  a tree file to share, without living people
   python3 tools/tree_file.py scan FOLDER                  addresses, numbers and keys in files that you want to share
@@ -51,6 +51,8 @@ OPTIONS = {
     "compare": {"--reference-year"}, "page": {"--output", "-o", "--root", "--title", "--max-generations", "--reference-year"},
     "copy": {"--output", "-o", "--root", "--direction", "--max-generations", "--gedcom-version"}, "scan": {"--denylist"},
 }
+COMPARES = ("Names, sex, the years of birth and death, and the surnames of the parents. It does not look at full dates, places, notes, sources or quotations. "
+            "So no difference here does not mean that nothing is lost. After another program saved your tree, look at those in that program, and keep the file that you had before.")
 KEEP = ("HOME", "USERPROFILE", "TMPDIR", "TEMP", "TMP", "SYSTEMROOT", "LANG", "LC_ALL")
 
 # Runs before the program, in the same process. It takes the network away.
@@ -189,6 +191,7 @@ def all_issues(program: Path, args: list[str], said: str) -> dict[str, Any]:
 # The first line of a person, in any file that keeps ASCII signs as one byte.
 PERSON = re.compile(rb"(?:(?<=[\r\n])|\A)[^\S\r\n]*0[^\S\r\n]+(@[^@\r\n]+@)[^\S\r\n]*INDI\b[^\r\n]*(\r\n|\n\r|\r|\n)", re.I)
 FILE_LINE = re.compile(r"^(\d+) FILE (.*(?:\n\d+ CONC .*)*)$", re.M)  # the place of a photo, also when it goes on in the next line
+PRIVATE_MARK = re.compile(rb"((?:(?<=[\r\n])|\A)[^\S\r\n]*\d+[^\S\r\n]+)_PRIV(?!\S)", re.I)  # how Legacy and Ancestris mark an event or a line as private
 NAME_ROW = re.compile(rb"((?:\xef\xbb\xbf)?[^\S\r\n]*)(\d+)[^\S\r\n]+(?:(@[^@\r\n]+@)[^\S\r\n]*)?(\w+)((?:[^\S\r\n].*)?)\Z", re.S)
 NAME_PARTS = {"NPFX", "GIVN", "NICK", "SPFX", "SURN", "NSFX", *living.OTHER_FORMS}
 ABOUT = re.compile(r"[(\[,;:=]|\b[a-z]{2,}\b")  # a sign or a small word
@@ -199,6 +202,22 @@ FOLDER = re.compile(r"(?<![\w.])(?:/Users/|/home/|[A-Za-z]:\\|file:/)\S", re.I) 
 def one_byte(data: bytes) -> bytes:
     """A tree file in which each ASCII sign is one byte."""
     return data.decode("utf-16").encode("utf-8") if data[:2] in (b"\xff\xfe", b"\xfe\xff") else data
+
+
+def known_marks(data: bytes) -> bytes:
+    """The tree file with the private marks of three genealogy programs in the form that the program knows. Else it shows what you marked.
+    Legacy and Ancestris write `_PRIV`, here `_PRIVATE`. Family Historian writes `__PRIVATE` and `__LIVING` below a line `_FLGS`, here one level higher."""
+    made = PRIVATE_MARK.sub(rb"\1_PRIVATE", one_byte(data))
+    if b"_FLGS" in made.upper():
+        rows, flags = re.split(rb"(\r\n|\n\r|\r|\n)", made), -1  # flags: the level of the line `_FLGS` that we are in
+        for at in range(0, len(rows), 2):
+            if row := NAME_ROW.match(rows[at]):
+                level, tag = int(row[2]), row[4].upper()
+                flags = level if tag == b"_FLGS" else flags if level > flags else -1
+                if tag in (b"__PRIVATE", b"__LIVING") and level == flags + 1 and flags > 0:
+                    rows[at] = rows[at][:row.start(2)] + str(flags).encode() + rows[at][row.end(2):]
+        made = b"".join(rows)
+    return data if made == one_byte(data) else made
 
 
 def name_parts(value: str) -> tuple[str, ...]:
@@ -326,7 +345,7 @@ def copy(program: Path, tree: Path, output: Path, args: list[str], part: bool) -
     if not people:
         raise TreeError(f"{tree.name} holds no people that this tool can read, so it cannot say who is living. No copy was made.")
     by_rule = set(living.living_in(people))
-    data, cut = foreign_names(data, people, by_rule)
+    data, cut = foreign_names(known_marks(data), people, by_rule)
     with tempfile.TemporaryDirectory() as box:  # only you can open this folder, and it goes away at the end
         source, made = Path(box) / "tree.ged", Path(box) / "copy.ged"
         source.write_bytes(marked(data, by_rule))
@@ -362,14 +381,17 @@ def copy(program: Path, tree: Path, output: Path, args: list[str], part: bool) -
 
 
 def safe_trees(trees: list[str]) -> dict[str, bytes]:
-    """The tree files that have a living person in the name field of somebody who died, each without that part."""
+    """The tree files that the program would show too much of, each in a form that is safe: without a living person in the name field
+    of somebody who died, and with every private mark in the form that the program knows."""
     swapped = {}
     for given in dict.fromkeys(trees):
         if Path(given).is_file():  # else the program says what is wrong
             people = living.read_tree(living.text_of(Path(given)))
-            data, found = foreign_names(Path(given).read_bytes(), people, set(living.living_in(people)))
+            raw = Path(given).read_bytes()
+            data, found = foreign_names(known_marks(raw), people, set(living.living_in(people)))
             if found:
                 print("NOTE: " + cut_note(found), file=sys.stderr)
+            if data != raw:
                 swapped[given] = data
     return swapped
 
@@ -431,6 +453,8 @@ def work(command: str, rest: list[str], root: Path) -> int:
         parsed = run(home(root), ["parse", trees[0]])
         print(summary(all_issues(home(root), [COMMANDS[command], *args], done.stdout), names_of(parsed.stdout) if parsed.returncode == 0 else {}, Path(trees[0]).name, max(1, ours.most)))
         print("\nPeople who may be living are hidden.")
+    elif command == "compare":
+        print(json.dumps({"what_this_compares": COMPARES, **json.loads(done.stdout)}, indent=2, ensure_ascii=False))
     else:
         print(done.stdout, end="")
     return 0

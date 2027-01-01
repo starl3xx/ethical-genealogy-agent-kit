@@ -26,7 +26,8 @@ accent, a hyphen. The quote is one run of words. It cannot jump over words with 
   - A claim is `open`, `proved` or `refuted`. `proved` needs a quote that was found.
   - An origin is the record that a source goes back to. An index, a copy, a transcript and a second reading of
     one register entry have one origin, and they count once. A parent link needs two different origins, or
-    your reason why one is enough (--one-origin-because "...").
+    your reason why one is enough (--one-origin-because "..."). Did one person give the same detail to two records,
+    such as a death certificate and an obituary? Then that person is the origin of both.
   - A refuted claim stays in the list with its reason. It stops the next agent from proving the same wrong thing.
   - A review says who looked. It never changes the state, whoever the reviewer is.
 
