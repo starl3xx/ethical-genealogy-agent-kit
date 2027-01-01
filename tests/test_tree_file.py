@@ -265,6 +265,34 @@ class TreeFileTests(unittest.TestCase):
         self.assertIn("The record is @P1@.", out)
         self.assertNotRegex(out + made, "Ingrid|READ THESE LINES")
 
+    def test_the_private_marks_of_other_programs_count(self):
+        given = ["0 @P1@ INDI", "1 _PRIV Y", "1 EVEN", "2 _PRIV", "1 NOTE the tag _PRIV", "2 CONT 1 _PRIV Y", "1 _PRIVY x", "1 _FLGS", "2 _MINE", "2 __PRIVATE", "2 __LIVING",
+                 "1 OCCU x", "2 _FLGS", "3 __private", "3 _MINE", "2 __PRIVATE", "1 _FLGS", "0 @P2@ INDI", "1 __PRIVATE", "1 X", "2 __PRIVATE", ""]
+        left = {1: "1 _PRIVATE Y", 3: "2 _PRIVATE", 9: "1 __PRIVATE", 10: "1 __LIVING", 13: "2 __private"}
+        for end in ("\n", "\r\n", "\r"):
+            for encoding in ("utf-8", "utf-8-sig", "utf-16"):
+                with self.subTest(end=end, encoding=encoding):
+                    made = tree_file.known_marks(end.join(given).encode(encoding)).decode("utf-8")
+                    self.assertEqual(made.lstrip("\ufeff").split(end), [left.get(n, row) for n, row in enumerate(given)])
+        for data in (b"0 @P1@ INDI\n1 _FLGS\n2 _MINE\n", "0 @P1@ INDI\n1 NAME Zo\u00eb\n".encode("utf-16")):
+            self.assertIs(tree_file.known_marks(data), data, "nothing to do: the same file")
+        self.put()
+        tree = "0 HEAD\n0 @P1@ INDI\n1 NAME Mary /Jones/\n1 DEAT\n2 DATE 2 FEB 1910\n1 EVEN\n2 _PRIV Y\n0 TRLR\n"
+        (self.root / "a.ged").write_text(tree, encoding="utf-8")
+        code, out, err = self.tree("find", "a.ged", "Mary")
+        self.assertEqual((code, err, json.loads(out)["saw"]), (0, "", [tree.replace("_PRIV ", "_PRIVATE ")]))
+        self.assertIn("2 _PRIVATE Y\n", self.copy(tree)[3])
+        self.assertEqual((self.root / "a.ged").read_text(encoding="utf-8"), tree, "the tree file is never changed")
+
+    def test_compare_says_what_it_does_not_look_at(self):
+        self.put()
+        for name in ("a.ged", "b.ged"):
+            (self.root / name).write_text("0 HEAD\n0 TRLR\n", encoding="utf-8")
+        answer = json.loads(self.tree("compare", "a.ged", "b.ged")[1])
+        self.assertIn("does not look at full dates, places, notes, sources or quotations", answer["what_this_compares"])
+        self.assertEqual(answer["args"], ["diff", "a.ged", "b.ged"])
+        self.assertNotIn("what_this_compares", json.loads(self.tree("find", "a.ged", "x")[1]))
+
     def test_the_mark_goes_to_the_right_person_in_every_kind_of_line(self):
         for end in (b"\n", b"\r\n", b"\r"):
             data = end.join([b"0 HEAD", b"0 @P91@ INDI", b"1 NAME A /B/", b"  0  @P911@  INDI ", b"0 @P91@ FAM", b"0 @P92@ INDI", b""])

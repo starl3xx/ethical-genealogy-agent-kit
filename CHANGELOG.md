@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.55 — 2027-01-01
+
+**Please update if you use Legacy, Ancestris or Family Historian and mark things as private there.** Until now, `tree_file.py` did not know the marks of these programs. What you marked as private was in the answers of `find`, `compare` and `page`, and in the file that `copy` makes to share. If you sent such a copy to somebody, look at it again.
+
+- `tree_file.py` now knows `_PRIV` (Legacy, Ancestris) and the private and living flags of Family Historian (`__PRIVATE` and `__LIVING` below `_FLGS`). The standard mark `RESN` worked before. Your tree file stays as it is.
+- `tree_file.py compare` now says in its answer what it does not look at: full dates, places, notes, sources and quotations. In our test it found no difference after a whole citation was gone. So no difference does not mean that nothing is lost.
+- `coord.py log search --missing "1824, the volume is lost"` keeps what a search could not cover. The gap stands beside each “not found” in `log seen`, `log recent` and `log grid`, and a dead end says that it does not cover that part. Use `--missing none` when you looked and there is no gap.
+- New guide: [Two Records, or One Voice Twice?](docs/INDEPENDENT_EVIDENCE.md) One person can stand behind a death certificate, an obituary and an online tree. The guide says how to count that, also in the claim list.
+- New in the [privacy checklist](docs/PRIVACY_AND_ZERO_LEAKS.md#before-you-share-a-branch-online): five points to look at before you put a branch of your tree on a website.
+- The archive playbook has a tip for *Chronicling America*: try each spelling alone.
+
 ## 1.0.54 — 2027-01-01
 
 **Please update if your tree has names such as "Mary /Jones/ mother of Alice Quill".** Until now, `find`, `line`, `gaps`, `check`, `compare` and `page` of `tree_file.py` showed such a name as it is, also when Alice Quill may be living. `copy` told you to read that line. If you shared a web page from `page`, look at the names in it.

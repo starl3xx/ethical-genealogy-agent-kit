@@ -180,6 +180,24 @@ class CoordTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("[D001]", out)
 
+    def test_a_gap_in_the_records_stays_with_the_not_found(self):
+        search = ["log", "search", "Church register", "Kampen", "Weber 1821-1826", "--result", "none", "--control", "Jan Smit, 1822"]
+        self.assertIn('--missing "1824"', self.run_cmd(search)[1])
+        self.assertEqual(self.run_cmd([*search, "--missing", "none"])[1], "logged\n")
+        self.assertNotIn("NOT COVERED", "".join(self.run_cmd(["log", *c])[1] for c in (["seen", "weber"], ["recent"], ["grid"])))
+        rc, out, _ = self.run_cmd([*search, "--missing", " 1824,\n the volume is lost "])
+        self.assertEqual((rc, out), (0, 'logged. This "not found" does not cover: 1824, the volume is lost. Nobody is ruled out there.\n'))
+        self.assertIn("-> none [NOT COVERED: 1824, the volume is lost]", self.run_cmd(["log", "seen", "weber"])[1])
+        self.assertIn("-> none [NOT COVERED: 1824, the volume is lost]", self.run_cmd(["log", "recent"])[1])
+        self.run_cmd([*search, "--missing", "1824, the volume is lost"])
+        self.run_cmd(["log", "search", "Church register", "Kampen", "Smit", "--result", "found", "--missing", "pages 40-52"])
+        self.assertIn("  NOT COVERED: 1824, the volume is lost; pages 40-52\n", self.run_cmd(["log", "grid"])[1])
+        dead = ["dead-end", "Weber", "Jan Weber b. 1790", "--control", "Jan Smit, 1822", "--summary", "x", "--archive"]
+        rc, out, _ = self.run_cmd([*dead, "church  Register"])
+        self.assertEqual(rc, 0)
+        self.assertIn("did not cover: 1824, the volume is lost. This dead end says nothing about that part.", out)
+        self.assertNotIn("NOTE", self.run_cmd([*dead, "Another archive"])[1])
+
     def test_the_grid_shows_what_was_read_and_the_gaps(self):
         for page in ("12", "13", "14", "18", "flyleaf", "13"):
             self.run_cmd(["log", "read", "Kampen baptisms 1829", page, "x"])

@@ -67,6 +67,18 @@ A date in a tree file counts only when the tool can read all of it. "1410 AH" is
 
 **A living person in the name field of somebody who died:** some trees have a name such as "Mary /Jones/ mother of Alice Quill". Every command of `tree_file.py` leaves that part out when Alice Quill counts as living, and names the record, so that you can put the remark in a note. It looks for a full name. "Mother of Alice" alone stays, and so does a name that somebody who died has too.
 
+**Your private marks count too.** The commands of `tree_file.py` hide what you marked as private in your genealogy program: the standard mark `RESN`, `_PRIV` from Legacy and Ancestris, and the private and living flags of Family Historian. A living flag hides a person for 125 years after the birth. Another program can write another mark, so look at the copy before you send it.
+
+### Before you share a branch online
+
+A copy for a cousin goes to one person. A tree on a website goes to everybody, also to programs that copy it, and nobody can call it back. Make a copy with `tree_file.py copy`, and then look at these points yourself. An agent can prepare the list. It does not upload a tree, and it does not press the button for you.
+
+1. **Who sees it, and when?** Read that page of the website first. Some sites show a tree at once, others after a review. Look too at what you allow others to do with it.
+2. **Look at every person in the preview.** A filter by date can miss somebody who is alive.
+3. **Is it yours to share?** Ask the relatives who did the research or gave you their papers.
+4. **Hidden is not gone.** You hide a birthday, and the record that you link to shows it. An obituary of somebody who died names the children who are alive. Open each link, and read each note.
+5. **Can you take it back?** On most sites you can remove a tree. A copy that somebody saved stays. If the site gives you a key to remove it, keep that key private.
+
 ### The four commands
 
 ```bash
