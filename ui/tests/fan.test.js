@@ -86,6 +86,14 @@ test('a link without a known grade is never shown as proved', () => {
   assert.deepEqual(mode.key([1, 2, 3]).map(([, label]) => label), ['In the records', 'Not graded']);
   assert.equal(mode.fill(2), mode.fill(3));
 });
+test('a person without a count is not shown as a person with no records', () => {
+  const mode = colorMode('records', small(1, { n: 2, name: 'B', evidence: 'record', records: 0 }, { n: 3, name: 'C', evidence: 'record', records: 2 }));
+  assert.deepEqual(mode.key([1, 2, 3]).map(([, label]) => label), ['None', '2–3', 'Not counted']);
+  assert.equal(new Set([1, 2, 3].map(mode.fill)).size, 3);
+  assert.deepEqual(mode.key([2, 3]).map(([, label]) => label), ['None', '2–3']);
+  for (const wrong of [null, '4', NaN]) assert.equal(colorMode('records', small({ n: 1, name: 'A', evidence: 'record', records: wrong })).key([1])[0][1], 'Not counted', String(wrong));
+});
+
 test('the key shows only the lines on the chart', () => {
   const key = n => colorMode('line', family).key([n, ...family.ancestors(n)]).map(([, label]) => label);
   assert.deepEqual(key(1), ['Solheim', 'Nygaard', 'Weber', 'MacRae']);
