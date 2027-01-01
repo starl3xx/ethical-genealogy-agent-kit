@@ -61,6 +61,16 @@ REFUSED: These words are not in transcripts/baptism-1870.txt. Copy them from the
 REFUSED: K001 stays open. A parent link needs sources from two different origins. This one has one: Baptism register 1870, entry 14 (DOC1, DOC2: they count as one). Add a source that goes back to another record (python3 tools/claims.py add --to K001 --source ...), or say why one is enough: --one-origin-because "..."
 ```
 
+- **Where it stands in the scan.** `--place` keeps the spot, so that the next reader does not search the page again. Give it once for each part, in the order of reading: an entry that runs over two pages is still one source and one origin.
+
+```bash
+python3 tools/claims.py add --to K001 --source DOC1 --quote "..." --text transcripts/baptism-1870.txt --origin "Baptism register 1870, entry 14" \
+  --place media/Scans/baptism-1870.pdf page=1 label="fol. 7" box=0.10,0.84,0.80,0.06 \
+  --place media/Scans/baptism-1870.pdf page=2 label="fol. 7v" box=0.10,0.40,0.80,0.06
+```
+
+  `page` counts from 1 in the file, and `label` is what is written on the page. A box is x, y, width and height from 0 to 1, from the top left corner of the page as you see it, upright. The list keeps the SHA-256 of the file. When somebody puts another scan in its place, `check` says that the scan changed and leaves the box out, because it can point at the wrong lines. Name the original scan, not a cleaned copy. ([The format](../tools/scan_place.py), and [examples](https://github.com/starl3xx/ethical-genealogy-agent-kit/blob/main/tests/fixtures/places/places.json) for other programs.)
+
 - **A refuted claim stays in the list, with its reason.** Nobody can add the same sentence again, and nobody can prove it until somebody says why it is open again. It stops the next agent from proving the same wrong thing.
 - **Who reviewed is not how strong.** `review K001 --reviewer NAME --kind ai --verdict agreed` adds a note. It never changes the state, whoever the reviewer is.
 - **The weakest link first.** `summary` counts the proved, refuted and open claims of each generation, and lists the open ones nearest to the start person first.
