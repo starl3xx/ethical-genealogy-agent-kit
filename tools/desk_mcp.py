@@ -145,14 +145,14 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "desk_close",
-        "description": "Close an item and tell the person in plain words what came of their answer. Save each attached file that proves something in the project first: the desk deletes it 30 days later, or at once when the same file lies in the project.",
+        "description": "Close an item and tell the person in plain words what came of their answer. Save each attached file that proves something in the project first, and commit it: then the desk lets its own copy go. It never deletes the only copy.",
         "inputSchema": {
             "type": "object",
             "required": ["item_id", "note"],
             "properties": {
                 "item_id": {"type": "string"},
                 "note": {"type": "string", "description": "What you did with the answer and what it proved or unlocked."},
-                "keep_files": {"type": "boolean", "default": False, "description": "Keep the files of this item on the desk for good."},
+                "keep_files": {"type": "boolean", "default": False, "description": "Keep the files of this item on the desk, also when the project has a copy."},
                 "who": {"type": "string", "default": "agent"},
             },
             "additionalProperties": False,
@@ -222,7 +222,7 @@ def _status_payload() -> dict[str, Any]:
             "waiting_for_agents": len(waiting),
             "total_open": len(open_active),
         },
-        "staged_files": desk.staged_stats(),
+        "staged_files": {**desk.staged_stats(), "file_rule": desk.FILE_RULE},
         "pulse": v.get("pulse", {}),
     }
 

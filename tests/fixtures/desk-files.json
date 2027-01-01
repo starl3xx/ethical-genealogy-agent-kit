@@ -1,0 +1,459 @@
+{
+ "about": [
+  "Two boards (desk.json) with made-up work, for programs that read the desk.",
+  "`before`: written by desk.py of kit 1.0.55. It has no `file_rule`, and a file of a closed job can have the date `until`.",
+  "`after`: the same board after desk.py with `file_rule` 2 looked at it, 62 days later. Nothing was deleted because of a date.",
+  "A file with `only_copy` also has `keep`, because an older desk.py leaves a kept file alone. `keep` without `only_copy`: somebody asked for it.",
+  "`file_rule` says that a newer desk.py wrote on this board. An older one can write on it too: a file with `until` comes from there."
+ ],
+ "file_rule": 2,
+ "after_means": {
+  "S001-1-in-the-project.pdf": "gone, saved in the project",
+  "S001-2-saved-later.pdf": "gone, saved in the project",
+  "S001-3-only-copy.pdf": "on the desk, no other copy known",
+  "S002-1-open-job.pdf": "on the desk, the job is open",
+  "S003-1-asked-to-keep.pdf": "on the desk, somebody asked to keep it",
+  "S003-2-deleted-after-30-days.pdf": "gone, deleted by the old rule"
+ },
+ "before": {
+  "version": 1,
+  "since": "2026-12-28T12:00:00+00:00",
+  "items": [
+   {
+    "kind": "search",
+    "site": "familysearch",
+    "search": {
+     "given": "Kari",
+     "surname": "Solheim",
+     "from": "1870",
+     "place": "Dubuque, Iowa",
+     "to": "1870"
+    },
+    "task": "search",
+    "title": "Kari Solheim in the 1870 census",
+    "why": "Who lived with her?",
+    "more": "",
+    "save": "",
+    "because": "",
+    "branch": "",
+    "priority": 2,
+    "who": "agent",
+    "created": "2026-12-28T12:00:00+00:00",
+    "status": "closed",
+    "answer": null,
+    "files": [
+     {
+      "name": "S001-1-in-the-project.pdf",
+      "size": 23,
+      "sha256": "1a745ab4bb19b296febf86418df6567db4159828585066c6a66cc3866bedff27",
+      "at": "2026-12-28T12:00:00+00:00",
+      "cleaned": "2026-12-29T12:00:00+00:00",
+      "saved": "media/in-the-project.pdf"
+     },
+     {
+      "name": "S001-2-saved-later.pdf",
+      "size": 20,
+      "sha256": "2467aeb70f10c2f04bd8d6eb78157554c6cc3f2303c6a10981934e047b006a3d",
+      "at": "2026-12-28T12:00:00+00:00",
+      "until": "2027-01-28"
+     },
+     {
+      "name": "S001-3-only-copy.pdf",
+      "size": 18,
+      "sha256": "1d4f5bd4543b3099c6e8a197f567dd5c80799be938d9a97a788c52409b724763",
+      "at": "2026-12-28T12:00:00+00:00",
+      "until": "2027-01-28"
+     }
+    ],
+    "thread": [
+     {
+      "at": "2026-12-28T12:00:00+00:00",
+      "who": "agent",
+      "role": "agent",
+      "kind": "asked",
+      "text": "Put this on the list."
+     },
+     {
+      "at": "2026-12-28T12:00:00+00:00",
+      "who": "You",
+      "role": "person",
+      "kind": "file",
+      "text": "Added S001-1-in-the-project.pdf."
+     },
+     {
+      "at": "2026-12-28T12:00:00+00:00",
+      "who": "You",
+      "role": "person",
+      "kind": "file",
+      "text": "Added S001-2-saved-later.pdf."
+     },
+     {
+      "at": "2026-12-28T12:00:00+00:00",
+      "who": "You",
+      "role": "person",
+      "kind": "file",
+      "text": "Added S001-3-only-copy.pdf."
+     },
+     {
+      "at": "2026-12-29T12:00:00+00:00",
+      "who": "agent",
+      "role": "agent",
+      "kind": "closed",
+      "text": "Read it."
+     }
+    ],
+    "id": "S001",
+    "question": false
+   },
+   {
+    "kind": "search",
+    "site": "familysearch",
+    "search": {
+     "given": "Kari",
+     "surname": "Solheim",
+     "from": "1880",
+     "place": "Dubuque, Iowa",
+     "to": "1880"
+    },
+    "task": "search",
+    "title": "Kari Solheim in the 1880 census",
+    "why": "Who lived with her?",
+    "more": "",
+    "save": "",
+    "because": "",
+    "branch": "",
+    "priority": 2,
+    "who": "agent",
+    "created": "2026-12-28T12:00:00+00:00",
+    "status": "open",
+    "answer": null,
+    "files": [
+     {
+      "name": "S002-1-open-job.pdf",
+      "size": 13,
+      "sha256": "6aca074eeaaa4a00ec4bd46648cc2ed421d953844b1633c1baddbde0245319e0",
+      "at": "2026-12-28T12:00:00+00:00"
+     }
+    ],
+    "thread": [
+     {
+      "at": "2026-12-28T12:00:00+00:00",
+      "who": "agent",
+      "role": "agent",
+      "kind": "asked",
+      "text": "Put this on the list."
+     },
+     {
+      "at": "2026-12-28T12:00:00+00:00",
+      "who": "You",
+      "role": "person",
+      "kind": "file",
+      "text": "Added S002-1-open-job.pdf."
+     }
+    ],
+    "id": "S002"
+   },
+   {
+    "kind": "search",
+    "site": "familysearch",
+    "search": {
+     "given": "Kari",
+     "surname": "Solheim",
+     "from": "1870",
+     "place": "Dubuque, Iowa",
+     "to": "1870"
+    },
+    "task": "search",
+    "title": "Kari Solheim in a passenger list",
+    "why": "Who lived with her?",
+    "more": "",
+    "save": "",
+    "because": "",
+    "branch": "",
+    "priority": 2,
+    "who": "agent",
+    "created": "2026-12-28T12:00:00+00:00",
+    "status": "closed",
+    "answer": null,
+    "files": [
+     {
+      "name": "S003-1-asked-to-keep.pdf",
+      "size": 22,
+      "sha256": "52ac1ed11f9ff4fbd16c92fc6a1fea608aa640996a7e93bde063f91fde379fa2",
+      "at": "2026-11-20T12:00:00+00:00",
+      "keep": true
+     },
+     {
+      "name": "S003-2-deleted-after-30-days.pdf",
+      "size": 29,
+      "sha256": "0790a8da34223282d7132b50d0a8c4852a7517a513aebaecfcce1c0718351a6f",
+      "at": "2026-11-20T12:00:00+00:00",
+      "cleaned": "2026-12-25T12:00:00+00:00"
+     }
+    ],
+    "thread": [
+     {
+      "at": "2026-12-28T12:00:00+00:00",
+      "who": "agent",
+      "role": "agent",
+      "kind": "asked",
+      "text": "Put this on the list."
+     },
+     {
+      "at": "2026-12-28T12:00:00+00:00",
+      "who": "You",
+      "role": "person",
+      "kind": "file",
+      "text": "Added S001-1-in-the-project.pdf."
+     },
+     {
+      "at": "2026-12-28T12:00:00+00:00",
+      "who": "You",
+      "role": "person",
+      "kind": "file",
+      "text": "Added S001-2-saved-later.pdf."
+     },
+     {
+      "at": "2026-12-28T12:00:00+00:00",
+      "who": "You",
+      "role": "person",
+      "kind": "file",
+      "text": "Added S001-3-only-copy.pdf."
+     },
+     {
+      "at": "2026-12-29T12:00:00+00:00",
+      "who": "agent",
+      "role": "agent",
+      "kind": "closed",
+      "text": "Read it."
+     }
+    ],
+    "id": "S003",
+    "question": false
+   }
+  ],
+  "hand": {}
+ },
+ "after": {
+  "version": 1,
+  "since": "2026-12-28T12:00:00+00:00",
+  "items": [
+   {
+    "kind": "search",
+    "site": "familysearch",
+    "search": {
+     "given": "Kari",
+     "surname": "Solheim",
+     "from": "1870",
+     "place": "Dubuque, Iowa",
+     "to": "1870"
+    },
+    "task": "search",
+    "title": "Kari Solheim in the 1870 census",
+    "why": "Who lived with her?",
+    "more": "",
+    "save": "",
+    "because": "",
+    "branch": "",
+    "priority": 2,
+    "who": "agent",
+    "created": "2026-12-28T12:00:00+00:00",
+    "status": "closed",
+    "answer": null,
+    "files": [
+     {
+      "name": "S001-1-in-the-project.pdf",
+      "size": 23,
+      "sha256": "1a745ab4bb19b296febf86418df6567db4159828585066c6a66cc3866bedff27",
+      "at": "2026-12-28T12:00:00+00:00",
+      "cleaned": "2026-12-29T12:00:00+00:00",
+      "saved": "media/in-the-project.pdf"
+     },
+     {
+      "name": "S001-2-saved-later.pdf",
+      "size": 20,
+      "sha256": "2467aeb70f10c2f04bd8d6eb78157554c6cc3f2303c6a10981934e047b006a3d",
+      "at": "2026-12-28T12:00:00+00:00",
+      "cleaned": "2027-03-01T12:00:00+00:00",
+      "saved": "media/saved-later.pdf"
+     },
+     {
+      "name": "S001-3-only-copy.pdf",
+      "size": 18,
+      "sha256": "1d4f5bd4543b3099c6e8a197f567dd5c80799be938d9a97a788c52409b724763",
+      "at": "2026-12-28T12:00:00+00:00",
+      "keep": true,
+      "only_copy": true
+     }
+    ],
+    "thread": [
+     {
+      "at": "2026-12-28T12:00:00+00:00",
+      "who": "agent",
+      "role": "agent",
+      "kind": "asked",
+      "text": "Put this on the list."
+     },
+     {
+      "at": "2026-12-28T12:00:00+00:00",
+      "who": "You",
+      "role": "person",
+      "kind": "file",
+      "text": "Added S001-1-in-the-project.pdf."
+     },
+     {
+      "at": "2026-12-28T12:00:00+00:00",
+      "who": "You",
+      "role": "person",
+      "kind": "file",
+      "text": "Added S001-2-saved-later.pdf."
+     },
+     {
+      "at": "2026-12-28T12:00:00+00:00",
+      "who": "You",
+      "role": "person",
+      "kind": "file",
+      "text": "Added S001-3-only-copy.pdf."
+     },
+     {
+      "at": "2026-12-29T12:00:00+00:00",
+      "who": "agent",
+      "role": "agent",
+      "kind": "closed",
+      "text": "Read it."
+     }
+    ],
+    "id": "S001",
+    "question": false
+   },
+   {
+    "kind": "search",
+    "site": "familysearch",
+    "search": {
+     "given": "Kari",
+     "surname": "Solheim",
+     "from": "1880",
+     "place": "Dubuque, Iowa",
+     "to": "1880"
+    },
+    "task": "search",
+    "title": "Kari Solheim in the 1880 census",
+    "why": "Who lived with her?",
+    "more": "",
+    "save": "",
+    "because": "",
+    "branch": "",
+    "priority": 2,
+    "who": "agent",
+    "created": "2026-12-28T12:00:00+00:00",
+    "status": "open",
+    "answer": null,
+    "files": [
+     {
+      "name": "S002-1-open-job.pdf",
+      "size": 13,
+      "sha256": "6aca074eeaaa4a00ec4bd46648cc2ed421d953844b1633c1baddbde0245319e0",
+      "at": "2026-12-28T12:00:00+00:00"
+     }
+    ],
+    "thread": [
+     {
+      "at": "2026-12-28T12:00:00+00:00",
+      "who": "agent",
+      "role": "agent",
+      "kind": "asked",
+      "text": "Put this on the list."
+     },
+     {
+      "at": "2026-12-28T12:00:00+00:00",
+      "who": "You",
+      "role": "person",
+      "kind": "file",
+      "text": "Added S002-1-open-job.pdf."
+     }
+    ],
+    "id": "S002"
+   },
+   {
+    "kind": "search",
+    "site": "familysearch",
+    "search": {
+     "given": "Kari",
+     "surname": "Solheim",
+     "from": "1870",
+     "place": "Dubuque, Iowa",
+     "to": "1870"
+    },
+    "task": "search",
+    "title": "Kari Solheim in a passenger list",
+    "why": "Who lived with her?",
+    "more": "",
+    "save": "",
+    "because": "",
+    "branch": "",
+    "priority": 2,
+    "who": "agent",
+    "created": "2026-12-28T12:00:00+00:00",
+    "status": "closed",
+    "answer": null,
+    "files": [
+     {
+      "name": "S003-1-asked-to-keep.pdf",
+      "size": 22,
+      "sha256": "52ac1ed11f9ff4fbd16c92fc6a1fea608aa640996a7e93bde063f91fde379fa2",
+      "at": "2026-11-20T12:00:00+00:00",
+      "keep": true
+     },
+     {
+      "name": "S003-2-deleted-after-30-days.pdf",
+      "size": 29,
+      "sha256": "0790a8da34223282d7132b50d0a8c4852a7517a513aebaecfcce1c0718351a6f",
+      "at": "2026-11-20T12:00:00+00:00",
+      "cleaned": "2026-12-25T12:00:00+00:00"
+     }
+    ],
+    "thread": [
+     {
+      "at": "2026-12-28T12:00:00+00:00",
+      "who": "agent",
+      "role": "agent",
+      "kind": "asked",
+      "text": "Put this on the list."
+     },
+     {
+      "at": "2026-12-28T12:00:00+00:00",
+      "who": "You",
+      "role": "person",
+      "kind": "file",
+      "text": "Added S001-1-in-the-project.pdf."
+     },
+     {
+      "at": "2026-12-28T12:00:00+00:00",
+      "who": "You",
+      "role": "person",
+      "kind": "file",
+      "text": "Added S001-2-saved-later.pdf."
+     },
+     {
+      "at": "2026-12-28T12:00:00+00:00",
+      "who": "You",
+      "role": "person",
+      "kind": "file",
+      "text": "Added S001-3-only-copy.pdf."
+     },
+     {
+      "at": "2026-12-29T12:00:00+00:00",
+      "who": "agent",
+      "role": "agent",
+      "kind": "closed",
+      "text": "Read it."
+     }
+    ],
+    "id": "S003",
+    "question": false
+   }
+  ],
+  "hand": {},
+  "file_rule": 2
+ }
+}

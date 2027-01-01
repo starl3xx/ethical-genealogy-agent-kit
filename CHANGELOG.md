@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.56 — 2027-01-01
+
+**Please update if you add scans or PDFs to jobs on the human desk.** Until now, the desk deleted such a file 30 days after its job was closed, also when it was the only copy. Now it never deletes the only copy.
+
+- The desk lets a file go only when a commit of your project has the same bytes (without Git: when the same file lies in the project). It looks again right before it deletes. A file that is only staged counts as no copy.
+- A file that stays says *only here* on its card. You can delete it there, and the page asks you first.
+- After the update, open the desk once. Files that had a date for their deletion then lose that date and stay. An agent can do the same with `python3 tools/desk.py clean`.
+- A file on the desk that belongs to no job stays too, and `clean` tells you about it.
+- For programs that read `desk.json`: the board now has `file_rule` 2, and such a file has `only_copy` and `keep`. [Two example boards](tests/fixtures/desk-files.json) show the same work before and after.
+- `coord.py log search --result unfinished --missing "pages 40-52"` is for a search that you stopped before the end. It is no “not found”, and `dead-end` is refused until somebody finished it.
+- `desk.py list --status sent` shows the letters that wait for a reply, the longest wait first.
+- The [README](README.md#updating) says how a bot can follow this project.
+
 ## 1.0.55 — 2027-01-01
 
 **Please update if you use Legacy, Ancestris or Family Historian and mark things as private there.** Until now, `tree_file.py` did not know the marks of these programs. What you marked as private was in the answers of `find`, `compare` and `page`, and in the file that `copy` makes to share. If you sent such a copy to somebody, look at it again.

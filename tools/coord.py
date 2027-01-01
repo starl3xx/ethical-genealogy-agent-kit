@@ -457,6 +457,8 @@ def cmd_turn(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 def result_words(row: dict[str, Any]) -> str:
     """The result of a logged search. A refused search must never look like `none` in a list."""
+    if row.get("result") == "unfinished":
+        return "UNFINISHED (so this is no \"not found\")"
     if row.get("result") != "refused":
         return str(row.get("result", ""))
     kind = row.get("kind") or "no kind given"
@@ -471,7 +473,8 @@ def not_covered(row: dict[str, Any]) -> str:
 
 def gap_words(row: dict[str, Any]) -> str:
     """The same for a list. "Not found" must never look wider than the search was."""
-    return f" [NOT COVERED: {not_covered(row)}]" if not_covered(row) else ""
+    label = "LEFT TO SEARCH" if row.get("result") == "unfinished" else "NOT COVERED"
+    return f" [{label}: {not_covered(row)}]" if not_covered(row) else ""
 
 
 def last_search(archive: str, surname: str) -> dict[str, Any]:
@@ -519,6 +522,9 @@ def cmd_log(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 2
+        if args.result == "unfinished" and not not_covered({"missing": args.missing}):
+            print("REFUSED: say what is left to search: --missing \"pages 40-52\". Then the next agent can go on there.", file=sys.stderr)
+            return 2
         entry = {
             "ts": now_iso(),
             "archive": args.archive,
@@ -535,6 +541,8 @@ def cmd_log(args: argparse.Namespace) -> int:
         append_jsonl(searches_path, entry)
         if kind:
             print(f"logged as refused ({kind}). This search got no answer: it is no \"not found\", and no basis for a dead end.\n{refusals.next_step(kind)}")
+        elif args.result == "unfinished":
+            print(f"logged as unfinished. Left to search: {not_covered(entry)}. This search says nothing about who is not there.")
         elif args.result == "none" and not_covered(entry):
             print(f"logged. This \"not found\" does not cover: {not_covered(entry)}. Nobody is ruled out there.")
         elif args.result == "none" and not args.missing.strip():
@@ -632,13 +640,18 @@ def read_grid(pages: list[dict[str, Any]], searches: list[dict[str, Any]], needl
         gaps = page_ranges(sorted(set(range(min(numbers), max(numbers) + 1)) - numbers)) if 0 < missing <= 500 else f"{missing:,} pages" if missing else ""
         registers.append({"register": register, "count": len(numbers) + len(other), "pages": ", ".join(filter(None, [page_ranges(sorted(numbers)), *other])), "gaps": gaps})
     by_place: dict[tuple[str, str], dict[str, Any]] = {}
-    for row in filter(wanted, searches):
+    rows = list(filter(wanted, searches))
+    same = lambda row: [" ".join(str(row.get(k, "")).split()).casefold() for k in ("archive", "place", "query")]  # noqa: E731
+    for n, row in enumerate(rows):
         key = (" ".join(str(row.get("archive", "")).split()), " ".join(str(row.get("place", "")).split()))
         found = by_place.setdefault(key, {"archive": key[0], "place": key[1], "results": {}, "last": "", "missing": []})
         found["results"][str(row.get("result", ""))] = found["results"].get(str(row.get("result", "")), 0) + 1
         found["last"] = max(found["last"], str(row.get("ts", ""))[:10])
-        if not_covered(row) and not_covered(row) not in found["missing"]:
-            found["missing"].append(not_covered(row))
+        gap = not_covered(row)
+        if row.get("result") == "unfinished":  # what was left, until somebody finished the same search
+            gap = "" if any(same(r) == same(row) and r.get("result") in ("found", "none", "not searchable") for r in rows[n + 1:]) else f"{gap} (unfinished)"
+        if gap and gap not in found["missing"]:
+            found["missing"].append(gap)
     return {"registers": registers, "searches": sorted(by_place.values(), key=lambda r: (r["archive"].casefold(), r["place"].casefold()))}
 
 
@@ -655,6 +668,13 @@ def cmd_dead_end(args: argparse.Namespace) -> int:
             f"REFUSED: the last search for {args.surname} in {args.archive} was refused ({stopped.get('kind') or 'no kind given'}, {str(stopped.get('ts'))[:10]}). "
             "A search that got no answer rules nobody out. Search again when the archive answers, or give the search to a person "
             "(python3 tools/desk.py ask). Log that search, and then record the dead end.",
+            file=sys.stderr,
+        )
+        return 2
+    if stopped.get("result") == "unfinished":
+        print(
+            f"REFUSED: the last search for {args.surname} in {args.archive} is unfinished ({str(stopped.get('ts'))[:10]}). "
+            f"Left to search: {not_covered(stopped)}. Finish it and log the result, and then record the dead end.",
             file=sys.stderr,
         )
         return 2
@@ -1217,8 +1237,8 @@ def build_parser() -> argparse.ArgumentParser:
     ls.add_argument("archive")
     ls.add_argument("place")
     ls.add_argument("query")
-    ls.add_argument("--result", required=True, choices=["found", "none", "not searchable", "refused"],
-                    help="refused: the search was stopped and got no answer. That is never `none`")
+    ls.add_argument("--result", required=True, choices=["found", "none", "not searchable", "refused", "unfinished"],
+                    help="refused: the search was stopped and got no answer. That is never `none`. unfinished: you stopped before the end; say with --missing what is left")
     ls.add_argument("--kind", choices=list(refusals.KINDS), help="with --result refused, what stopped the search: " + "; ".join(f"{k} = {v}" for k, v in refusals.KINDS.items()))
     ls.add_argument("--status", type=int, help="the HTTP status of the answer, if you know it; a refusal cannot be logged as `none`")
     ls.add_argument("--body-file", default="", help="the page that came back, if you saved it; its first part is checked for the marks of a refusal")
