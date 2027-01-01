@@ -463,15 +463,26 @@ def result_words(row: dict[str, Any]) -> str:
     return f"REFUSED ({kind}: {refusals.KINDS.get(kind, 'the search was stopped')}; no answer, so this is no \"not found\")"
 
 
-def refused_last(archive: str, surname: str) -> dict[str, Any] | None:
-    """The newest logged search for this surname in this archive, if it was refused. The archive must have the same
+def not_covered(row: dict[str, Any]) -> str:
+    """What a logged search could not cover, such as a lost volume. Nothing when nobody said it, or when somebody said that there is no gap."""
+    missing = str(row.get("missing", ""))
+    return "" if missing.casefold().strip(" .") in ("none", "nothing", "no", "no gap") else missing
+
+
+def gap_words(row: dict[str, Any]) -> str:
+    """The same for a list. "Not found" must never look wider than the search was."""
+    return f" [NOT COVERED: {not_covered(row)}]" if not_covered(row) else ""
+
+
+def last_search(archive: str, surname: str) -> dict[str, Any]:
+    """The newest logged search for this surname in this archive, or nothing. The archive must have the same
     name in both places, and the search must name the surname: this check does not guess."""
     def plain(text: Any) -> str:
         return " ".join(str(text or "").split()).casefold()
 
     rows = [r for r in read_jsonl(coord_dir() / "research-log" / "searches.jsonl")
             if plain(r.get("archive")) == plain(archive) and plain(surname) in plain(f"{r.get('query')} {r.get('place')} {r.get('note')}")]
-    return rows[-1] if rows and rows[-1].get("result") == "refused" else None
+    return rows[-1] if rows else {}
 
 
 def cmd_log(args: argparse.Namespace) -> int:
@@ -517,12 +528,17 @@ def cmd_log(args: argparse.Namespace) -> int:
             **({"kind": kind} if kind else {}),
             **({"status": args.status} if args.status is not None else {}),
             "control": args.control or "",
+            **({"missing": " ".join(args.missing.split())} if args.missing.strip() else {}),
             "note": args.note or "",
             "branch": current_branch(),
         }
         append_jsonl(searches_path, entry)
         if kind:
             print(f"logged as refused ({kind}). This search got no answer: it is no \"not found\", and no basis for a dead end.\n{refusals.next_step(kind)}")
+        elif args.result == "none" and not_covered(entry):
+            print(f"logged. This \"not found\" does not cover: {not_covered(entry)}. Nobody is ruled out there.")
+        elif args.result == "none" and not args.missing.strip():
+            print("logged. Nobody said if a year, a page or a volume was missing. If one was, log the search again with --missing \"1824\". If you looked and there was no gap: --missing none.")
         else:
             print("logged")
         return 0
@@ -551,7 +567,7 @@ def cmd_log(args: argparse.Namespace) -> int:
         ]
         print(f"Matching searches ({len(s_hits)}):")
         for r in s_hits[-15:]:
-            print(f"  [{r['ts'][:10]}] {r['archive']} | {r['place']} | {r['query']} -> {result_words(r)} {r.get('note','')}")
+            print(f"  [{r['ts'][:10]}] {r['archive']} | {r['place']} | {r['query']} -> {result_words(r)}{gap_words(r)} {r.get('note','')}")
         print(f"Matching pages read ({len(p_hits)}):")
         for r in p_hits[-15:]:
             print(f"  [{r['ts'][:10]}] {r['register']} p.{r['page']}: {r['summary']}")
@@ -564,7 +580,7 @@ def cmd_log(args: argparse.Namespace) -> int:
     if args.log_cmd == "recent":
         n = args.limit
         for r in read_jsonl(searches_path)[-n:]:
-            print(f"SEARCH [{r['ts'][:16]}] {r['archive']} | {r['place']} | {r['query']} -> {result_words(r)}")
+            print(f"SEARCH [{r['ts'][:16]}] {r['archive']} | {r['place']} | {r['query']} -> {result_words(r)}{gap_words(r)}")
         for r in read_jsonl(pages_path)[-n:]:
             print(f"READ   [{r['ts'][:16]}] {r['register']} p.{r['page']}: {r['summary']}")
         return 0
@@ -582,7 +598,7 @@ def cmd_log(args: argparse.Namespace) -> int:
         print(f"Searches by archive and place ({len(grid['searches'])}):")
         for row in grid["searches"]:
             counts = ", ".join(f"{n} {kind}" for kind, n in row["results"].items())
-            print(f"  {row['archive']} | {row['place']}: {counts} (last {row['last']})")
+            print(f"  {row['archive']} | {row['place']}: {counts} (last {row['last']})" + (f"  NOT COVERED: {'; '.join(row['missing'])}" if row["missing"] else ""))
         print("A page that nobody logged counts as not read. A gap is a question: a register can skip numbers, and the log knows only what agents wrote down.")
         return 0
 
@@ -618,9 +634,11 @@ def read_grid(pages: list[dict[str, Any]], searches: list[dict[str, Any]], needl
     by_place: dict[tuple[str, str], dict[str, Any]] = {}
     for row in filter(wanted, searches):
         key = (" ".join(str(row.get("archive", "")).split()), " ".join(str(row.get("place", "")).split()))
-        found = by_place.setdefault(key, {"archive": key[0], "place": key[1], "results": {}, "last": ""})
+        found = by_place.setdefault(key, {"archive": key[0], "place": key[1], "results": {}, "last": "", "missing": []})
         found["results"][str(row.get("result", ""))] = found["results"].get(str(row.get("result", "")), 0) + 1
         found["last"] = max(found["last"], str(row.get("ts", ""))[:10])
+        if not_covered(row) and not_covered(row) not in found["missing"]:
+            found["missing"].append(not_covered(row))
     return {"registers": registers, "searches": sorted(by_place.values(), key=lambda r: (r["archive"].casefold(), r["place"].casefold()))}
 
 
@@ -631,8 +649,8 @@ def cmd_dead_end(args: argparse.Namespace) -> int:
     if not (args.control or "").strip():
         print("REFUSED: dead-end requires a verified positive --control.", file=sys.stderr)
         return 2
-    stopped = refused_last(args.archive, args.surname)
-    if stopped:
+    stopped = last_search(args.archive, args.surname)
+    if stopped.get("result") == "refused":
         print(
             f"REFUSED: the last search for {args.surname} in {args.archive} was refused ({stopped.get('kind') or 'no kind given'}, {str(stopped.get('ts'))[:10]}). "
             "A search that got no answer rules nobody out. Search again when the archive answers, or give the search to a person "
@@ -659,6 +677,8 @@ def cmd_dead_end(args: argparse.Namespace) -> int:
         )
         write_json(p, rows)
     print(f"Recorded dead end [{did}] ({args.surname}: {args.candidate})")
+    if not_covered(stopped):
+        print(f"NOTE: the last search for {args.surname} in {args.archive} did not cover: {not_covered(stopped)}. This dead end says nothing about that part.")
     return 0
 
 
@@ -1203,6 +1223,7 @@ def build_parser() -> argparse.ArgumentParser:
     ls.add_argument("--status", type=int, help="the HTTP status of the answer, if you know it; a refusal cannot be logged as `none`")
     ls.add_argument("--body-file", default="", help="the page that came back, if you saved it; its first part is checked for the marks of a refusal")
     ls.add_argument("--control", default="", help="with --result none: a known name that the same search does find")
+    ls.add_argument("--missing", default="", help="what this search could not cover, because it is lost, closed or not online: \"1824\" or \"pages 40-52\". Or: none, when you looked and there is no gap")
     ls.add_argument("--note", default="")
     lr = lsub.add_parser("read")
     lr.add_argument("register")

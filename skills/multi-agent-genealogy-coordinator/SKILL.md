@@ -51,7 +51,7 @@ If `genealogy-kit` is on the PATH, run `genealogy-kit coord ...` and `genealogy-
      ```
    - **"Not found" requires a verified positive control:**
      ```bash
-     python3 tools/coord.py log search "<archive>" "<place>" "<query>" --result none --control "<known match found>"
+     python3 tools/coord.py log search "<archive>" "<place>" "<query>" --result none --control "<known match found>" --missing "<years or pages that the archive does not have, or none>"
      python3 tools/coord.py dead-end "<surname>" "<candidate>" --archive "<archive>" --control "<known match>" --summary "<why ruled out>"
      ```
    - Share newly discovered archive tricks:
