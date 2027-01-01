@@ -59,7 +59,8 @@ def main():
             net = "open"
         except OSError as err:
             net = str(err)
-        print(json.dumps({"args": args, "net": net, "env": sorted(os.environ)}))
+        saw = [open(a, "rb").read().decode("utf-8", "replace") for a in args if a.endswith(".ged") and os.path.isfile(a)]
+        print(json.dumps({"args": args, "net": net, "env": sorted(os.environ), "saw": saw}))
     return 0
 '''
 
@@ -196,6 +197,73 @@ class TreeFileTests(unittest.TestCase):
             self.assertNotIn("READ THESE LINES", out)
         if os.name != "nt":
             self.assertEqual((self.root / "cousin.ged").stat().st_mode & 0o077, 0, "only you can read it")
+
+    def field(self, name: str, more: str = "", encoding: str = "utf-8", end: str = "\n") -> tuple[str, str]:
+        """What is left of the name field of somebody who died, beside a living Ingrid Solheim and a living Rinawati, and the other name fields."""
+        text = (f"0 HEAD\n0 @P1@ INDI\n1 NAME {name}\n{more}1 BIRT\n2 DATE 1850\n1 DEAT\n2 DATE 2 FEB 1910\n1 NOTE Ingrid Solheim has the letters.\n"
+                "0 @P2@ INDI\n1 NAME Ingrid /Solheim/\n1 BIRT\n2 DATE 1985\n0 @P3@ INDI\n1 NAME Rinawati\n1 BIRT\n2 DATE 1985\n0 TRLR\n")
+        data = text.replace("\n", end).encode(encoding)
+        people = living.read_tree(text)
+        now, found = tree_file.foreign_names(data, people, set(living.living_in(people)))
+        said = now.decode(encoding if encoding == "cp1252" or now == data else "utf-8").replace(end, "\n")
+        self.assertEqual(found, ["@P1@"] if said.lstrip("\ufeff") != text else [])
+        self.assertIn("1 NOTE Ingrid Solheim has the letters.\n0 @P2@ INDI\n1 NAME Ingrid /Solheim/\n", said, "the rest is the work of the program")
+        own, rest = said.split("1 NAME", 1)[1].split("1 BIRT", 1)[0].split("\n", 1)
+        return own.removeprefix(" "), rest
+
+    def test_the_name_of_the_dead_names_no_living_person(self):
+        for given, left in (
+            ("Mary /Jones/ mother of Ingrid Solheim", "Mary /Jones/"),
+            ("Mary /Jones/ (Solheim, Ingrid)", "Mary /Jones/"),
+            ("Mary /Jones/ mother of Rinawati", "Mary /Jones/"),
+            ("Ingrid /Jones/ married Solheim", "Ingrid /Jones/"),
+            ("Baby of Ingrid Solheim /Jones/", "Baby /Jones/"),
+            ("Mary (mother of Ingrid Solheim) /Jones/", "Mary /Jones/"),
+            ("Mary /Jones (see Ingrid Solheim)/", "Mary /Jones/"),
+            ("Mother of Ingrid /Solheim/", "Mother /Solheim/"),
+            ("mother of Ingrid Solheim", ""),
+            ("Mary Jones mother of Ingrid Solheim", "Mary Jones"),
+            # The own name of the dead stays, also when it is like the name of a living person.
+            ("Mary /Jones/ Jr.", "Mary /Jones/ Jr."), ("Ingrid Solheim /Jones/", "Ingrid Solheim /Jones/"), ("Rinawati /Halim/", "Rinawati /Halim/"),
+            ("Ingrid /Solheim Berg/", "Ingrid /Solheim Berg/"), ("Ingrid /Solheim Berg/ II", "Ingrid /Solheim Berg/ II"), ("Jan /van der Berg/", "Jan /van der Berg/"), ("Ingrid van der /Solheim/", "Ingrid van der /Solheim/"), ("/Solheim/ Ingrid", "/Solheim/ Ingrid"), ("ingrid /solheim/", "ingrid /solheim/"), ("/Jones/", "/Jones/"),
+        ):
+            for encoding in ("utf-8", "utf-8-sig", "utf-16"):
+                with self.subTest(given=given, encoding=encoding):
+                    self.assertEqual(self.field(given, encoding=encoding)[0], left)
+        self.assertEqual(self.field("Zoë /Brontë/ mother of Ingrid Solheim", encoding="cp1252", end="\r\n")[0], "Zoë /Brontë/")
+        more = "2 GIVN Mary\n2 NSFX mother of Ingrid Solheim\n2 NOTE Ingrid Solheim\n2 ROMN Mary /Jones/ mother of Ingrid Solheim\n"
+        self.assertEqual(self.field("Mary /Jones/", more)[1], "2 GIVN Mary\n2 NSFX\n2 NOTE Ingrid Solheim\n2 ROMN Mary /Jones/\n")
+        for more in ("2 CONC rid Solheim\n", "2 CONC rid\n2 CONT Solheim, and of\n2 CONC  Olav\n"):  # a long name goes on in the next row
+            self.assertEqual(self.field("Mary /Jones/ mother of Ing", more + "2 GIVN Mary\n"), ("Mary /Jones/", "2 GIVN Mary\n"))
+        kept = "2 CONC s/ Jr.\n2 NSFX J\n3 CONC r.\n2 NOTE mother of Ing\n3 CONC rid Solheim\n"
+        self.assertEqual(self.field("Mary /Jone", kept), ("Mary /Jone", kept))
+
+    def test_every_command_gets_the_tree_without_that_name(self):
+        self.put()
+        tree = "0 HEAD\n0 @P1@ INDI\n1 NAME Mary /Jones/ mother of Ingrid Solheim\n1 DEAT\n2 DATE 2 FEB 1910\n0 @P2@ INDI\n1 NAME Ingrid /Solheim/\n1 BIRT\n2 DATE 1985\n0 TRLR\n"
+        (self.root / "a.ged").write_text(tree, encoding="utf-8")
+        (self.root / "b.ged").write_text(tree.replace(" mother of Ingrid Solheim", ""), encoding="utf-8")
+        for args, trees in ((("find", "a.ged", "Mary"), 1), (("line", "a.ged", "@P1@"), 1), (("gaps", "a.ged", "@P1@"), 1), (("page", "a.ged", "--output", "p.html"), 1),
+                            (("compare", "b.ged", "a.ged"), 2), (("compare", "a.ged", "a.ged"), 2)):
+            with self.subTest(args=args):
+                code, out, err = self.tree(*args)
+                saw = json.loads(out)["saw"]
+                self.assertEqual((code, len(saw)), (0, trees))
+                for text in saw:
+                    self.assertIn("1 NAME Mary /Jones/\n", text)
+                self.assertIn("The record is @P1@.", err)
+                self.assertNotRegex(err, "Ingrid|Solheim|Mary")
+        self.put("0" * 40)
+        self.assertEqual(self.tree("find", "a.ged", "Mary")[2].count("another version"), 1)
+        self.put()
+        code, out, err = self.tree("find", "b.ged", "Mary")
+        self.assertEqual((code, err, json.loads(out)["args"][1]), (0, "", "b.ged"), "a tree without such a name is read where it is")
+        self.assertIn("mother of Ingrid Solheim", (self.root / "a.ged").read_text(encoding="utf-8"), "the tree file is never changed")
+        code, out, err, made = self.copy(tree)
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("1 NAME Mary /Jones/\n", made)
+        self.assertIn("The record is @P1@.", out)
+        self.assertNotRegex(out + made, "Ingrid|READ THESE LINES")
 
     def test_the_mark_goes_to_the_right_person_in_every_kind_of_line(self):
         for end in (b"\n", b"\r\n", b"\r"):
