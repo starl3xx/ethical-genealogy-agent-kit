@@ -9,6 +9,7 @@ as a sentence from a record. (`coord.py claim` is another thing: it says who wor
   python3 tools/claims.py add "Kari Larsdatter is the mother of Lars Solheim." --kind parent --generation 2 --source DOC1 \\
       --quote "Lars, son of Ole Solheim and Kari Larsdatter" --text transcripts/DOC1.txt --origin "Baptism register 1870, entry 14"
   python3 tools/claims.py add --to K001 --source DOC2 --quote "..." --text ... --origin "..."   one more source
+  python3 tools/claims.py add ... --place media/Scans/DOC1.pdf page=14 label="fol. 7v" box=0.12,0.40,0.55,0.06   where it stands in the scan
   python3 tools/claims.py check [K001] [--full] [--json]    are the words in the text? (1: a quote is not there)
   python3 tools/claims.py set K001 proved                   or: refuted --why "...", or: open --why "..."
   python3 tools/claims.py review K001 --reviewer NAME --kind ai --verdict agreed
@@ -31,6 +32,11 @@ accent, a hyphen. The quote is one run of words. It cannot jump over words with 
   - A refuted claim stays in the list with its reason. It stops the next agent from proving the same wrong thing.
   - A review says who looked. It never changes the state, whoever the reviewer is.
 
+Where it stands in the scan: --place names an image or a PDF in the project, its page (from 1, when the file has more
+than one) and a box: x, y, width and height from 0 to 1, from the top left corner of the upright page. The list keeps the
+SHA-256 of the file. When the file changes, `check` says so, and the box means nothing until somebody finds the place again.
+An entry that runs over two pages gets --place twice. It is still one source and one origin. (The format: scan_place.py.)
+
 It finds words and not meaning: it cannot know if the words say what the claim says, or if the transcript is right.
 It compares the names of origins as you wrote them, so two names for one record count as two: read the list that
 `set` prints. The list is `claim-list.jsonl` in the shared coordinator folder, one claim in one line. No command deletes one.
@@ -48,6 +54,7 @@ from typing import Any, Iterator
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import coord  # noqa: E402
+import scan_place  # noqa: E402
 from handwriting_queue import UNCERTAIN_TOKEN_RE as UNSURE_MARK  # noqa: E402
 
 LIST = "claim-list.jsonl"
@@ -170,9 +177,18 @@ def not_yet(claim: Claim, root: Path) -> str:
     return ""
 
 
+def places_of(source: dict[str, Any]) -> list[Any]:
+    """The places in the scan, in order. Something else under this name counts as one place that cannot be read."""
+    places = source.get("places") or []
+    return places if isinstance(places, list) else [None]
+
+
 def checked(claim: Claim, root: Path) -> dict[str, Any]:
     """One claim with the answer for each source, and what is wrong with it."""
     sources = [{**s, "answer": answer, "where": where} for s in claim["sources"] for answer, where in [look(s, root)]]
+    for s in sources:
+        if s.get("places"):
+            s["places_now"] = [scan_place.now(p, root) for p in places_of(s)]
     away = any(s["answer"] == NO_TEXT and s["text"] for s in sources)  # a transcript that is on another branch is no problem here
     problem = not_yet(claim, root) if claim["state"] == "proved" and not away else ""
     return {**claim, "sources": sources, "problem": f"It is proved, and it does not meet the rule any more. {problem}" if problem else ""}
@@ -186,6 +202,9 @@ def in_words(row: dict[str, Any], full: bool = False) -> list[str]:
         lines.append(f"  {s.get('answer', ''):<17}{s['source']}  {s.get('where', '')}")
         if full:
             lines += [f"      Quote : {s['quote']}", f"      Origin: {s['origin']}"]
+        for place, answer in zip(places_of(s), s.get("places_now", [])):
+            if full or answer in (scan_place.CHANGED, scan_place.BROKEN):
+                lines.append(f"      Place : {scan_place.in_words(place, answer)}")
     for r in row.get("reviews", []) if full else [r for r in row.get("reviews", []) if r["verdict"] == "disagreed"]:
         lines.append(f"  Review: {r['reviewer']} ({r['kind']}) {r['verdict']}{': ' + r['notes'] if r.get('notes') else ''}")
     if full:
@@ -208,7 +227,13 @@ def cmd_add(args: argparse.Namespace) -> int:
             text = Path(args.text).resolve().relative_to(root).as_posix()
         except ValueError:
             raise Refused(f"{args.text} is not in this project. Save the transcript in the project, and name it from there.") from None
-    source = {"source": args.source.strip(), "quote": quote, "text": text, "origin": origin, "added": coord.now_iso()}
+    no_place = args.place == [["none"]]
+    try:
+        places = [] if no_place else [scan_place.read(words, root) for words in args.place]
+    except scan_place.BadPlace as err:
+        raise Refused(f"{err} Nothing was added.") from None
+    places = [p for n, p in enumerate(places) if p not in places[:n]]
+    source = {"source": args.source.strip(), "quote": quote, "text": text, "origin": origin, **({"places": places} if places else {}), "added": coord.now_iso()}
     answer, where = look(source, root)
     if text and answer == NO_TEXT:
         raise Refused(f"There is no file {text}. Save the transcript first, or leave --text out.")
@@ -222,7 +247,11 @@ def cmd_add(args: argparse.Namespace) -> int:
             claim = one(rows, args.to)
             if old := next((s for s in claim["sources"] if (s["source"], s["text"]) == (source["source"], text)), None):
                 claim["sources"].remove(old)  # a quote that was copied again: the first one stays in the history
-                claim.setdefault("history", []).append({"at": coord.now_iso(), "what": f"quote of {old['source']} replaced", "was": old})
+                if old.get("places") and not args.place:  # nobody said anything about the places, so they do not get lost
+                    source["places"] = old["places"]
+                    print(f"NOTE: {len(places_of(old))} place(s) in the scan stay as they were. Give --place again to change them, or --place none.", file=sys.stderr)
+                same = all(old.get(k) == source.get(k) for k in ("quote", "origin"))
+                claim.setdefault("history", []).append({"at": coord.now_iso(), "what": f"{'places' if same else 'quote'} of {old['source']} replaced", "was": old})
             claim["sources"].append(source)
         else:
             if not (statement and args.kind) or (args.generation or 0) < 0:
@@ -329,6 +358,9 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--quote", required=True, help="the exact words of the source that carry the claim")
     a.add_argument("--text", default="", help="a transcript in the project, in which the words can be checked")
     a.add_argument("--origin", required=True, help="the record that this source goes back to")
+    a.add_argument("--place", action="append", nargs="+", default=[], metavar=("FILE", "page=N label=TEXT box=x,y,w,h"),
+                   help="where it stands in the scan: a file, then page=14, label=\"fol. 7v\" and box=0.12,0.40,0.55,0.06 as needed. "
+                        "Once for each place, in the order of reading. `none` takes the places of this source away")
     a.add_argument("--who", default="")
     a = sub.add_parser("check", help="are the words of each quote in its text?")
     a.add_argument("id", nargs="?", default="")

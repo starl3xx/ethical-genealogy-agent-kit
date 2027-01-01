@@ -1,0 +1,116 @@
+{
+ "about": [
+  "Sources of a claim with `places`, for programs that draw them on a scan. The people are invented.",
+  "`box` is x, y, width, height from 0 to 1, from the top left corner of the page as a person sees it: upright, after the EXIF orientation of a photo or the rotation of a PDF page. For a PDF page it is a part of the CropBox (without one: of the MediaBox).",
+  "`page` counts from 1 in the file. It is left out for a file with one page.",
+  "In each picture the part inside the box is amber, and nothing else is. `upright` is the size of the page as a person sees it, in points or pixels.",
+  "The first source runs over two pages. It is one source with one origin. The second page is turned by 90 degrees and has a CropBox: a program that forgets one of the two misses the amber part.",
+  "The last source has the SHA-256 of other bytes: say that the scan changed, and draw no box."
+ ],
+ "sources": [
+  {
+   "source": "DOC1",
+   "quote": "Lars, son of farmer Ole Solheim and wife Kari Larsdatter",
+   "text": "",
+   "origin": "Baptism register 1870, entry 14",
+   "places": [
+    {
+     "image": "tests/fixtures/places/register-two-pages.pdf",
+     "sha256": "cb1265d7e5a65bf800f692a633a4b8efbf26a50fde89f5251237ce1192332325",
+     "page": 1,
+     "page_label": "fol. 7",
+     "box": [
+      0.1,
+      0.84,
+      0.8,
+      0.06
+     ]
+    },
+    {
+     "image": "tests/fixtures/places/register-two-pages.pdf",
+     "sha256": "cb1265d7e5a65bf800f692a633a4b8efbf26a50fde89f5251237ce1192332325",
+     "page": 2,
+     "page_label": "fol. 7v",
+     "box": [
+      0.1,
+      0.4,
+      0.8,
+      0.06
+     ]
+    }
+   ]
+  },
+  {
+   "source": "DOC3",
+   "quote": "Lars Olsen Solheim, born 1870",
+   "text": "",
+   "origin": "Confirmation register 1885",
+   "places": [
+    {
+     "image": "tests/fixtures/places/turned-photo.jpg",
+     "sha256": "c555a29825824650d6fc4326d15aa458ae594ed8cbb78c840f65f9e6cad943eb",
+     "box": [
+      0.1,
+      0.6,
+      0.8,
+      0.08
+     ]
+    }
+   ]
+  },
+  {
+   "source": "DOC4",
+   "quote": "Lars Olsen Solheim",
+   "text": "",
+   "origin": "Confirmation register 1885",
+   "places": [
+    {
+     "image": "tests/fixtures/places/turned-photo.jpg",
+     "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+     "box": [
+      0.1,
+      0.6,
+      0.8,
+      0.08
+     ]
+    }
+   ]
+  }
+ ],
+ "expect": [
+  [
+   "same",
+   "same"
+  ],
+  [
+   "same"
+  ],
+  [
+   "changed"
+  ]
+ ],
+ "upright": [
+  [
+   [
+    400,
+    600
+   ],
+   [
+    320,
+    500
+   ]
+  ],
+  [
+   [
+    300,
+    400
+   ]
+  ],
+  [
+   [
+    300,
+    400
+   ]
+  ]
+ ]
+}
