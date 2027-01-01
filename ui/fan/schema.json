@@ -105,7 +105,8 @@
           },
           "records": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "How many sources name this person. 0 means that somebody counted and found none. Leave it out when nobody counted."
           },
           "origin": {
             "$ref": "../medallions/schema.json#/properties/origin"

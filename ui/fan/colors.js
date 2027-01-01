@@ -13,7 +13,8 @@ export const EVIDENCE = {
   lead: { name: 'Possible link', fill: shade('.90 .045 35', '.33 .045 35') }
 };
 const COUNTS = [[0, 'None'], [1, '1'], [3, '2–3'], [7, '4–7'], [15, '8–15'], [Infinity, '16 or more']];
-const countFill = i => i ? shade(`${(.97 - i * .06).toFixed(2)} ${(i * .020).toFixed(3)} 160`, `${(.25 + i * .05).toFixed(2)} ${(i * .016).toFixed(3)} 160`) : NONE;
+const ZERO = shade('.93 .040 70', '.34 .040 70'); // counted, and nothing found: warm, so that it does not look like the neutral color of "not counted"
+const countFill = i => i === 0 ? ZERO : i > 0 ? shade(`${(.97 - i * .06).toFixed(2)} ${(i * .020).toFixed(3)} 160`, `${(.25 + i * .05).toFixed(2)} ${(i * .016).toFixed(3)} 160`) : NONE;
 
 const MODES = {
   line(family) {
@@ -48,11 +49,12 @@ const MODES = {
     };
   },
   records(family) {
-    const step = n => COUNTS.findIndex(([most]) => (family.get(n).records ?? 0) <= most);
+    // Without a number, nobody counted. That is not the same as a count of zero, so it gets its own color and words.
+    const step = n => Number.isInteger(family.get(n).records) ? COUNTS.findIndex(([most]) => family.get(n).records <= most) : -1;
     return {
       name: 'Number of records',
       fill: n => countFill(step(n)),
-      key: list => COUNTS.map(([, label], i) => [countFill(i), label]).filter((_, i) => list.some(n => step(n) === i))
+      key: list => [...COUNTS.map(([, label], i) => [countFill(i), label]).filter((_, i) => list.some(n => step(n) === i)), ...(list.some(n => step(n) < 0) ? [[NONE, 'Not counted']] : [])]
     };
   },
   crossing(family) {
