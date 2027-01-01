@@ -355,6 +355,8 @@ New versions are in the [changelog](CHANGELOG.md). What you do depends on how yo
 - **A copy of `tools/` in your own folder:** pull the kit as above, and copy its `tools/` over yours. If you changed those files, let your agent compare them first.
 - **Grok:** see [the plugin guide](docs/GROK_PLUGIN.md#keep-grok-up-to-date).
 
+- **A bot or an agent that follows this project:** let it read the [changelog](https://raw.githubusercontent.com/starl3xx/ethical-genealogy-agent-kit/main/CHANGELOG.md), or its [feed](https://github.com/starl3xx/ethical-genealogy-agent-kit/commits/main/CHANGELOG.md.atom). An entry that starts with **“Please update”** closes a gap: an older copy can show something private, or lose something. If you took single files or skills from the kit, compare them again after such an entry.
+
 **A desk that is open** still runs the old version. When you open it again, it sees the new files and restarts itself, at the same address and with everything on it.
 
 **Skills from other projects** are pinned to one version by the kit. After an update, the setup page shows which ones have a newer version, and `setup.py skills` brings them.

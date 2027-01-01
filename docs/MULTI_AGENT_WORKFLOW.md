@@ -127,7 +127,8 @@ python3 tools/desk_mcp.py --print-config
 - “Not there” needs a control from the person too: one name that the same search does find.
 - Hard-to-read words from `coord.py uncertain add` are on the same page. The person sees the word, the whole line and every reading with equal weight. The verdict goes back into the queue.
 - The card stays short: `--why` takes 320 characters, and `--more` holds the background behind a fold. `desk.py brief S001 "..."` shortens an older card and keeps its text.
-- A letter, a form or a call is a job for a person too: `desk.py ask --site other --task letter --way "The office=https://..." --way "The request=Hello, ..." --title "..." --human-because "..."`. The person copies the text, sends it and presses *I sent it*. The job then waits for the reply, and nobody has to do anything until it comes. `--task visit` is for a visit to an archive.
+- A letter, a form or a call is a job for a person too: `desk.py ask --site other --task letter --way "The office=https://..." --way "The request=Hello, ..." --title "..." --human-because "..."`. The person copies the text, sends it and presses *I sent it*. The job then waits for the reply, and nobody has to do anything until it comes. `desk.py list --status sent` shows these letters, the one that waits longest first. `--task visit` is for a visit to an archive.
+- **The desk never deletes the only copy of a file.** The person can add a scan or a PDF to every job. Save what proves something in the project, commit it, and then `close` the job: the desk lets its own copy go when a commit has the same bytes. Every other file stays, and the card says *only here*. The person can delete it there. `close --keep-files` keeps a file also when the project has a copy.
 - `--way "label=https://..."` or `--way "label=line to copy"` puts a link or line on the desk as you wrote it, when the facts cannot say it. The best one comes first.
 - `coord.py status` shows how many answers wait. `desk.py wait S001` returns as soon as the person answers.
 - Everything stays in `<git-common-dir>/genealogy-coord/`. The page listens only on this computer (127.0.0.1), needs a key, and asks no other site for anything.
@@ -141,6 +142,10 @@ python3 tools/coord.py log search "1880 US Census" "Dubuque, IA" "Smith" --resul
 python3 tools/coord.py log search "1880 US Census" "Dubuque, IA" "Smyth" \
   --result none --control "John Smith found on ED 171 sheet 12A" \
   --missing "ED 173, two pages are not readable"   # what the search could not cover, or: none
+
+# You stopped before the end. This is no "not found", and the next agent sees where to go on
+python3 tools/coord.py log search "1880 US Census" "Dubuque, IA" "Smythe" \
+  --result unfinished --missing "ED 175 to 180"
 
 # Log every page actually read ("opened is not read")
 python3 tools/coord.py log read "1880 US Census Dubuque ED 171" "12A" "Line 14: John Smith, 42, carpenter, b. NY"

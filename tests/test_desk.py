@@ -843,56 +843,155 @@ class ServerTests(BoardCase):
         self.assertTrue(all(f["staged"] and Path(f["path"]).is_file() for f in inbox_items[0]["files"]))
         self.assertIn("Save it in the project", self.run_desk("inbox")[1])
 
-    def test_no_file_of_the_person_gets_lost(self):
-        """A file goes only when a copy is in Git, or 30 days after the job was closed. What still waits keeps its files."""
+    def a_project(self) -> Path:
+        """A Git repository with one commit, and this test stands in it."""
         project = self.folder / "project"
         (project / "media").mkdir(parents=True)
         subprocess.run(["git", "init", "-q", str(project)], check=True)
         here = os.getcwd()
         os.chdir(project)
         self.addCleanup(os.chdir, here)
-        for n, raw in ((1, b"%PDF-1.4 one"), (2, b"%PDF-1.4 two"), (3, b"%PDF-1.4 three")):
-            self.assertEqual(self.call("POST", f"/file?id=S001&name=p{n}.pdf", raw)[0], 200)
+        self.commit(project)
+        return project
+
+    def commit(self, project: Path) -> None:
+        subprocess.run(["git", "add", "-A"], cwd=project, check=True)
+        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "x", "--allow-empty"], cwd=project, check=True)
+
+    def test_no_file_of_the_person_gets_lost(self):
+        """A file of a closed job goes only when a commit has the same bytes. Time alone deletes nothing."""
+        project = self.a_project()
         disk = lambda: sorted(p.name[7:-4] for p in desk.files_dir().iterdir())  # noqa: E731
+        for n, raw in ((1, b"%PDF-1.4 one"), (2, b"%PDF-1.4 two"), (3, b"%PDF-1.4 three"), (4, b"%PDF-1.4 four")):
+            self.assertEqual(self.call("POST", f"/file?id=S001&name=p{n}.pdf", raw)[0], 200)
         self.assertEqual(self.post("/answer", {"id": "S001", "verdict": "found"})[0], 200, "a file says it too")
         (project / "media" / "a.pdf").write_bytes(b"%PDF-1.4 one")
-        (project / "media" / "b.pdf").write_bytes(b"%PDF-1.4 two")
         (project / "media" / "old.pdf").write_bytes(b"%PDF-1.4 old!!")
-        subprocess.run(["git", "add", "media/old.pdf"], cwd=project, check=True)
+        self.commit(project)
+        (project / "media" / "b.pdf").write_bytes(b"%PDF-1.4 two")  # Git does not know this file
         (project / "media" / "old.pdf").write_bytes(b"%PDF-1.4 three")  # Git knows this file, but not these bytes
-        subprocess.run(["git", "add", "media/a.pdf"], cwd=project, check=True)
+        (project / "media" / "d.pdf").write_bytes(b"%PDF-1.4 four")
+        subprocess.run(["git", "add", "media/d.pdf"], cwd=project, check=True)  # staged, and in no commit
         out = self.run_desk("close", "S001", "Read it.")[1]
         self.assertIn("1 file(s) lie in this project already", out)
-        self.assertIn("No copy in this project: S001-2-p2.pdf, S001-3-p3.pdf", out, "a copy that Git does not know can go away")
+        self.assertIn("No copy in this project: S001-2-p2.pdf, S001-3-p3.pdf, S001-4-p4.pdf. The desk keeps", out)
         files = self.item("S001")["files"]
-        self.assertEqual((disk(), files[0]["saved"], bool(files[1]["until"])), (["p2", "p3"], "media/a.pdf", True))
-        later = lambda days: mock.patch.object(desk, "_in_days", side_effect=lambda n: (desk.datetime.now(desk.timezone.utc) + desk.timedelta(days=days + n)).date().isoformat())  # noqa: E731
-        with later(29):
-            self.assertEqual(desk.clean_files()["cleaned_files"], 0)
-        with later(31):
-            self.assertEqual(desk.clean_files(dry_run=True)["cleaned_files"], 2)
-            self.assertEqual(disk(), ["p2", "p3"], "a dry run deletes nothing")
-            desk.say("S001", "Wait, I have a question.")
-            self.assertEqual(desk.clean_files()["cleaned_files"], 0, "a job with a new question is not over")
-            self.assertNotIn("until", self.item("S001")["files"][1])
-            desk.close("S001", "Answered.", "Claude")
-        with later(70):
-            self.assertEqual((desk.clean_files()["cleaned_files"], disk()), (2, []))
-        self.assertEqual([f["size"] for f in self.item("S001")["files"]], [12, 12, 14], "name, size and hash stay")
+        self.assertEqual((disk(), files[0]["saved"]), (["p2", "p3", "p4"], "media/a.pdf"))
+        self.assertEqual([(f["keep"], f["only_copy"], "until" in f) for f in files[1:]], [(True, True, False)] * 3, "`keep` stops an older desk.py")
+        self.assertEqual(json.loads((desk.coord_dir() / "desk.json").read_text())["file_rule"], 2)
+        self.assertIn("The desk knows no other copy.", self.run_desk("list", "--status", "closed")[1])
+        for p in desk.files_dir().iterdir():
+            os.utime(p, (1_000_000, 1_000_000))
+        res = desk.clean_files()
+        self.assertEqual((res["cleaned_files"], res["only_copies"], disk()), (0, 3, ["p2", "p3", "p4"]), "a file of 1970 stays too")
+        self.commit(project)
+        (desk.files_dir() / "S999-1-nobody.pdf").write_bytes(b"%PDF-1.4 two")
+        dry = desk.clean_files(dry_run=True)
+        self.assertEqual((dry["cleaned_files"], dry["only_copies"], dry["unclaimed_files"]), (4, 0, 0), "what would go is no only copy")
+        self.assertEqual(disk(), ["nobody", "p2", "p3", "p4"], "a dry run deletes nothing")
+        self.assertTrue(all(f["only_copy"] for f in self.item("S001")["files"][1:]), "and it writes nothing")
+        desk.say("S001", "Wait, I have a question.")
+        self.assertEqual((desk.clean_files()["cleaned_files"], disk()), (1, ["p2", "p3", "p4"]), "a job with a new question is not over")
+        desk.close("S001", "Answered.", "Claude")
+        self.assertEqual(disk(), [], "all of them are in a commit now")
+        files = self.item("S001")["files"]
+        self.assertEqual([f["saved"] for f in files], ["media/a.pdf", "media/b.pdf", "media/old.pdf", "media/d.pdf"])
+        self.assertEqual([f["size"] for f in files], [12, 12, 14, 13], "name, size and hash stay")
+        self.assertFalse(any(k in f for f in files for k in ("keep", "only_copy", "until")))
+
+    def test_a_copy_that_goes_away_at_the_last_moment(self):
+        """The walk saw a copy. When the commit is another one a moment later, the file stays."""
+        project = self.a_project()
+        self.assertEqual(self.call("POST", "/file?id=S001&name=p.pdf", b"%PDF-1.4 one")[0], 200)
+        (project / "media" / "a.pdf").write_bytes(b"%PDF-1.4 one")
+        self.commit(project)
+        real = desk._copies
+
+        def then_gone(entries):
+            found = real(entries)
+            (project / "media" / "a.pdf").write_bytes(b"%PDF-1.4 other")
+            self.commit(project)
+            return found
+
+        with mock.patch.object(desk, "_copies", side_effect=then_gone):
+            said = desk.close("S001", "Read it.", "Claude")
+        self.assertEqual((said["saved"], said["kept"]), ([], ["S001-1-p.pdf"]))
+        self.assertTrue((desk.files_dir() / "S001-1-p.pdf").is_file())
+        with mock.patch.object(desk, "_copies", side_effect=OSError("the drive is away")):
+            self.assertEqual(desk.close("S001", "Again.", "Claude")["kept"], ["S001-1-p.pdf"], "no look, no delete")
+
+    def test_what_somebody_asked_to_keep(self):
+        project = self.a_project()
+        self.assertEqual(self.call("POST", "/file?id=S001&name=p.pdf", b"%PDF-1.4 one")[0], 200)
+        (project / "media" / "a.pdf").write_bytes(b"%PDF-1.4 one")
+        self.commit(project)
+        desk.close("S001", "Read it.", "Claude", keep_files=True)
+        desk.close("S001", "Read it again.", "Claude")
+        self.assertEqual(desk.clean_files()["cleaned_files"], 0)
+        entry = self.item("S001")["files"][0]
+        self.assertEqual((entry["keep"], "only_copy" in entry, (desk.files_dir() / entry["name"]).is_file()), (True, False, True))
+
+    def test_the_person_deletes_a_file_of_a_closed_job(self):
+        self.a_project()
+        self.assertEqual(self.call("POST", "/file?id=S001&name=p.pdf", b"%PDF-1.4 one")[0], 200)
+        self.post("/answer", {"id": "S001", "verdict": "found"})
+        desk.take("S001", "Claude")
+        self.assertEqual(self.post("/unfile", {"id": "S001", "name": "S001-1-p.pdf"})[0], 400, "an agent works with it now")
+        desk.close("S001", "Read it.", "Claude")
+        self.assertEqual(self.post("/unfile", {"id": "S001", "name": "S001-1-p.pdf"})[0], 200)
+        entry = self.item("S001")["files"][0]
+        self.assertEqual((entry["by"], bool(entry["cleaned"]), "saved" in entry), ("You", True, False))
+        self.assertFalse((desk.files_dir() / "S001-1-p.pdf").exists())
+
+    def test_the_boards_of_the_two_rules(self):
+        """tests/fixtures/desk-files.json has the same work before and after the new rule, for other programs that read the board."""
+        boards = json.loads((Path(__file__).parent / "fixtures" / "desk-files.json").read_text(encoding="utf-8"))
+        project = self.a_project()
+        for name in ("in-the-project", "saved-later"):
+            (project / "media" / f"{name}.pdf").write_bytes(f"%PDF-1.4 {name}".encode())
+        self.commit(project)
+        (desk.coord_dir() / "desk.json").write_text(json.dumps(boards["before"]), encoding="utf-8")
+        on_disk = {"S001-2-saved-later.pdf", "S001-3-only-copy.pdf", "S002-1-open-job.pdf", "S003-1-asked-to-keep.pdf"}
+        for name in on_disk:
+            (desk.files_dir() / name).write_bytes(b"%PDF-1.4 " + name[7:-4].encode())
+        with mock.patch.object(desk, "now_iso", return_value="2027-03-01T12:00:00+00:00"):
+            self.assertEqual(desk.clean_files()["cleaned_files"], 1)
+        self.assertEqual(json.loads((desk.coord_dir() / "desk.json").read_text(encoding="utf-8")), boards["after"])
+        self.assertEqual({p.name for p in desk.files_dir().iterdir()}, on_disk - {"S001-2-saved-later.pdf"})
+        here = {n for n, what in boards["after_means"].items() if what.startswith("on the desk")}
+        self.assertEqual(here, on_disk - {"S001-2-saved-later.pdf"})
 
     def test_the_cleaning_leaves_open_work_alone(self):
+        self.a_project()
         old = 1_000_000
         with desk.board(write=True) as data:  # a word of handwriting that waits, a closed job from before this rule, and a file that nobody names
             data["hand"]["U001"] = {"id": "U001", "thread": [], "files": [{"name": "U001-1-a.png", "size": 1, "sha256": "x"}]}
-            data["items"][0].update(status="closed", files=[{"name": "S001-1-b.png", "size": 1, "sha256": "y"}, {"name": "S001-2-c.png", "size": 1, "sha256": "z", "keep": True}])
-        for name in ("U001-1-a.png", "S001-1-b.png", "S001-2-c.png", "S999-1-nobody.png", "S998-1-new.png", "somebody-else.png"):
+            data["items"][0].update(status="closed", files=[{"name": "S001-1-b.png", "size": 1, "sha256": "y", "until": "2026-01-01"}, {"name": "S001-2-c.png", "size": 1, "sha256": "z", "keep": True}])
+        names = {"U001-1-a.png", "S001-1-b.png", "S001-2-c.png", "S999-1-nobody.png", "S998-1-new.png", "somebody-else.png"}
+        for name in names:
             (desk.files_dir() / name).write_bytes(b"x")
-            if name != "S998-1-new.png":
-                os.utime(desk.files_dir() / name, (old, old))
-        self.assertEqual(json.loads(self.run_desk("clean", "--json")[1])["cleaned_files"], 1)
-        left = {p.name for p in desk.files_dir().iterdir()}
-        self.assertEqual(left, {"U001-1-a.png", "S001-1-b.png", "S001-2-c.png", "S998-1-new.png", "somebody-else.png"})
-        self.assertTrue(self.item("S001")["files"][0]["until"], "it gets its 30 days now")
+            os.utime(desk.files_dir() / name, (old, old))
+        said = json.loads(self.run_desk("clean", "--json")[1])
+        self.assertEqual((said["cleaned_files"], said["only_copies"], said["unclaimed_files"], said["file_rule"]), (0, 1, 2, 2))
+        self.assertEqual({p.name for p in desk.files_dir().iterdir()}, names, "also a file that no job names can be the only copy")
+        self.assertIn("2 file(s) in", self.run_desk("clean")[1])
+        entry = self.item("S001")["files"][0]
+        self.assertEqual((entry["only_copy"], "until" in entry), (True, False), "an old date has no meaning any more")
+
+    def test_letters_that_wait_longest(self):
+        for title in ("New letter", "Old letter"):
+            desk.main(["ask", "--site", "other", "--task", "letter", "--way", "The office=https://example.org/", "--way", f"The request=Hello, {title}", "--title", title,
+                       "--why", "A copy of the record.", "--human-because", "It is a letter.", "--who", "Claude"])
+        self.assertIn("No letter waits", self.run_desk("list", "--status", "sent")[1])
+        ids = {i["title"]: i["id"] for i in desk.view()["items"] if i.get("task") == "letter"}
+        desk.sent(ids["New letter"])
+        desk.sent(ids["Old letter"])
+        with desk.board(write=True) as data:
+            desk.find(data, ids["Old letter"])["sent"]["at"] = "2026-01-01T12:00:00+00:00"
+        out = self.run_desk("list", "--status", "sent")[1]
+        self.assertLess(out.index("Old letter"), out.index("New letter"))
+        self.assertRegex(out, r"2026-01-01, no reply for \d{2,} day\(s\)")
+        self.assertIn("no reply for 0 day(s)", out)
 
     def test_the_scan_of_a_word_and_nothing_else(self):
         root = self.folder / "project"

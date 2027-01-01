@@ -198,6 +198,29 @@ class CoordTests(unittest.TestCase):
         self.assertIn("did not cover: 1824, the volume is lost. This dead end says nothing about that part.", out)
         self.assertNotIn("NOTE", self.run_cmd([*dead, "Another archive"])[1])
 
+    def test_an_unfinished_search_is_no_not_found(self):
+        search = ["log", "search", "Church register", "Kampen", "Weber 1821-1826", "--result"]
+        rc, out, err = self.run_cmd([*search, "unfinished"])
+        self.assertEqual(rc, 2)
+        self.assertIn("what is left to search", err)
+        self.assertEqual(self.run_cmd([*search, "unfinished", "--missing", "none"])[0], 2, "then it is finished")
+        rc, out, _ = self.run_cmd([*search, "unfinished", "--missing", "1825 and 1826"])
+        self.assertEqual(rc, 0)
+        self.assertIn("Left to search: 1825 and 1826.", out)
+        for cmd in (["seen", "weber"], ["recent"]):
+            self.assertIn('-> UNFINISHED (so this is no "not found") [LEFT TO SEARCH: 1825 and 1826]', self.run_cmd(["log", *cmd])[1])
+        self.assertIn("1 unfinished (last ", self.run_cmd(["log", "grid"])[1])
+        self.assertIn("NOT COVERED: 1825 and 1826 (unfinished)\n", self.run_cmd(["log", "grid"])[1])
+        dead = ["dead-end", "Weber", "Jan Weber b. 1790", "--control", "Jan Smit, 1822", "--summary", "x", "--archive", "Church register"]
+        rc, _, err = self.run_cmd(dead)
+        self.assertEqual(rc, 2)
+        self.assertIn("is unfinished", err)
+        self.run_cmd([*search, "refused", "--kind", "captcha"])
+        self.assertIn("(unfinished)", self.run_cmd(["log", "grid"])[1], "a refused search finishes nothing")
+        self.run_cmd([*search, "none", "--control", "Jan Smit, 1822", "--missing", "none"])
+        self.assertNotIn("NOT COVERED", self.run_cmd(["log", "grid"])[1], "somebody finished it")
+        self.assertEqual(self.run_cmd(dead)[0], 0)
+
     def test_the_grid_shows_what_was_read_and_the_gaps(self):
         for page in ("12", "13", "14", "18", "flyleaf", "13"):
             self.run_cmd(["log", "read", "Kampen baptisms 1829", page, "x"])
