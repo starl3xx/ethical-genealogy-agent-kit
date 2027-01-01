@@ -65,6 +65,8 @@ A date in a tree file counts only when the tool can read all of it. "1410 AH" is
 
 **To give your tree to somebody else**, make a copy with `python3 tools/tree_file.py copy family.ged --output cousin.ged`. It hides each person who counts as living by this rule, or by the rule of the program that writes the copy. Then read the notes in it, and send the copy and never your own file.
 
+**A living person in the name field of somebody who died:** some trees have a name such as "Mary /Jones/ mother of Alice Quill". Every command of `tree_file.py` leaves that part out when Alice Quill counts as living, and names the record, so that you can put the remark in a note. It looks for a full name. "Mother of Alice" alone stays, and so does a name that somebody who died has too.
+
 ### The four commands
 
 ```bash
