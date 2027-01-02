@@ -76,11 +76,11 @@ UPSTREAM_SOURCES: dict[str, dict[str, Any]] = {
     "genealogy-research": {
         "repo": "sliday/genealogy-research",
         "branch": "main",
-        "commit": "3c7cf89ec41057d71b73bb8f87e87570097e117a",
+        "commit": "3181946c5b2dc1a40515f9af7f0c3c6795e63d23",
         "license": "MIT",
         "layout": "root",
         "skill_name": "genealogy-research",
-        "description": "GPS rigor, paleography anti-hallucination, column-strip montages, evidence cropping, and GEDCOM checking (Stas Kulesh)",
+        "description": "GPS rigor, paleography anti-hallucination, column-strip montages, evidence cropping, GEDCOM checking, and family tree pictures (Stas Kulesh)",
     },
     "autoresearch-genealogy": {
         "repo": "mattprusak/autoresearch-genealogy",
@@ -156,6 +156,12 @@ SKILL_NOTES.update({
     )
 })
 
+SKILL_NOTES["genealogy-research"] += (
+    " Never run its scripts on the person's own tree file: they show more living people than the kit does. For a family tree as a picture, "
+    "first make a copy without living people (python3 tools/tree_file.py copy), and give that copy to `family_tree.py` or `ancestor_fan.py`, "
+    "never with `--show-living`. `references/online-tree-updates.md` is for a tree on a website such as Ancestry: make the list of changes, "
+    "and let the person make each change there."
+)
 SKILL_NOTES["archive-checklists"] += (
     " Leave the database of the U.S. National Archives (aad.archives.gov) to a person too, whatever `prompts/14-military-records-sweep.md`"
     " and `archives/usa-military.md` say. When you export a tree, never use `--living include`."

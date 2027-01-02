@@ -408,6 +408,15 @@ Each person who may be living becomes an empty place, “Living” or “Private
 
 Two rules decide who may be living, and one of them is enough to hide a person. A death counts here only with an exact date. The kit reads the finished copy again before it saves it, and tells you which lines you should read first. **Read the notes before you send it.** “My niece moved to Oslo” has no name that a program can find.
 
+**A picture of your tree:** the skill [`genealogy-research`](https://github.com/sliday/genealogy-research) by Stas Kulesh draws the whole family as one page that you can click through or print as a poster, and the ancestors of one person as a fan. Draw it from the copy and not from your own file, because the copy has no living people in it. The setup page installs the skill.
+
+```bash
+python3 tools/tree_file.py copy family.ged --output share.ged
+python3 .agents/skills/genealogy-research/scripts/family_tree.py share.ged -o family-tree.html
+python3 tools/tree_file.py find share.ged "Lincoln"     # the number of a person in the copy
+python3 .agents/skills/genealogy-research/scripts/ancestor_fan.py share.ged --person @P9@ -o ancestors.html
+```
+
 The work is done by **[open-genealogy-kit](https://github.com/ParaProServices/open-genealogy-kit)** (ParaProServices, MIT). The kit takes one fixed version. We read the code that these commands run, test it with made-up living people, and compare every file with its Git hash. It needs Python 3.11. The project also has an MCP server, for example for Claude Desktop, and tools for DNA matches and citations.
 
 ---
@@ -573,7 +582,7 @@ This kit is licensed under the **MIT License** ([`LICENSE`](LICENSE)). Upstream 
 | [**Ethical Genealogy Agent Kit**](https://github.com/starl3xx/ethical-genealogy-agent-kit) | starl3xx | [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) | This repository |
 | [`genealogy-agent-skills`](https://github.com/ItIsCuthNotCup/genealogy-agent-skills) | ItIsCuthNotCup | [![Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-D22128)](https://github.com/ItIsCuthNotCup/genealogy-agent-skills/blob/main/LICENSE) | Optional sync: regional and forensic genealogy skills |
 | [`paper-trail`](https://github.com/nachoiacovino/skills/tree/main/skills/paper-trail) | Nacho Iacovino | [![MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/nachoiacovino/skills) | Optional sync: shared research log, site turns, blind review |
-| [`genealogy-research`](https://github.com/sliday/genealogy-research) | Stas Kulesh | [![MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/sliday/genealogy-research) | Optional sync: GPS discipline, paleography rules, scan montages |
+| [`genealogy-research`](https://github.com/sliday/genealogy-research) | Stas Kulesh | [![MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/sliday/genealogy-research) | Optional sync: GPS discipline, paleography rules, scan montages, family tree pictures |
 | [`autoresearch-genealogy`](https://github.com/mattprusak/autoresearch-genealogy) | Matt Prusak | [![MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/mattprusak/autoresearch-genealogy) | Optional sync: regional archive and verification checklists |
 | [`genealogy-skills`](https://github.com/ilya-yarats/genealogy-skills) | Illia Yarats | [![MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/ilya-yarats/genealogy-skills) | Optional sync: from an interview to a tree, and a review of evidence |
 | [`ashkenazi-genealogy`](https://github.com/Mathias5/ashkenazi-genealogy) | archive-first-genealogy contributors | [![MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/Mathias5/ashkenazi-genealogy) | Optional sync: Ashkenazi names and records |

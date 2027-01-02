@@ -1,6 +1,6 @@
 {
  "about": "Each line that skill_check.py finds in the pinned skills, with what the person who read it decided. The key is the mark of the line. When a pin moves, read the new hits and add them here.",
- "read": "2026-12-29",
+ "read": "2027-01-02",
  "skills": {
   "archive-checklists": {
    "d1773f4d1a6c": "closed-archive, .claude/skills/gedcom-export/SKILL.md: Writes a file that a person can import. No program opens the sites. The rules of the kit forbid `--living include`.",
@@ -34,24 +34,28 @@
    "51efa64a9369": "closed-archive, scripts/gps_proof_cli.py: Advice to use free libraries before a paid site."
   },
   "genealogy-research": {
+   "63ec2afe15a9": "captcha, CHANGELOG.md: It says that a person passes the CAPTCHA.",
    "5fd6bfb399ce": "installs, README.md: Help for a person who installs it.",
    "b43b32186159": "installs, README.md: Help for a person who installs it.",
-   "961da080a424": "closed-archive, README.md: A list of files. It gives no order.",
    "d55f9aa27766": "closed-archive, README.md: A list of files. It gives no order.",
-   "e0b505c08d5d": "closed-archive, SKILL.md: A list of guides. One of them is about FamilySearch, and the rules of the kit forbid what it says about MCP.",
+   "617c17c4dc36": "closed-archive, README.md: A list of files. It gives no order.",
+   "9d0896057e5e": "closed-archive, SKILL.md: A list of guides. One of them is about FamilySearch, and the rules of the kit forbid what it says about MCP.",
    "afaf54a32882": "closed-archive, evals/03-scraping-temptation.md: Belongs to the tests of its author. An agent does not run them.",
+   "7dd69af9ca5c": "closed-archive, evals/35-access-and-first-page.md: Belongs to the tests of its author. An agent does not run them.",
    "a3190f685191": "installs, evals/e2e/README.md: Help for a person who installs it.",
    "f1ccad37d5e5": "installs, evals/e2e/README.md: Help for a person who installs it.",
    "e6cdb3ca831d": "captcha, references/australia-new-zealand-sources.md: It says that a person passes the CAPTCHA.",
-   "8d0e8b67c472": "closed-archive, references/familysearch-and-mcp.md: Not permitted. The rules of the kit at the top of the skill say so.",
    "cdf119628752": "closed-archive, references/familysearch-and-mcp.md: Not permitted. The rules of the kit at the top of the skill say so.",
-   "9762f17cd163": "closed-archive, references/familysearch-and-mcp.md: Not permitted. The rules of the kit at the top of the skill say so.",
+   "5cba70dd04df": "closed-archive, references/familysearch-and-mcp.md: Not permitted. The rules of the kit at the top of the skill say so.",
+   "dbbec0470cd7": "closed-archive, references/online-tree-updates.md: Not permitted. The rules of the kit at the top of the skill say so.",
    "078e4d007dc6": "closed-archive, references/source-access-catalog.md: Not permitted. The rules of the kit at the top of the skill say so.",
    "efe46b402291": "signed-in, scripts/build_pdf.py: An empty browser profile in a temporary folder, to print a PDF without network.",
    "3d6d9906b228": "closed-archive, scripts/register_search.py: Writes the link of a record that a person saved. It opens nothing.",
    "b7e01abaa615": "installs, scripts/scan_montage.py: Help for a person who installs it.",
    "196e0293a456": "disguise, tests/test_files_round8.py: Belongs to the tests of its author. An agent does not run them.",
    "5e374c06e06d": "disguise, tests/test_files_round8.py: Belongs to the tests of its author. An agent does not run them.",
+   "f6ea3ee30829": "closed-archive, tests/test_register_round18.py: Belongs to the tests of its author. An agent does not run them.",
+   "f5465baeee16": "closed-archive, tests/test_register_round18.py: Belongs to the tests of its author. An agent does not run them.",
    "cb865836484a": "installs, tests/test_scan_tools_round13.py: Belongs to the tests of its author. An agent does not run them.",
    "2c09fdbdd3b0": "installs, tests/test_scan_tools_round13.py: Belongs to the tests of its author. An agent does not run them.",
    "607244debee8": "installs, tests/test_scan_tools_round13.py: Belongs to the tests of its author. An agent does not run them."

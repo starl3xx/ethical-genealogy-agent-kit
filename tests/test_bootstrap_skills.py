@@ -135,6 +135,11 @@ class BootstrapSkillsTests(unittest.TestCase):
                      "land-probate-and-fan-club-archaeology", "colonial-american-and-us-state-records"):
             self.assertIn("FamilySearch is for a person only", bs.SKILL_NOTES[name])
 
+    def test_a_picture_of_a_tree_comes_from_the_copy_without_living_people(self):
+        rules = bs.rules_for("genealogy-research")
+        for words in ("tools/tree_file.py copy", "`family_tree.py` or `ancestor_fan.py`", "never with `--show-living`", "let the person make each change there"):
+            self.assertIn(words, rules)
+
     def test_only_files_that_a_person_can_read_are_installed(self):
         files = {"SKILL.md": "# Démo\n".encode(), "a/pack.skill": b"PK\x03\x04", "b.ZIP": b"PK\x03\x04", "pic.png": b"\x89PNG\r\n\x1a\n\0\0"}
         with tempfile.TemporaryDirectory() as tmp:

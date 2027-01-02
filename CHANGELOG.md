@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.58 — 2027-01-02
+
+- **Your family tree as a picture.** The skill `genealogy-research` by Stas Kulesh moved to its version of 29 December 2026. It draws the whole family as one page that you can click through or print as a poster, and the ancestors of one person as a fan. The [README](README.md#your-family-tree-file-gedcom) has the commands.
+- Draw the picture from the copy that `tree_file.py copy` makes, and not from your own tree file. In our tests with made-up families, the picture tools alone showed some living people whom the kit hides. From the copy, they showed none. The rules at the top of the skill say so to your agent.
+- The skill also has a new guide to Portuguese parish books, help with Catholic families in Austrian Galicia, and steps for a long page search. Its guide to FamilySearch now refuses a server that FamilySearch did not approve. The rule of the kit stays stricter: FamilySearch is for a person only.
+- It has a guide for changing a tree on a website such as Ancestry. Your agent may prepare the list of changes, and you make each change yourself.
+- To get it: the setup page, or `python3 tools/bootstrap_skills.py sync --source genealogy-research`.
+
 ## 1.0.57 — 2027-01-01
 
 - **A claim can point to the exact spot in the scan.** `claims.py add ... --place media/Scans/register.pdf page=14 label="fol. 7v" box=0.12,0.40,0.55,0.06` keeps the file, the page and a box on it. Give `--place` again for an entry that runs over two pages: it stays one source and one origin.
