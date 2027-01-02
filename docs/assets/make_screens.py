@@ -6,14 +6,18 @@ Usage:
   python3 docs/assets/make_screens.py ui                    [--out DIR] [--png]
   python3 docs/assets/make_screens.py desk                  [--out DIR] [--png]
   python3 docs/assets/make_screens.py tree-copy             [--out DIR] [--png]
+  python3 docs/assets/make_screens.py tree-pictures         [--out DIR] [--png]
 
 `guardrails` runs tools/coord.py in a throwaway Git repository and draws what it
 printed. `review-sheet` does the same with tools/handwriting_queue.py. `ui` draws
 four pictures with the modules and the public examples of ui/. `desk` draws the
 desk and the setup page with the made-up work of the demo, and the desk in each of
 its color themes. `tree-copy` lets tools/tree_file.py copy a made-up tree and draws both
-files (it gets the pinned program for tree files from GitHub first). Nothing on the pictures is typed by hand, so run this again after
-a change to one of them.
+files (it gets the pinned program for tree files from GitHub first). `tree-pictures` makes
+such a copy of the invented family of ui/ and lets the skill genealogy-research draw it:
+the page of one person, the poster and the fan (it gets the pinned skill from GitHub
+first). Nothing on the pictures is typed by hand, so run this again after a change to one
+of them.
 `--png` also writes PNG files, for places that do not take WebP.
 
 SCAN is the 1860 census page that lists Abraham Lincoln's household, published by
@@ -27,6 +31,7 @@ ImageMagick for its crops.
 """
 import argparse
 import html
+import json
 import os
 import re
 import shlex
@@ -312,6 +317,69 @@ def tree_copy(root: Path) -> str:
     return head + TREE_PAGE.format(both=side("family.ged", "Your own file") + side("cousin.ged", "The copy to share"), said="".join(lines))
 
 
+def tree_of_the_sample(family: dict) -> str:
+    """The invented family of ui/sample/family.json as a tree file, with brothers, sisters and later people. Three may be living."""
+    def date(said: str) -> str:
+        day = re.match(r"(\d+) ([A-Z][a-z]{2})[a-z]* (\d{4})$", said)
+        return f"{day[1]} {day[2].upper()} {day[3]}" if day else said.replace("about", "ABT")
+
+    people, couples = {}, {}
+    for p in family["people"]:
+        n, events = p["n"], [(tag, p.get(key) or {}) for tag, key in (("BIRT", "born"), ("DEAT", "died"))]
+        people[n] = (p["name"], "F" if n == 1 or n % 2 else "M", [(tag, date(e.get("date", "")), e.get("place", "")) for tag, e in events])
+    for n in people:
+        pair = [x if x in people else None for x in (2 * n, 2 * n + 1)]
+        if any(pair):
+            couples[n] = (pair, [n])
+    later = [("Olav Solheim", "M", 1871, 1940, 2), ("Brita Solheim", "F", 1875, 1962, 2), ("Otto Weber", "M", 1876, 1949, 3), ("Rosa Weber", "F", 1880, 1969, 3),
+             ("Nils Solheim", "M", 1899, 1972, 1), ("Ruth Solheim", "F", 1903, 1990, 1), ("Walter Lindqvist", "M", 1893, 1966, 0), ("Edith Lindqvist", "F", 1922, 2009, 0),
+             ("Harold Lindqvist", "M", 1925, 1998, 0), ("June Abbott", "F", 1928, 0, 0), ("Karen Lindqvist", "F", 1953, 0, 0), ("Simon Lindqvist", "M", 1957, 0, 0)]
+    for number, (name, sex, born, died, beside) in enumerate(later, 101):
+        people[number] = (name, sex, [("BIRT", str(born), ""), ("DEAT", str(died or ""), "")])
+        if beside:
+            couples[beside][1].append(number)
+    couples["Clara"], couples["Harold"] = ([107, 1], [108, 109]), ([109, 110], [111, 112])
+
+    lines = ["0 HEAD", "1 NOTE An invented family. Nobody here lived.", "1 GEDC", "2 VERS 5.5.1", "2 FORM LINEAGE-LINKED", "1 CHAR UTF-8"]
+    numbers = {key: f"@F{i}@" for i, key in enumerate(couples, 1)}
+    for n, (name, sex, events) in people.items():
+        given, last = name.rsplit(" ", 1)
+        lines += [f"0 @P{n}@ INDI", f"1 NAME {given} /{last}/", f"1 SEX {sex}"]
+        for tag, when, where in events:
+            lines += [f"1 {tag}"] * bool(when or where) + [f"2 DATE {when}"] * bool(when) + [f"2 PLAC {where}"] * bool(where)
+        lines += [f"1 FAMC {numbers[key]}" for key, (_, children) in couples.items() if n in children]
+        lines += [f"1 FAMS {numbers[key]}" for key, (pair, _) in couples.items() if n in pair]
+    for key, (pair, children) in couples.items():
+        lines += [f"0 {numbers[key]} FAM"] + [f"1 {tag} @P{n}@" for tag, n in zip(("HUSB", "WIFE"), pair) if n] + [f"1 CHIL @P{n}@" for n in children]
+        lines += ["1 MARR Y"] * all(pair)
+    return "\n".join([*lines, "0 TRLR", ""])
+
+
+def shoot_tree(root: Path, out: Path, png: bool) -> None:
+    """The commands of the README, run on the invented family. The pages have no dark form."""
+    family = tree_of_the_sample(json.loads((HERE.parents[1] / "ui" / "sample" / "family.json").read_text(encoding="utf-8")))
+    (root / "family.ged").write_text(family, encoding="utf-8")
+    subprocess.run(["git", "init", "-q", "."], cwd=root, check=True)
+    env = {k: v for k, v in os.environ.items() if k != "GENEALOGY_COORD_DIR"}
+
+    def run(*command: str) -> str:
+        return subprocess.run([sys.executable, *command], cwd=root, env=env, check=True, text=True, stdout=subprocess.PIPE).stdout
+
+    run(str(TOOLS / "bootstrap_skills.py"), "sync", "--source", "genealogy-research", "--target", str(root))
+    run(str(TOOLS / "tree_file.py"), "install")
+    run(str(TOOLS / "tree_file.py"), "copy", "family.ged", "--output", "share.ged")
+    clara = json.loads(run(str(TOOLS / "tree_file.py"), "find", "share.ged", "Clara Solheim"))["matches"][0]["xref"]
+    scripts = ".agents/skills/genealogy-research/scripts"
+    run(f"{scripts}/family_tree.py", "share.ged", "-o", "poster.html")
+    run(f"{scripts}/family_tree.py", "share.ged", "--person", clara, "--generations", "3", "-o", "person.html")
+    run(f"{scripts}/ancestor_fan.py", "share.ged", "--person", clara, "-o", "fan.html")
+    living = [name for name in ("June", "Abbott", "Karen", "Simon") if any(name in (root / f"{page}.html").read_text(encoding="utf-8") for page in ("poster", "person", "fan"))]
+    if living:
+        raise SystemExit(f"Somebody who may be living is on a page: {', '.join(living)}. Nothing was drawn.")
+    for page, size in (("person", (1280, 1000)), ("poster", (1000, 1290)), ("fan", (1000, 1290))):
+        picture((root / f"{page}.html").as_uri(), f"tree-{page}", size, out, png, "--virtual-time-budget=3000")
+
+
 def review_sheet(root: Path, scan: str) -> str:
     (root / "scans").mkdir()
     shutil.copy(scan, root / "scans" / "1860-census-springfield-il.jpg")
@@ -324,7 +392,7 @@ def review_sheet(root: Path, scan: str) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("picture", choices=["guardrails", "review-sheet", "ui", "desk", "tree-copy"])
+    ap.add_argument("picture", choices=["guardrails", "review-sheet", "ui", "desk", "tree-copy", "tree-pictures"])
     ap.add_argument("scan", nargs="?")
     ap.add_argument("--out", type=Path, default=HERE)
     ap.add_argument("--png", action="store_true")
@@ -338,6 +406,8 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         if args.picture == "desk":
             return shoot_desk(Path(tmp), args.out.resolve(), args.png)
+        if args.picture == "tree-pictures":
+            return shoot_tree(Path(tmp), args.out.resolve(), args.png)
         if args.picture == "guardrails":
             page, size = guardrails(Path(tmp)), (960, 964)
         elif args.picture == "tree-copy":
