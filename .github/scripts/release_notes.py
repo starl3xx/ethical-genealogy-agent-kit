@@ -15,6 +15,9 @@ ROOT = Path(__file__).resolve().parents[2]
 CODE = re.compile(r"(`+[^`]*`+)")
 LINK = re.compile(r"\]\((?!https?:|mailto:|#)([^)\s]+)\)")
 MENTION = re.compile(r"(?<![\w/.@-])@[A-Za-z0-9][\w-]*")
+# The last line of every release. The app is not out yet: change this line when it is.
+CLOSING = ("Kinmark, a genealogy app for Mac built on this kit, is coming soon: "
+           "[join the list](https://kinmark.family/?s=kit-release).")
 
 
 def entry(changelog: str, version: str) -> str:
@@ -39,7 +42,7 @@ def body(text: str, version: str, repo: str) -> str:
         parts[i] = MENTION.sub(r"`\g<0>`", parts[i])  # names from other websites must not notify people on GitHub
     return "".join(parts) + (
         f"\n\n---\n\n[How to update]({base}/main/README.md#updating). Did you skip versions? "
-        f"Look in the [changelog]({base}/main/CHANGELOG.md) for entries that start with “Please update”.\n")
+        f"Look in the [changelog]({base}/main/CHANGELOG.md) for entries that start with “Please update”.\n\n{CLOSING}\n")
 
 
 def main() -> int:
