@@ -417,6 +417,16 @@ python3 tools/tree_file.py find share.ged "Lincoln"     # the number of a person
 python3 .agents/skills/genealogy-research/scripts/ancestor_fan.py share.ged --person @P9@ -o ancestors.html
 ```
 
+<p align="center">
+  <img alt="The page of an invented family, opened at Clara Solheim. Lines go up to her parents and grandparents and down to her two children, and each box says who the person is to her. Her two grandchildren are boxes with a lock and the word Private. A list beside the tree has her dates and her relatives." src="docs/assets/tree-person.webp" width="820">
+</p>
+<p align="center">
+  <img alt="The same invented family as a poster with eight generations in a thin gold frame. The three people who may be living have a lock and the word Private." src="docs/assets/tree-poster.webp" width="405">
+  <img alt="The ancestors of Clara Solheim as a round fan with five rings, one color for each grandparent. A small question mark shows where a parent is not known." src="docs/assets/tree-fan.webp" width="405">
+</p>
+
+An invented family, drawn with these commands. Nobody in it ever lived.
+
 The work is done by **[open-genealogy-kit](https://github.com/ParaProServices/open-genealogy-kit)** (ParaProServices, MIT). The kit takes one fixed version. We read the code that these commands run, test it with made-up living people, and compare every file with its Git hash. It needs Python 3.11. The project also has an MCP server, for example for Claude Desktop, and tools for DNA matches and citations.
 
 ---
