@@ -53,6 +53,13 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertIn("[`@writer`](https://example.org/w) and `@writer`, for `@decorator`", text)
         self.assertIn("not a@example.org or checkout@v4", text)
 
+    def test_one_line_about_the_app_comes_last(self):
+        text = notes.body(notes.entry(SMALL, "1.0.1"), "1.0.1", REPO)
+        self.assertEqual(text.rstrip().splitlines()[-1], notes.CLOSING)
+        self.assertEqual(text.count("Kinmark"), 1)
+        self.assertEqual(notes.LINK.findall(notes.CLOSING), [])
+        self.assertIn("](https://kinmark.family/?s=kit-release)", notes.CLOSING)
+
     def test_every_version_in_the_changelog_makes_a_release(self):
         versions = re.findall(r"(?m)^## (\d+\.\d+\.\d+)\b", CHANGELOG)
         self.assertIn(bump.current_version(), versions)
