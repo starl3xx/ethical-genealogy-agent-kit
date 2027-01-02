@@ -77,3 +77,15 @@ jobs:
           fi
           COMMIT="$(git commit-tree "$TREE" $PARENT -m "Claude directory edition $VERSION from $SOURCE")"
           git push -q origin "${COMMIT}:refs/heads/claude-directory"
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="$(python3 tools/bump_plugin_version.py --print)"
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "Release v$VERSION is there already."
+            exit 0
+          fi
+          TITLE="$(python3 .github/scripts/release_notes.py "$VERSION" --repo "$GITHUB_REPOSITORY" --out "$RUNNER_TEMP/notes.md")"
+          gh release create "v$VERSION" --target "$(git rev-parse HEAD)" --title "$TITLE" --notes-file "$RUNNER_TEMP/notes.md"
