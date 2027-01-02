@@ -9,6 +9,7 @@
   <a href="#star-history"><img alt="GitHub stars" src="https://img.shields.io/github/stars/starl3xx/ethical-genealogy-agent-kit?style=social"></a>
   <a href="https://github.com/starl3xx/ethical-genealogy-agent-kit/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/starl3xx/ethical-genealogy-agent-kit/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/github/license/starl3xx/ethical-genealogy-agent-kit?color=blue"></a>
+  <a href="https://github.com/starl3xx/ethical-genealogy-agent-kit/releases"><img alt="Latest version" src="https://img.shields.io/github/v/release/starl3xx/ethical-genealogy-agent-kit?label=version&amp;color=2ea44f"></a>
   <a href="https://github.com/starl3xx/ethical-genealogy-agent-kit/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/starl3xx/ethical-genealogy-agent-kit?color=informational"></a>
   <br>
   <img alt="Python 3.10 or newer" src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&amp;logoColor=white">
@@ -348,14 +349,15 @@ genealogy-kit desk inbox            # from any folder, in any agent
 
 ## Updating
 
-New versions are in the [changelog](CHANGELOG.md). What you do depends on how you got the kit:
+**Get an email for each new version:** at the top of this page on GitHub, click **Watch**, then **Custom**, tick **Releases**, and click **Apply**. If the subject says “please update”, the version closes a gap.
+
+Every version is on the [releases page](https://github.com/starl3xx/ethical-genealogy-agent-kit/releases) and in the [changelog](CHANGELOG.md). How you update depends on how you got the kit:
 
 - **Claude Code plugin:** update it in `/plugin`, and start a new session. Then type `/desk` or `/setup`.
 - **Files beside your folder (`git clone`):** run `git -C ../ethical-genealogy-agent-kit pull`, and open the desk again.
 - **A copy of `tools/` in your own folder:** pull the kit as above, and copy its `tools/` over yours. If you changed those files, let your agent compare them first.
 - **Grok:** see [the plugin guide](docs/GROK_PLUGIN.md#keep-grok-up-to-date).
-
-- **A bot or an agent that follows this project:** let it read the [changelog](https://raw.githubusercontent.com/starl3xx/ethical-genealogy-agent-kit/main/CHANGELOG.md), or its [feed](https://github.com/starl3xx/ethical-genealogy-agent-kit/commits/main/CHANGELOG.md.atom). An entry that starts with **“Please update”** closes a gap: an older copy can show something private, or lose something. If you took single files or skills from the kit, compare them again after such an entry.
+- **A bot or an agent that follows this project:** let it read the [changelog](https://raw.githubusercontent.com/starl3xx/ethical-genealogy-agent-kit/main/CHANGELOG.md), or the [feed of the releases](https://github.com/starl3xx/ethical-genealogy-agent-kit/releases.atom). An entry that starts with **“Please update”** closes a gap: an older copy can show something private, or lose something. If you took single files or skills from the kit, compare them again after such an entry.
 
 **A desk that is open** still runs the old version. When you open it again, it sees the new files and restarts itself, at the same address and with everything on it.
 
